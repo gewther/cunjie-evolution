@@ -1,6 +1,6 @@
-# Reference Boards Index
+# Curated Reference Index
 
-本目录以 GitHub Markdown 图板呈现四类参考。图片预览通过原作者/平台的公开来源加载；原始来源和许可见 [manifest](../99_metadata/reference_manifest.csv)。
+本图库已调整为“原始角色设计 + 真实摄影来源”的精选结构。正式参考库不收录 AI 生成概念图。
 
 1. [01 角色母版](../01_character_master/README.md)
 2. [02 全身开场镜头](../02_fullbody_opening_shot/README.md)
@@ -9,4 +9,4 @@
 
 ## 使用顺序
 
-先看角色母版，再看全身构图和城市背景，最后用脚底母版与地面材质参考校验接地镜头。外部模型与 AI 概念图始终低于用户原始设计的优先级。
+先使用用户确认的角色母版锁定芬里尔，再从真实摄影来源选择城市、液压机构和路面材质参考。全身角色母版仍待补充。临时 AI 生成结果不回流进入正式图库。

@@ -1,26 +1,29 @@
 # 03. City Background References
 
-美术目标：真实、可辨认、具有生活痕迹的城市空间。优先普通日本住宅区、办公楼、高架道路和雨后街道，避免用霓虹赛博朋克建筑填满画面。
+**本目录只使用真实城市摄影来源，不收录 AI 生成城市背景。**
 
-## 日本城市夜景
+美术目标：普通人类城市的真实空间。城市需要为 30 m 芬里尔提供可信的尺度参照，建筑本身保持克制，避免赛博朋克化。
 
-![Tokyo street by night](https://upload.wikimedia.org/wikipedia/commons/c/c7/Tokyo_street_by_night_%289409508965%29.jpg)
+## 真实摄影来源
 
-- **Tokyo street by night (9409508965).jpg**
-- 作者：Maarten Heerlien
+### Tokyo night street
+- [Wikimedia Commons 来源页](https://commons.wikimedia.org/wiki/File:Night_Tokyo_Street.jpg)
+- 摄影者：Dale Cruse
 - 许可：CC BY 2.0
-- [Wikimedia Commons 文件页](https://commons.wikimedia.org/wiki/File:Tokyo_street_by_night_(9409508965).jpg)
-- 观察重点：夜间街道、道路纵深、路灯和城市照明层次。
+- 用途：夜间道路照明、街道透视、路灯与建筑关系。
+- 注意：来源页提示照片中可能含有独立受保护元素，避免裁切并突出这些元素。
 
-## 住宅区与街道尺度
-
-![Residential area](https://upload.wikimedia.org/wikipedia/commons/0/02/Residential_area.jpg)
-
-- **Residential area.jpg**
-- 作者：Langlebigkeit Manie
+### Residential area
+- [Wikimedia Commons 来源页](https://commons.wikimedia.org/wiki/File:Residential_area.jpg)
+- 摄影者：Langlebigkeit Manie
 - 许可：CC BY-SA 4.0
-- [Wikimedia Commons 文件页](https://commons.wikimedia.org/wiki/File:Residential_area.jpg)
-- 观察重点：住宅体量、窗户、道路边界和普通生活环境。
+- 用途：住宅层数、建筑尺度、窗户和普通街区环境。
+
+### Wet road
+- [Wikimedia Commons 来源页](https://commons.wikimedia.org/wiki/File:Wet_road.jpg)
+- 摄影者：Pixel.la Free Stock Photos
+- 许可：CC0 1.0
+- 用途：雨后路面反射、积水和湿润表面。
 
 ## 当前游戏背景资产
 
@@ -30,19 +33,14 @@
 - [Fenrir blue-hour city WebP](../../../../dist-release/game/assets/fenrir/fenrir-city-blue-hour.webp)
 - [场景尺度与视差规范](../../../../FENRIR_SCENE_SCALE_V2.md)
 
-现有三层结构的职责：
-- Far：远景天际线和空气透视。
-- Mid：建筑正立面、商铺和街区轮廓。
-- Near：道路、车道线、车辆、路灯和护栏，保持与接地平面一致。
+## 推荐环境要素
 
-## 推荐场景要素
+- 中低层住宅与商业建筑，保留窗户、阳台、屋檐和空调外机等真实尺度线索。
+- 电线杆、架空线、路灯、护栏和车辆。
+- 远景降低对比度，近景保留道路纹理和积水。
+- 适度暖色窗灯与冷色雨夜环境光形成对比。
+- 背景整体降低视觉权重，让芬里尔成为唯一的技术奇观。
 
-- 中低层住宅与商业建筑交错，保留楼层、窗户、阳台、屋檐等真实尺度线索。
-- 电线杆、架空线、路灯、护栏和车辆为重要尺度锚点。
-- 雨后柏油路反射环境灯光，但反光强度应受路面粗糙度控制。
-- 远景降低对比度和细节密度，近景保留道路纹理、积水和小型杂物。
-- 保留生活化暖色窗灯，芬里尔的青色自发光只作为局部主光源。
+## 生图使用规则
 
-## AI 概念图索引
-
-`雨夜都市高架街景.png`、`雨夜都市中的巨型机甲芬里尔.png` 等图属于 AI 生成概念素材，原图在此前工作区。它们可用于讨论高架道路、雨雾、道路反射和机体占画比例，不能当作真实摄影或芬里尔角色母版。
+打开上述真实摄影来源页，选择合适照片作为环境参考。不要把任何 AI 生成城市图放入正式图库，也不要把城市摄影当作芬里尔角色设计依据。

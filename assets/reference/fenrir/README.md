@@ -1,51 +1,31 @@
 # Fenrir Visual Reference Library
 
-《寸界 Cunjie Evolution》芬里尔视觉参考图库。用于角色一致性、全身开场镜头、城市背景与足底接地效果的设计、审查和后续素材制作。
+**Curated revision: AI-generated concept images are excluded from the formal reference library.**
 
-> **核心锁定：** 游戏芬里尔身高为 30 m，是具有独立人格的少年型超智能 AI。用户原始设计与游戏内已验证资产优先级最高。外部模型、电影和摄影只提供观察角度，不得反向改写角色设定。
+本图库只保留三类依据：
+1. 用户确认的芬里尔原始设计；
+2. 当前游戏内已存在的正式运行时资产；
+3. 可追溯来源、作者和许可的真实摄影资料。
 
-## 四类参考
+AI 生成的角色图、城市图、分镜图、踩地效果图和三姿态拼图均不再作为正式参考。临时生成结果不得回流成为角色母版。
 
-| 分类 | 内容 | 入口 |
-|---|---|---|
-| 01. 角色母版 | 游戏内角色图集、官方模型研究链接、造型一致性规则 | [01_character_master](./01_character_master/README.md) |
-| 02. 全身开场镜头 | 实物大机体尺度、低机位、人物/建筑比例、电影摄影研究 | [02_fullbody_opening_shot](./02_fullbody_opening_shot/README.md) |
-| 03. 城市背景 | 日本城市夜景、住宅区、高架道路、现有视差背景 | [03_city_background](./03_city_background/README.md) |
-| 04. 足底与地面交互 | 脚底母版索引、姿态锚点、液压机构、柏油/积水/泥地 | [04_sole_ground_interaction](./04_sole_ground_interaction/README.md) |
+## 四类目录
 
-## 当前游戏资产基准
+1. [01 角色母版](./01_character_master/README.md)：用户确认的设计、游戏内图集，以及外部实体模型的有限机械结构观察资料。
+2. [02 全身开场镜头](./02_fullbody_opening_shot/README.md)：当前缺少经过用户确认的完整全身原始母版；本目录只定义真实尺度摄影要求和待补素材。
+3. [03 城市背景](./03_city_background/README.md)：真实城市摄影来源、建筑尺度与道路环境参考。
+4. [04 足底与地面交互](./04_sole_ground_interaction/README.md)：用户确认的三金趾和脚底结构、真实液压机构与真实路面材质参考。
 
-- [芬里尔动作图集 V3](../../../dist-release/game/assets/fenrir/fenrir-motion-v3.png)
-- [城市远景 SVG](../../fenrir/city-far.svg) · [城市中景 SVG](../../fenrir/city-mid.svg) · [城市近景 SVG](../../fenrir/city-near.svg)
-- [蓝调城市背景 WebP](../../../dist-release/game/assets/fenrir/fenrir-city-blue-hour.webp)
-- [场景尺度规范 FENRIR_SCENE_SCALE_V2.md](../../../FENRIR_SCENE_SCALE_V2.md)
+## 证据优先级
 
-## 视觉方向
+1. 用户明确确认的原始设计图。
+2. 当前游戏内已验证的正式角色资产。
+3. 从用户原始设计图裁切出的细节图。
+4. 真实摄影：只用于城市尺度、材质、光照和物理环境。
+5. 外部实体模型：只用于观察通用机械构造语言，不得替换芬里尔造型。
 
-- 现实主义城市环境 + 超规格未来机械体 + 日本动画电影式摄影。
-- 普通住宅、办公楼、路灯、电线杆、车辆、栏杆和行人承担尺度参照。
-- 城市采用雨后湿路、真实窗灯、自然雾气与克制的青色机体自发光。
-- 避免霓虹赛博朋克城市吞没角色、过度蓝紫色发光建筑、无意义 HUD。
-- 全身镜头使用独立的开场构图。现有 400 × 240 px 游戏视口是下半身接地视口，不能通过拉伸当前场景来硬塞完整 30 m 机体。
+## 当前重要缺口
 
-## 资产和版权分层
+用户已确认的图像主要展示下肢和脚底。全身开场镜头仍需补充正式全身角色母版，尤其是头部、躯干、双臂和背包。不得用 AI 生图填补这个缺口。
 
-1. **Canonical / 项目母版：** 游戏内现有图集和用户原始设计。严禁被外部图片覆盖。
-2. **Licensed photo references：** 只嵌入来源页明确许可的公开摄影，并在清单中保留作者、许可和来源。
-3. **Research links：** 官方产品页、电影制作页和未明确再分发许可的图片只保留链接。
-4. **AI concept only：** AI 生成概念图只用于构图和氛围讨论，必须单独标记，不能冒充真实模型照片或角色母版。
-
-本图库是研究资料，不是运行时资源目录。任何第三方图片进入游戏发行包之前，都必须重新核对许可、署名、改编和发行条件。
-
-## 元数据与审查
-
-- [图片总清单](./99_metadata/reference_manifest.csv)
-- [交付与核验报告](./99_metadata/download_report.md)
-- [未解决来源](./99_metadata/unresolved_sources.md)
-- [芬里尔造型比对](./99_metadata/fenrir_design_comparison.md)
-- [第三方图片署名与许可](./99_metadata/THIRD_PARTY_LICENSES.md)
-- [在线参考板索引](./90_contact_sheets/INDEX.md)
-
-## 本次 PR 范围
-
-本次只增加参考图库目录、文档、来源链接和在线预览，不修改游戏逻辑、场景 SVG、角色图集、构建脚本或部署工作流。部分用户母版图仍保存在 ChatGPT Library，已在 manifest 中明确标记为尚未同步到仓库，未用占位图冒充已上传文件。
+第三方摄影仅保留来源链接和许可信息，不在本仓库复制许可条款或来源状态不清的图片二进制。
