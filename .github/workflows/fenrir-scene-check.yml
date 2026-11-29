@@ -5,10 +5,12 @@ on:
       - feat/fenrir-city-scale-scene
       - feat/fenrir-spatial-fx-p62b
       - feat/fenrir-overdrive-p8
+      - feat/fenrir-mechanical-presence-p9
   pull_request:
     branches:
       - main
       - release/fenrir-v7-integration
+      - feat/fenrir-overdrive-p8
       - feat/fenrir-tower-scale-art
       - fix/p0-integration
       - feat/p62a-scene-lighting

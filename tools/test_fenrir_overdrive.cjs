@@ -124,5 +124,5 @@ assert(host.includes(JSON.stringify(runtime)));
 assert.match(fenrir,/if \(window\.xlFenrirState\?\.isSuppressed\(b\)\) continue;/);
 assert.match(fenrir,/hurt_bug\(b,b===target\?4:2,bugs\.indexOf\(b\)\)/);
 assert.match(fenrir,/combat\.landing\(event\.x[^\n]+\+cameraX\(\)/);
-assert.match(fenrir,/if\(!canAct\(\)\)return;[\s\S]{0,1300}combat\.tick\(dt\)/);
+assert.match(fenrir,/if\(!canAct\(\)\)return;[\s\S]{0,1900}combat\.tick\(dt,hold\)/);
 console.log('Fenrir Overdrive tests passed: lifecycle, EMP, guided salvo, contact budget, low effects and release wiring.');

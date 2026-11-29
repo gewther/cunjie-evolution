@@ -30,6 +30,7 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
    const geometry = xlSkinGeo();
    return {
     grounded: true,
+    rigid: true,
     supported: !paw.steamroller && supports > 0,
     floorY: floor_y,
     width: paw.width,
@@ -46,6 +47,25 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  });
  sprite_scaled = fenrirScene.drawSprite;
  draw_front_paw = fenrirScene.wrapFrontFoot(draw_front_paw);
+ // Keep the atlas at native size and translate the same frame used by contact geometry.
+ function withRigidAtlas(drawFoot, back) {
+  return function() {
+   const baseSprite = sprite;
+   try {
+    sprite = function(s, x, y, frame, cx, cy) {
+     if (s === (back ? paw.back_spr : paw.front_spr)) {
+      const geo = xlSkinGeo();
+      const pose = fenrirFootRegistration(back, frame, geo.backOffsets[frame] || 0, floor_y, floor_depth);
+      return baseSprite.call(this,s,x+pose.dx,pose.dy ?? y,frame,cx,cy);
+     }
+     return baseSprite.apply(this,arguments);
+    };
+    return drawFoot.apply(this,arguments);
+   } finally { sprite = baseSprite; }
+  };
+ }
+ draw_front_paw = withRigidAtlas(draw_front_paw, false);
+ draw_back_paw = withRigidAtlas(draw_back_paw, true);
 
  // Hold the first simulation frame under a skippable 30 m scale establishing shot.
  if (typeof fenrirScene.showEstablishingShot === 'function') {
@@ -70,7 +90,8 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  const setImpactOffset = set_yoff;
  set_yoff = function(offset) {
   const reduced = window.__xlImmersionPrefs?.reduceMotion;
-  setImpactOffset(reduced ? 0 : offset);
+  const kick = window.xlFenrirState?.impactKick?.() || 0;
+  setImpactOffset(reduced ? 0 : offset + (offset ? Math.sign(offset) * Math.min(1.2, kick * 8) : 0));
   if (reduced) {
    oc.style.transform = '';
    oc.style.transformOrigin = '';

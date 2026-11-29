@@ -57,16 +57,16 @@ function createFenrirOverdrive(state, hooks) {
   for (let i = 0; i < 3; i++) {
    const offset = i === 1 ? 11 : -11;
    missiles.push({x: x + offset, y, vx: offset * 6, vy: y < 0 ? 220 : -105, age: 0,
-    delay: i * .09, target: targets[i % targets.length], trail: []});
+    delay: i * .09, index:i, launched:false, target: targets[i % targets.length], trail: []});
   }
   return true;
  }
 
- function tick(dt) {
+ function tick(dt, holdOverdrive = 0) {
   clock += dt;
   cooldown = Math.max(0, cooldown - dt);
   if (state.overdrive) {
-   state.overdriveLeft = Math.max(0, state.overdriveLeft - dt);
+   state.overdriveLeft = Math.max(0, state.overdriveLeft - Math.max(0, dt - holdOverdrive));
    if (state.overdriveLeft <= 1e-8) {
     stop(true);
     hooks.expired();
@@ -82,6 +82,7 @@ function createFenrirOverdrive(state, hooks) {
    const m = missiles[i];
    m.age += dt;
    if (m.age < m.delay) continue;
+   if (!m.launched) { m.launched = true; hooks.launch?.(m.index); }
    if (!hooks.valid(m.target)) m.target = hooks.retarget(m.x);
    if (!m.target || m.age > 2.2) {
     missiles.splice(i, 1);
