@@ -80,6 +80,7 @@ assert(!legacy.includes('buildFenrirMechanicalAtlas'));
 const html=installFenrirRuntime(legacy,buildFenrirRuntime(root),'ptime = performance.now();\nmainloop();');
 assert(html.includes('window.xlFenrirState?.drawMechanicalEnemy?.(b)'));
 assert(html.includes('window.xlFenrirState?.mechanicalHit?.(b,dead)'));
+assert(!html.match(/mechanicalHit = function\(b,dead\)[\s\S]*?if\(dead\)b.eliminated=true;/));
 assert(html.includes('pointer-events:none'));
 assert(html.includes('m.worldX-cameraX()'));
 console.log('Fenrir P9 timing, launch, enemy lifecycle, rigid foot registration, material and isolation tests passed.');

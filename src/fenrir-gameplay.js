@@ -219,6 +219,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
 
   st.mechanicalHit = function(b,dead){
    if(!b.fenrirKind)return;
+   // The engine's dead-age cleanup keeps the body available to the hunt tally.
    b.fenrirHitAt=combat.clock;
    const robot=b.fenrirMechanical;
    if(dead || robot){
@@ -228,7 +229,6 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     if(attachments.length>=5)attachments.shift();
     attachments.push({x:b.x+cameraX(),offset:b.x-paw_x,y:b.y-b.z,at:combat.clock});
    }
-   if(dead)b.eliminated=true;
   };
 
   function resetMechanical(){
