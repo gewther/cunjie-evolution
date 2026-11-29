@@ -2,7 +2,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'cunjie-pwa-';
-const CACHE_NAME = CACHE_PREFIX + "bf580a45";
+const CACHE_NAME = CACHE_PREFIX + "78c3aca8";
 const CORE_ASSETS = [
   "./",
   "./index.html",

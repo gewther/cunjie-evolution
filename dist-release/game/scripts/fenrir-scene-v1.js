@@ -90,7 +90,7 @@
    status.ready = true;
   });
 
-  loadLayer('assets/fenrir/fenrir-toes-lift.webp', 1440, 256)
+  loadLayer('assets/fenrir/fenrir-toes-lift.webp', 1440, 1024)
    .then(texture => textures.set('fenrirToeLift', texture))
    .catch(() => {}); // Original lift sprite remains available.
 
@@ -177,7 +177,16 @@
     }
     return;
    }
-   const groundedFoot = frontFootPose && drawGroundedFoot(sprite, x, width, height);
+   const pose = frontFootPose;
+   let groundedFoot = pose && !pose.supported && drawGroundedFoot(sprite, x, width, height);
+   if (pose?.supported && sprite[0] === pose.texture && sprite[3] === 160 && sprite[4] === 256) {
+    frontFootPose = null;
+    groundedFoot = [sprite, x, y, width, height];
+   }
+   if (groundedFoot && pose.loadFrame && textures.has('fenrirToeLift')) {
+    groundedFoot[0] = ['fenrirToeLift', pose.loadFrame * 160, (pose.stanceFrame - 2) * 256, 160, 256];
+    status.toeLoadFrame = pose.loadFrame;
+   }
    return spriteScaled.apply(this, groundedFoot || arguments);
   }
 
@@ -186,7 +195,7 @@
     status.lastFootContact = null;
     status.weight.compression = 0;
     const pose = context.getGroundPose();
-    frontFootPose = pose?.grounded && !pose.supported ? pose : null;
+    frontFootPose = pose?.grounded ? pose : null;
     try {
      return draw.apply(this, arguments);
     } finally {

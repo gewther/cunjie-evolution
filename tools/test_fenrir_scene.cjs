@@ -114,7 +114,7 @@ function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid,
    set src(url) {
     urls.push(url);
     this.naturalWidth = url.endsWith('fenrir-toes-lift.webp') ? 1440 : 2400;
-    this.naturalHeight = url.endsWith('fenrir-toes-lift.webp') ? 256 : 240;
+    this.naturalHeight = url.endsWith('fenrir-toes-lift.webp') ? 1024 : 240;
     queueMicrotask(() => (failMid && url.endsWith('city-mid.svg')) ||
      (failPhoto && url.endsWith('city-mid-rain.webp')) ? this.onerror() : this.onload());
    }
@@ -545,6 +545,18 @@ async function main() {
  for (let i = 0; i < 120; i++) env.draw();
  assert(Math.abs(status.cameraX - 1000) < 1);
  assert.equal(status.pawVelocity, 0);
+
+ pose.loadFrame = 4;
+ pose.stanceFrame = 5;
+ api.wrapFrontFoot(() => api.drawSprite(['giant', 0, 0, 160, 256], 20, 4, 160, 256))();
+ assert.deepEqual(Array.from(calls.at(-1)[0]), ['fenrirToeLift', 640, 768, 160, 256]);
+ assert.equal(status.toeLoadFrame, 4);
+ pose.supported = true;
+ api.wrapFrontFoot(() => api.drawSprite(['giant', 0, 0, 160, 256], 20, 4, 160, 256))();
+ assert.equal(calls.at(-1)[2], 4, 'An obstacle keeps its original support height');
+ assert.deepEqual(Array.from(calls.at(-1)[0]), ['fenrirToeLift', 640, 768, 160, 256]);
+ assert.equal(status.lastFootContact, null, 'An obstacle is not a road contact');
+ pose.supported = false;
 
  api.drawSprite(['unrelated', 0, 0, 40, 40], 1, 2, 40, 40);
  assert.deepEqual(calls.at(-1), [['unrelated', 0, 0, 40, 40], 1, 2, 40, 40]);

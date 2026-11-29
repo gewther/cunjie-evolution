@@ -30,8 +30,13 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
    if (!freeContact.grounded) return null;
    const geometry = xlSkinGeo();
    const frame = forLanding ? 3 : frontFrame;
+   const prefs = window.__xlImmersionPrefs;
+   const animate = !forLanding && active && !tr && !prefs?.reduceMotion && !prefs?.lowEffects;
+   const loadFrame = animate ? fenrirToeLoadFrame(freeContact.pressure, freeContact.force, freeContact.age) : 0;
    return {
     grounded: true,
+    stanceFrame: frame,
+    loadFrame: frame >= 3 && frame <= 5 ? loadFrame : 0,
     rigid: true,
     supported: !paw.steamroller && supports > 0,
     floorY: floor_y,
@@ -78,6 +83,7 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  const drawRegisteredFront = withRigidAtlas(drawGroundedFront, false);
  draw_front_paw = function() {
   window.__fenrirCitySceneV1Status.toeLiftFrame = 0;
+  window.__fenrirCitySceneV1Status.toeLoadFrame = 0;
   frontFrame = paw_state;
   if (paw_state === 3) {
    frontFrame = !paw.steamroller && pin_min_y < floor_y

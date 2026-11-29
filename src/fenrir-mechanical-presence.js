@@ -1,3 +1,8 @@
+function fenrirToeLoadFrame(pressure, force, age) {
+ const impact = force * .78 * Math.exp(-Math.max(0, age) / .11);
+ return Math.round(8 * Math.max(0, Math.min(1, pressure * .85 + impact)));
+}
+
 function fenrirToeLiftFrame(y, stageHeight) {
  if (stageHeight <= 0) return 0;
  const lift = Math.max(0, Math.min(1, (.5 - y / stageHeight) / .24));
@@ -81,5 +86,5 @@ function fenrirEnemyPose(b, suppressed, now) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
- fenrirToeLiftFrame, createFenrirDirector, createFenrirRoadMaterials, fenrirEnemyKind, fenrirEnemyPose, fenrirFootRegistration
+ fenrirToeLoadFrame, fenrirToeLiftFrame, createFenrirDirector, createFenrirRoadMaterials, fenrirEnemyKind, fenrirEnemyPose, fenrirFootRegistration
 };
