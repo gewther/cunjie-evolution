@@ -22,6 +22,8 @@ for (const name of names) {
  assert.match(svg, /<svg[^>]*width="2400"[^>]*height="240"[^>]*viewBox="0 0 2400 240"/);
  assert(svg.trim().endsWith('</svg>'));
 }
+const photo = 'assets/fenrir/city-mid-rain.webp';
+assert.deepEqual(fs.readFileSync(path.join(game, photo)), fs.readFileSync(path.join(root, photo)));
 const far = read(game, 'assets/fenrir/city-far.svg');
 assert(far.includes('id="tower-scale-cues"'), 'Far skyline must include cropped tower-scale facades');
 assert(far.includes('data-reference-height="30m"'), 'Tower art must document the 30 m scale cue');
@@ -91,7 +93,7 @@ portraitQuality.profile.setFenrirMode('auto');
 portraitQuality.profile.frame(0);
 assert.equal(portraitQuality.scene.height, 360);
 
-function createScene({textureLimit = 4096, failMid = false, document: documentOverride = null, windowOverrides = {}} = {}) {
+function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid, document: documentOverride = null, windowOverrides = {}} = {}) {
  let tick = 1000;
  const original = ['fenrirCity', 0, 0, 400, 240];
  const textures = new Map();
@@ -113,7 +115,8 @@ function createScene({textureLimit = 4096, failMid = false, document: documentOv
     urls.push(url);
     this.naturalWidth = 2400;
     this.naturalHeight = 240;
-    queueMicrotask(() => failMid && url.endsWith('city-mid.svg') ? this.onerror() : this.onload());
+    queueMicrotask(() => (failMid && url.endsWith('city-mid.svg')) ||
+     (failPhoto && url.endsWith('city-mid-rain.webp')) ? this.onerror() : this.onload());
    }
   }
  };
@@ -388,7 +391,17 @@ async function main() {
  assert.equal(status.ready, true);
  assert.equal(status.maxScroll, 2000);
  assert.equal(textures.size, 3);
- assert(urls.every((url, index) => url === 'https://example.test/cunjie-evolution/assets/fenrir/city-' + names[index] + '.svg'));
+ assert.deepEqual(urls.map(url => new URL(url).pathname), [
+  '/cunjie-evolution/assets/fenrir/city-far.svg',
+  '/cunjie-evolution/assets/fenrir/city-mid-rain.webp',
+  '/cunjie-evolution/assets/fenrir/city-near.svg'
+ ]);
+ assert.equal(status.photoMid, true);
+ const fallbackMid = createScene({failPhoto: true});
+ await new Promise(setImmediate);
+ assert.equal(fallbackMid.status.ready, true);
+ assert.equal(fallbackMid.status.photoMid, false);
+ assert(fallbackMid.urls.some(url => url.endsWith('city-mid.svg')));
  assert([...textures.values()].every(texture => texture.smooth));
 
  env.draw();

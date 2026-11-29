@@ -7,7 +7,7 @@
  const WORLD_HEIGHT = 240;
  const LAYERS = [
   {key: 'fenrirCityFarV1', url: 'assets/fenrir/city-far.svg', parallax: 0.12, rumbleGain: 0.45},
-  {key: 'fenrirCityMidV1', url: 'assets/fenrir/city-mid.svg', parallax: 0.36, rumbleGain: 1},
+  {key: 'fenrirCityMidV1', url: 'assets/fenrir/city-mid.svg', photo: 'assets/fenrir/city-mid-rain.webp', parallax: 0.36, rumbleGain: 1},
   {key: 'fenrirCityNearV1', url: 'assets/fenrir/city-near.svg', parallax: 1, rumbleGain: 0}
  ];
  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -41,7 +41,7 @@
   let impactRumbleAt = null;
   let impactRumbleForce = 0;
 
-  function loadLayer(layer) {
+  function loadLayer(url) {
    return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = 'async';
@@ -50,7 +50,7 @@
       const width = image.naturalWidth;
       const height = image.naturalHeight;
       if (width !== WORLD_WIDTH || height !== WORLD_HEIGHT || Math.max(width, height) > maxTextureSize) {
-       throw new Error('Unsupported Fenrir layer dimensions: ' + layer.url);
+       throw new Error('Unsupported Fenrir layer dimensions: ' + url);
       }
       const texture = newTexture(image);
       texture.smooth = true;
@@ -59,13 +59,24 @@
       reject(error);
      }
     };
-    image.onerror = () => reject(new Error('Unable to load ' + layer.url));
+    image.onerror = () => reject(new Error('Unable to load ' + url));
     const inlineLayers = global.__cunjieFenrirSceneLayers;
-    image.src = new URL(inlineLayers?.[layer.url] || layer.url, document.baseURI).href;
+    image.src = new URL(inlineLayers?.[url] || url, document.baseURI).href;
    });
   }
 
-  Promise.allSettled(LAYERS.map(loadLayer)).then(results => {
+  Promise.allSettled(LAYERS.map(async layer => {
+   if (layer.photo) {
+    try {
+     const texture = await loadLayer(layer.photo);
+     status.photoMid = true;
+     return texture;
+    } catch {
+     status.photoMid = false;
+    }
+   }
+   return loadLayer(layer.url);
+  })).then(results => {
    const failure = results.find(result => result.status === 'rejected');
    if (failure) {
     for (const result of results) {

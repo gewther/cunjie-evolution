@@ -6,6 +6,7 @@ on:
       - feat/fenrir-spatial-fx-p62b
       - feat/fenrir-overdrive-p8
       - feat/fenrir-mechanical-presence-p9
+      - feat/fenrir-night-art
   pull_request:
     branches:
       - main
@@ -30,6 +31,7 @@ on:
       - "src/realm-renderer.js"
       - "src/scene-lighting-v1.js"
       - "assets/fenrir/*.svg"
+      - "assets/fenrir/*.webp"
       - "assets/tinies/*.webp"
       - "assets/rooms/*.webp"
       - "assets/*-hd/*.webp"
