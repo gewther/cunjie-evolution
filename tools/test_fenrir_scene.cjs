@@ -113,8 +113,8 @@ function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid,
   Image: class {
    set src(url) {
     urls.push(url);
-    this.naturalWidth = 2400;
-    this.naturalHeight = 240;
+    this.naturalWidth = url.endsWith('fenrir-toes-lift.webp') ? 1440 : 2400;
+    this.naturalHeight = url.endsWith('fenrir-toes-lift.webp') ? 256 : 240;
     queueMicrotask(() => (failMid && url.endsWith('city-mid.svg')) ||
      (failPhoto && url.endsWith('city-mid-rain.webp')) ? this.onerror() : this.onload());
    }
@@ -390,11 +390,12 @@ async function main() {
  await new Promise(resolve => setImmediate(resolve));
  assert.equal(status.ready, true);
  assert.equal(status.maxScroll, 2000);
- assert.equal(textures.size, 3);
+ assert.equal(textures.size, 4);
  assert.deepEqual(urls.map(url => new URL(url).pathname), [
   '/cunjie-evolution/assets/fenrir/city-far.svg',
   '/cunjie-evolution/assets/fenrir/city-mid-rain.webp',
-  '/cunjie-evolution/assets/fenrir/city-near.svg'
+  '/cunjie-evolution/assets/fenrir/city-near.svg',
+  '/cunjie-evolution/assets/fenrir/fenrir-toes-lift.webp'
  ]);
  assert.equal(status.photoMid, true);
  const fallbackMid = createScene({failPhoto: true});
@@ -552,7 +553,7 @@ async function main() {
   const failed = createScene(options);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(failed.status.failed, true);
-  assert.equal(failed.textures.size, 0);
+  assert.deepEqual([...failed.textures.keys()], ['fenrirToeLift']);
   assert.equal(failed.deleted.length, options.failMid ? 2 : 0);
   failed.draw();
   assert.deepEqual(failed.calls[0], [failed.original, 0, 0, 400, 240]);

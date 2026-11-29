@@ -59,6 +59,14 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
      if (s === (back ? paw.back_spr : paw.front_spr)) {
       const geo = xlSkinGeo();
       const pose = fenrirFootRegistration(back, frame, geo.backOffsets[frame] || 0, floor_y, floor_depth);
+      const prefs = window.__xlImmersionPrefs;
+      if (!back && !frame && active && !tr && !prefs?.reduceMotion && !prefs?.lowEffects &&
+          s[3] === 160 && s[4] === 256 && textures.has('fenrirToeLift')) {
+       const bend = fenrirToeLiftFrame(paw_y, h);
+       if (bend) window.__fenrirCitySceneV1Status.toeLiftFrame = bend;
+       if (bend) return sprite_scaled(['fenrirToeLift', bend * 160, 0, 160, 256],
+        x + pose.dx - (cx || 0) * 160, y - (cy || 0) * 256, 160, 256);
+      }
       return baseSprite.call(this,s,x+pose.dx,pose.dy ?? y,frame,cx,cy);
      }
      return baseSprite.apply(this,arguments);
@@ -69,6 +77,7 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  }
  const drawRegisteredFront = withRigidAtlas(drawGroundedFront, false);
  draw_front_paw = function() {
+  window.__fenrirCitySceneV1Status.toeLiftFrame = 0;
   frontFrame = paw_state;
   if (paw_state === 3) {
    frontFrame = !paw.steamroller && pin_min_y < floor_y

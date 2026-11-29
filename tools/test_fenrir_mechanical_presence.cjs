@@ -2,9 +2,13 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {createFenrirDirector,createFenrirRoadMaterials,fenrirEnemyKind,fenrirEnemyPose,fenrirFootRegistration}=require('../src/fenrir-mechanical-presence.js');
+const {fenrirToeLiftFrame,createFenrirDirector,createFenrirRoadMaterials,fenrirEnemyKind,fenrirEnemyPose,fenrirFootRegistration}=require('../src/fenrir-mechanical-presence.js');
 const {createFenrirOverdrive}=require('../src/fenrir-overdrive.js');
 
+assert.equal(fenrirToeLiftFrame(120,240),0);
+assert.equal(fenrirToeLiftFrame(0,240),8);
+assert.equal(fenrirToeLiftFrame(91.2,240),4);
+assert.equal(fenrirToeLiftFrame(0,0),0);
 const d=createFenrirDirector();
 const launches=[];
 const state={thrill:100};

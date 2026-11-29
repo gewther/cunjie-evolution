@@ -144,8 +144,9 @@ def build_offline_html(game_dir=DIST, entry="impact.html"):
         f"assets/fenrir/city-{layer}.svg": to_data_uri(game_dir, f"assets/fenrir/city-{layer}.svg")
         for layer in ("far", "mid", "near")
     }
-    photo = "assets/fenrir/city-mid-rain.webp"
-    layer_uris[photo] = to_data_uri(game_dir, photo)
+    for asset in ("city-mid-rain.webp", "fenrir-toes-lift.webp"):
+        path = f"assets/fenrir/{asset}"
+        layer_uris[path] = to_data_uri(game_dir, path)
     scene_path = "scripts/fenrir-scene-v1.js"
     with open(os.path.join(game_dir, scene_path), encoding="utf-8") as scene:
         scene_code = f"window.__cunjieFenrirSceneLayers={json.dumps(layer_uris)};\n" + scene.read()

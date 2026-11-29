@@ -1,3 +1,9 @@
+function fenrirToeLiftFrame(y, stageHeight) {
+ if (stageHeight <= 0) return 0;
+ const lift = Math.max(0, Math.min(1, (.5 - y / stageHeight) / .24));
+ return Math.round(8 * lift * lift * (3 - 2 * lift));
+}
+
 /* Fenrir-only visual timing, rigid atlas registration and world-space materials. */
 function fenrirFootRegistration(back, frame, offset, floor, depth) {
  return {
@@ -75,5 +81,5 @@ function fenrirEnemyPose(b, suppressed, now) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
- createFenrirDirector, createFenrirRoadMaterials, fenrirEnemyKind, fenrirEnemyPose, fenrirFootRegistration
+ fenrirToeLiftFrame, createFenrirDirector, createFenrirRoadMaterials, fenrirEnemyKind, fenrirEnemyPose, fenrirFootRegistration
 };

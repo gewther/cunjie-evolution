@@ -41,7 +41,7 @@
   let impactRumbleAt = null;
   let impactRumbleForce = 0;
 
-  function loadLayer(url) {
+  function loadLayer(url, expectedWidth = WORLD_WIDTH, expectedHeight = WORLD_HEIGHT) {
    return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = 'async';
@@ -49,7 +49,7 @@
      try {
       const width = image.naturalWidth;
       const height = image.naturalHeight;
-      if (width !== WORLD_WIDTH || height !== WORLD_HEIGHT || Math.max(width, height) > maxTextureSize) {
+      if (width !== expectedWidth || height !== expectedHeight || Math.max(width, height) > maxTextureSize) {
        throw new Error('Unsupported Fenrir layer dimensions: ' + url);
       }
       const texture = newTexture(image);
@@ -89,6 +89,10 @@
    LAYERS.forEach((layer, index) => textures.set(layer.key, results[index].value));
    status.ready = true;
   });
+
+  loadLayer('assets/fenrir/fenrir-toes-lift.webp', 1440, 256)
+   .then(texture => textures.set('fenrirToeLift', texture))
+   .catch(() => {}); // Original lift sprite remains available.
 
   function updateCamera() {
    const now = performance.now();
