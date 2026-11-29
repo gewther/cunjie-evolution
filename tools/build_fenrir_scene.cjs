@@ -2,9 +2,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {buildFenrirRuntime, installFenrirRuntime} = require('./build_fenrir.cjs');
 
 const root = process.env.CUNJIE_ROOT ? path.resolve(process.env.CUNJIE_ROOT) : path.resolve(__dirname, '..');
 const gameDir = path.join(root, process.argv.includes('--release') ? 'dist-release/game' : 'dist');
+const gameplay = buildFenrirRuntime(root);
 const hostPath = path.join(gameDir, 'scripts', 'impact-host-3.js');
 const source = fs.readFileSync(path.join(root, 'src', 'fenrir-scene-v1.js'), 'utf8');
 const spatialBridge = fs.readFileSync(path.join(root, 'src', 'fenrir-spatial-fx-v1.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -33,6 +35,7 @@ const sourceFunction = [
  "   const anchor='ptime = performance.now();\\nmainloop();';",
  "   const bridge=" + JSON.stringify(integration) + ";",
  "   if(source.split(anchor).length===2){",
+ "    source=(" + installFenrirRuntime.toString() + ")(source," + JSON.stringify(gameplay) + ",anchor);",
  "    source=source.replace(anchor,()=>bridge+anchor);",
  "    source=source.replace('<head>','<head><script src=\"scripts/fenrir-scene-v1.js\"></script>');",
  "   }else{console.warn('[Fenrir scene] Bridge anchor missing; original backdrop retained.');}",

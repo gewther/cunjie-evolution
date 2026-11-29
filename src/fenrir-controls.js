@@ -480,6 +480,8 @@ if (fenrirCity) {
   KeyS: 'xl-down',
   KeyD: 'xl-press',
   KeyF: 'fn-overdrive-btn',
+  KeyQ: 'fn-skill-q',
+  KeyE: 'fn-skill-e',
   Space: 'xl-pause'
  };
  const actionIds = ['xl-up', 'xl-down', 'xl-press'];
@@ -665,10 +667,12 @@ if (fenrirCity) {
   if (event.code === 'Space' && target?.closest?.('button,a,[role="button"]')) return;
   const id = shortcuts[event.code];
   if (!id || !result.hidden) return;
+  const button = document.getElementById(id);
+  if (!button || ((event.code === 'KeyQ' || event.code === 'KeyE') && !hunt.overdrive)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (!event.repeat) {
-   document.getElementById(id).click();
+   button.click();
    focusCanvas();
   }
  }

@@ -18,7 +18,6 @@ BUILD_STEPS = [
     ("Contact Feel v2 + Act II/III material FX", ["node", "tools/build_contact.cjs"]),
     ("Ground residue v3 module", ["node", "tools/build_residue.cjs"]),
     ("Free Mode & Fenrir wet-asphalt impact v6", ["node", "tools/build_free_impact.cjs"]),
-    ("Fenrir Blue-Hour Hunt gameplay", ["node", "tools/build_fenrir.cjs"]),
     ("Fenrir city-scale scene layers", ["node", "tools/build_fenrir_scene.cjs"]),
     ("Free & Fenrir responsive mobile touch v1", ["node", "tools/build_free_touch.cjs"]),
     ("Wave 1 Immersion (ambience, haptics, camera, lens FX)", ["node", "tools/build_immersion.cjs"]),
@@ -35,6 +34,7 @@ TEST_STEPS = [
     ("Touch vertical tests", ["node", "tools/test_touch.cjs"]),
     ("Direct touch tests", ["node", "tools/test_direct.cjs"]),
     ("Free & Fenrir responsive touch tests", ["node", "tools/test_free_touch.cjs"]),
+    ("Fenrir Overdrive tests", ["node", "tools/test_fenrir_overdrive.cjs"]),
     ("Fenrir city scene tests", ["node", "tools/test_fenrir_scene.cjs"]),
     ("Fenrir spatial FX tests", ["node", "tools/test_fenrir_spatial_fx.cjs"]),
     ("HD art overhaul tests", ["node", "tools/test_art_hd.cjs"]),
@@ -225,7 +225,6 @@ def main():
     args = parser.parse_args()
     if args.from_release:
         run_step("Free Mode & Fenrir wet-asphalt impact release sync", ["node", "tools/build_free_impact.cjs", "--release"])
-        run_step("Fenrir Hunt release sync", ["node", "tools/build_fenrir.cjs", "--release"])
         run_step("Free & Fenrir responsive touch release sync", ["node", "tools/build_free_touch.cjs", "--release"])
         run_step("Wave 1 Immersion release sync", ["node", "tools/build_immersion.cjs", "--release"])
         run_step("Fenrir city release sync", ["node", "tools/build_fenrir_scene.cjs", "--release"])

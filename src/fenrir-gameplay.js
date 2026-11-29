@@ -65,6 +65,11 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    wave3:[
     '暴雨来了，全街开始乱撞咯——撤离点亮起来了？正好给我当靶心！'
    ],
+   emp:['站稳喽。啊，忘了，你们现在动不了。'],
+   salvo:['背舱开锁。三个名额，别挤。'],
+   salvoMulti:['三个都倒了？呵，我还没打算再瞄一轮呢。'],
+   heavy:['液压全开。听见路面响了吗？'],
+   cooling:['泄压完成。给你们几秒喘气。'],
    overdrive:[
     '反应核拉满啦——电弧全开，整条街谁也别想活着拐出路口！',
     '哈哈哈哈！核心过载！现在求饶也晚啦！',
@@ -91,7 +96,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   const CTX_LABELS={
    enter:'入街',tease:'悬停威压',intercept:'路口截击',multi:'清场收割',
    grind:'湿路拖碾',evac:'撤离点',escape:'漏网',wave2:'第 2 波',wave3:'第 3 波',
-   overdrive:'核心过载',finishS:'S 级评价',finishA:'A 级评价',finishB:'B 级评价'
+   overdrive:'核心过载',emp:'电磁压制',salvo:'导弹齐射',salvoMulti:'齐射战果',heavy:'强化重踏',cooling:'核心冷却',finishS:'S 级评价',finishA:'A 级评价',finishB:'B 级评价'
   };
 
   const st={
@@ -136,6 +141,88 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   };
   window.xlFenrirState=st;
   window.__xlFenrirOwnsHud=true;
+
+  const combat = createFenrirOverdrive(st, {
+   boost() {
+    const prior = {speed:paw.max_velocity, fatigue, exhausted, exhausting, recovering};
+    paw.max_velocity = prior.speed * 1.25;
+    fatigue = 0;
+    exhausted = exhausting = recovering = false;
+    return prior;
+   },
+   restore(prior) {
+    paw.max_velocity = prior.speed;
+    ({fatigue, exhausted, exhausting, recovering} = prior);
+   },
+   expired() {
+    st.thrill = 0;
+    combatCue('cooling', 165, 55, 'triangle');
+   },
+   valid:target => !!target?.alive() && target.seen && target.x >= 0 && target.x <= w,
+   retarget:x => targetsNear(x)[0],
+   targetY:target => target.y - target.z - 6,
+   hit:missileHit,
+   fullEffects
+  });
+  const cameraX = () => window.__fenrirCitySceneV1Status?.cameraX || 0;
+  const canAct = () => active && !pause && !tr && !document.hidden && !st.finished;
+  st.isSuppressed = combat.isSuppressed;
+
+  function fullEffects(){
+   const prefs = window.__xlImmersionPrefs;
+   return !(prefs?.reduceMotion || prefs?.lowEffects || (typeof realmMood!=='undefined' && (realmMood?.lowEffects || realmMood?.reduceMotion)));
+  }
+
+  function targetsNear(x){
+   return bugs.filter(b => b?.alive() && b.seen && b.x >= 0 && b.x <= w)
+    .sort((a,b) => Math.abs(a.x-x)-Math.abs(b.x-x));
+  }
+
+  function missileHit(target){
+   const x = target.x;
+   const splash = targetsNear(x).filter(b => b!==target && Math.abs(b.x-x)<=22).slice(0,3);
+   let down = 0;
+   for(const b of [target,...splash]){
+    if(!st.trackedAlive.has(b))st.trackedAlive.set(b,{runner:!!b.fenrirRunner,x:b.x});
+    hurt_bug(b,b===target?4:2,bugs.indexOf(b));
+    if(b.alive())stagger(b,Math.sign(b.x-x)||1,.55);
+    else down++;
+   }
+   st.missileDowns += down;
+   if(st.missileDowns>=3 && !st.missileMulti){
+    st.missileMulti = true;
+    speak('salvoMulti',4);
+   }
+  }
+
+  function stagger(b,dir,force){
+   b.knocked = b.rolling = b.agitated = true;
+   b.roll_x_vel = dir*(55+force*(st.overdrive?175:95));
+   b.roll_y_vel = -26-force*(st.overdrive?65:40);
+   b.get_up = Math.max(b.get_up||0,st.overdrive?2:1);
+  }
+
+  let lastCombatCue = -Infinity;
+  function combatCue(line,from,to,type){
+   if(combat.clock-lastCombatCue<.19)return;
+   lastCombatCue=combat.clock;
+   if(window.__xlImmersionPrefs?.sound!==false){
+    playChime(from,to,.22,.095,type);
+    if(line==='cooling'||line==='salvo'||line==='emp')playGrindScrape();
+   }
+   if(line && st.totalClock-st.lastSpeakAt>=.65)speak(line,4);
+  }
+
+  function activateSkill(kind){
+   if(!canAct())return;
+   const used = kind==='emp'
+    ? combat.pressEmp(paw_x,paw.width,bugs)
+    : combat.pressSalvo(paw_x+paw.width*.19,-8,targetsNear(paw_x));
+   if(!used)return;
+   if(kind==='emp')combatCue('emp',710,110,'triangle');
+   else combatCue('salvo',155,640,'sawtooth');
+   updateHudDom();
+  }
 
   function pick(cat){
    const arr=LINES[cat]||LINES.enter;
@@ -220,6 +307,12 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
 #fn-thrill-fill{height:100%;width:18%;background:linear-gradient(90deg,#1bb8e6,#5ef3ff);transition:width .12s;}
 #fn-thrill-fill.ready{background:linear-gradient(90deg,#38e4ff,#ffd166);box-shadow:0 0 10px #38e4ff;}
 #fn-quick-overdrive{position:absolute;right:10px;bottom:10px;z-index:13;min-height:40px;padding:7px 14px;border-radius:999px;border:1.5px solid #ffd166;background:linear-gradient(135deg,#0d4a66f2,#5e4310f2);color:#fff6d1;font-size:12px;font-weight:800;letter-spacing:.03em;box-shadow:0 0 18px #38e4ff88;cursor:pointer;touch-action:manipulation;pointer-events:auto;}
+#fn-overdrive-skills{position:absolute;right:10px;bottom:56px;z-index:13;display:flex;gap:6px;pointer-events:auto;}
+#fn-overdrive-skills[hidden]{display:none!important;}
+#fn-overdrive-skills button{min-height:44px;padding:5px 9px;border:1px solid #63cfe8;border-radius:8px;background:#102d42;color:#dcf9ff;font:700 11px sans-serif;touch-action:manipulation;cursor:pointer;}
+#fn-overdrive-skills button:disabled{opacity:.58;}
+#xl-shell.fn-portrait #fn-overdrive-skills{position:static;order:0;}
+#xl-shell.fn-portrait #fn-overdrive-skills button{flex:1;}
 #fn-quick-overdrive[hidden]{display:none!important;}
 #fn-quick-overdrive.active{border-color:#6af3ff;background:linear-gradient(135deg,#09374de8,#115f7ae8);color:#c8f9ff;}
 #xl-shell.fn-portrait #fn-quick-overdrive{position:static;align-self:stretch;min-height:44px;font-size:13px;order:0;}
@@ -269,7 +362,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   const stageHost=document.getElementById('outcanvasd')||document.getElementById('screen');
   const screenEl=document.getElementById('screen');
   let overdriveBtn=null,quickOverdriveBtn=null,modeBtn=null,tinyBtn=null,resultEl=null,resultTitle=null,resultStats=null,resultQuote=null;
-  let portraitTopEl=null,portraitBotEl=null;
+  let portraitTopEl=null,portraitBotEl=null,skillBar=null;
+  const skillButtons=[];
   if(stageHost){
    const dock=document.createElement('div');dock.id='fn-dock';
    overdriveBtn=document.createElement('button');overdriveBtn.id='fn-overdrive-btn';overdriveBtn.type='button';
@@ -279,7 +373,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    modeBtn.onclick=()=>toggleMode();
    tinyBtn=document.createElement('button');tinyBtn.type='button';tinyBtn.textContent='小人短呼：开';
    tinyBtn.onclick=()=>{st.tinyPanicOn=!st.tinyPanicOn;tinyBtn.textContent='小人短呼：'+(st.tinyPanicOn?'开':'关');if(!st.tinyPanicOn)st.tinyBubbles.length=0;};
-   const restartBtn=document.createElement('button');restartBtn.type='button';restartBtn.textContent='重开';
+   const restartBtn=document.createElement('button');restartBtn.id='fn-restart';restartBtn.type='button';restartBtn.textContent='重开';
    restartBtn.onclick=()=>resetRun(st.mode);
    dock.append(overdriveBtn,modeBtn,tinyBtn,restartBtn);
    stageHost.appendChild(dock);
@@ -294,6 +388,21 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     quickOverdriveBtn.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
    }
    stageHost.appendChild(quickOverdriveBtn);
+   skillBar=document.createElement('div');
+   skillBar.id='fn-overdrive-skills';
+   skillBar.hidden=true;
+   for(const [kind,key,label] of [['emp','q','电磁压制'],['salvo','e','导弹齐射']]){
+    const button=document.createElement('button');
+    button.type='button';
+    button.id='fn-skill-'+key;
+    button.onclick=()=>activateSkill(kind);
+    skillButtons.push({button,kind,label,key});
+    skillBar.appendChild(button);
+   }
+   for(const ev of ['touchstart','touchend','touchcancel','pointerdown']){
+    skillBar.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+   }
+   stageHost.appendChild(skillBar);
 
    if(shell&&screenEl&&screenEl.parentNode===shell){
     portraitTopEl=document.createElement('div');portraitTopEl.id='fn-portrait-top';
@@ -331,6 +440,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     if(bubbleEl&&bubbleEl.parentNode!==stageHost)stageHost.appendChild(bubbleEl);
     if(quickOverdriveBtn&&quickOverdriveBtn.parentNode!==stageHost)stageHost.appendChild(quickOverdriveBtn);
    }
+   const skillHost=isPortrait?portraitBotEl:stageHost;
+   if(skillBar&&skillBar.parentNode!==skillHost)skillHost.prepend(skillBar);
    window.dispatchEvent(new Event('fn-layout-change'));
   }
   if(typeof window!=='undefined'){
@@ -364,26 +475,23 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   }
 
   function activateOverdrive(){
-   if(st.finished||st.overdrive||st.thrill<100)return false;
-   st.overdrive=true;
-   st.overdriveLeft=7.0;
-   st.thrill=100;
-   paw.max_velocity=3000;
-   fatigue=0;
+   if(!canAct()||!combat.start())return false;
+   st.missileDowns=0;
+   st.missileMulti=false;
    addPopup('⚡ 核心过载启动',paw_x,floor_y-54,'#ffd166');
    speak('overdrive',4);
    playChime(240,760,.36,.15,'sawtooth');
    playChime(92,48,.42,.18,'sine');
    const alive=bugs.filter(b=>b&&b.alive&&b.alive()&&b.x>20&&b.x<w-20);
    if(alive.length)spawnTinyBubble(alive[Math.floor(Math.random()*alive.length)],'overdrive');
+   updateHudDom();
    return true;
   }
 
   function finishHunt(){
    if(st.finished)return;
    st.finished=true;
-   st.overdrive=false;
-   paw.max_velocity=2400;
+   combat.stop();
    const score=st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
    const rank=(st.kills>=42&&st.runnerEscapes<=2&&(st.intercepts>=1||st.evacClears>=1))?'S':(st.kills>=22&&st.runnerEscapes<=5)?'A':'B';
    const quote=pick('finish'+rank);
@@ -399,25 +507,33 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   function resetRun(nextMode){
    st.mode=nextMode==='endless'?'endless':'hunt';
    st.wave=0;st.waveClock=0;st.totalClock=0;st.finished=false;
-   st.thrill=18;st.overdrive=false;st.overdriveLeft=0;
+   combat.stop();
+   st.thrill=18;st.pendingStompCheck=null;
    st.rainMul=1.0;st.grinding=false;
    st.kills=0;st.escapes=0;st.runnerEscapes=0;st.intercepts=0;st.evacClears=0;st.maxSingleStomp=0;
    st.hoverTime=0;st.grindClock=0;st.runnerTimer=3.0;st.evacZone=null;st.evacCooldown=5.0;
    st.tinyBubbles.length=0;st.popups.length=0;
    st.trackedAlive.clear();
-   paw.max_velocity=2400;
    if(resultEl)resultEl.hidden=true;
    if(modeBtn)modeBtn.textContent=st.mode==='hunt'?'模式：雨夜猎场':'模式：无尽自由';
    st.entered=true;
    speak('enter',3);
+   updateHudDom();
   }
+
+  const initialVariables=init_vars;
+  init_vars=function(){
+   combat.stop();
+   initialVariables();
+   resetRun(st.mode);
+  };
 
   function toggleMode(){
    resetRun(st.mode==='hunt'?'endless':'hunt');
   }
 
   function promoteRunner(){
-   const cands=bugs.filter(b=>b&&b.alive&&b.alive()&&!b.fenrirRunner&&b.x>w*.14&&b.x<w*.86);
+   const cands=bugs.filter(b=>b&&b.alive&&b.alive()&&!b.fenrirRunner&&b.x>w*.14&&b.x<w*.86&&!combat.isSuppressed(b));
    if(cands.length){
     const target=cands[Math.floor(Math.random()*cands.length)];
     target.fenrirRunner=true;
@@ -440,22 +556,30 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
 
   // Landing shockwave stagger + multi-kill / evac wipe check
   st.onLanding=function(event){
-   if(st.finished)return;
+   if(!canAct())return;
    const force=event.force||0;
    const isHeavy=force>.52||st.overdrive;
+   if(st.overdrive){
+    const toeCenter=xlSkinGeo().frontContact[3][0];
+    combat.landing(event.x-paw.offset+(toeCenter-.5)*paw.width+cameraX(),paw.width,force);
+    combatCue('heavy',92,37,'triangle');
+   }
    // Shockwave stagger outer tinies
    if(isHeavy){
-    const inner=paw.width*.46,outer=paw.width*(st.overdrive?.92:.68);
+    const inner=paw.width*.46,outer=paw.width*(st.overdrive?1.14:.68);
     let staggered=0;
     for(const b of bugs){
      if(!b||!b.alive||!b.alive()||b.knocked)continue;
      const dx=b.x-paw_x,adx=Math.abs(dx);
      if(adx>=inner&&adx<=outer){
-      b.knocked=true;b.rolling=true;
-      b.roll_x_vel=(dx>=0?1:-1)*(55+force*95*(st.overdrive?1.25:1));
-      b.roll_y_vel=-26-force*40;
-      b.get_up=Math.max(b.get_up||0,st.overdrive?1.6:1.0);
-      b.agitated=true;
+      const dir=dx>=0?1:-1;
+      if(st.overdrive)stagger(b,dir,force);
+      else{
+       b.knocked=b.rolling=b.agitated=true;
+       b.roll_x_vel=dir*(55+force*95);
+       b.roll_y_vel=-26-force*40;
+       b.get_up=Math.max(b.get_up||0,1);
+      }
       staggered++;
      }
     }
@@ -477,16 +601,17 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     speak('evac',3);
    }
    // Snapshot stomp burst kills right after collision settles (checked in next update tick)
-   st.pendingStompCheck={at:st.totalClock+.06,x:paw_x,baseKills:st.kills};
+   st.pendingStompCheck={at:st.totalClock+.06,x:paw_x,baseKills:st.kills,missileDowns:st.missileDowns||0};
   };
 
-  window.addEventListener('keydown',e=>{
-   if(e.code==='KeyF'&&!e.repeat){
-    if(activateOverdrive())e.preventDefault();
-   }
-  });
-
   function updateHudDom(){
+   if(skillBar)skillBar.hidden=!st.overdrive;
+   for(const {button,kind,label,key} of skillButtons){
+    const used=!!st[kind+'Used'];
+    button.disabled=used;
+    const text=label+' ['+key.toUpperCase()+']'+(used?' · 已用':'');
+    if(button.textContent!==text)button.textContent=text;
+   }
    const wCfg=WAVES[st.wave]||WAVES[0];
    const nameEl=document.getElementById('xl-stage-name');
    const modeEl=document.getElementById('xl-mode-name');
@@ -501,7 +626,11 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     timeEl.textContent=st.mode==='hunt'?`剩余 ${mm}:${ss}`:`${mm}:${ss}`;
    }
    if(countEl)countEl.textContent=`击倒 ${st.kills} · 截击 ${st.intercepts} · 漏网 ${st.escapes}`;
-   if(goalEl){goalEl.hidden=false;goalEl.textContent=st.overdrive?`过载剩余 ${st.overdriveLeft.toFixed(1)}s`:wCfg.sub;}
+   if(goalEl){
+    goalEl.hidden=false;
+    goalEl.textContent=st.overdrive?`过载剩余 ${st.overdriveLeft.toFixed(1)}s`
+     :combat.cooldown>0?`核心泄压 ${combat.cooldown.toFixed(1)}s`:wCfg.sub;
+   }
    if(thrillFill&&thrillPct){
     const pct=st.overdrive?Math.round((st.overdriveLeft/7)*100):Math.round(st.thrill);
     thrillFill.style.width=pct+'%';
@@ -510,13 +639,13 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    }
    if(coreDot)coreDot.classList.toggle('hot',st.overdrive||st.thrill>=85);
    if(overdriveBtn){
-    const ready=!st.overdrive&&st.thrill>=100&&!st.finished;
+    const ready=!st.overdrive&&combat.cooldown===0&&st.thrill>=100&&!st.finished;
     overdriveBtn.disabled=!ready;
     overdriveBtn.classList.toggle('ready',ready||st.overdrive);
     overdriveBtn.textContent=st.overdrive?`⚡ 过载中 ${st.overdriveLeft.toFixed(1)}s`:ready?'⚡ 发动过载 [F]':`⚡ 充能 ${Math.round(st.thrill)}%`;
    }
    if(quickOverdriveBtn){
-    const ready=!st.overdrive&&st.thrill>=100&&!st.finished;
+    const ready=!st.overdrive&&combat.cooldown===0&&st.thrill>=100&&!st.finished;
     quickOverdriveBtn.hidden=!(ready||st.overdrive);
     quickOverdriveBtn.disabled=st.overdrive;
     quickOverdriveBtn.classList.toggle('active',st.overdrive);
@@ -527,8 +656,9 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   // Hook main update loop cleanly
   const fnOldUpdate=update_paw;
   update_paw=function(){
+   if(st.overdrive&&canAct())fatigue=0;
    fnOldUpdate();
-   if(pause||tr||!active)return;
+   if(!canAct())return;
    const dt=Math.min(.05,delta||0);
    st.audioClock=Math.max(0,st.audioClock-dt);
    st.tinyCooldown=Math.max(0,st.tinyCooldown-dt);
@@ -558,15 +688,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     st.rainMul=1.25;
    }
 
-   // Core Overdrive timer
-   if(st.overdrive){
-    fatigue=0;
-    st.overdriveLeft-=dt;
-    if(st.overdriveLeft<=0){
-     st.overdrive=false;st.overdriveLeft=0;st.thrill=0;
-     paw.max_velocity=2400;
-    }
-   }
+   if(st.overdrive)fatigue=0;
+   combat.tick(dt);
 
    // Hover lock-on & tease charging
    const halfW=paw.width*.46;
@@ -577,7 +700,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     if(Math.abs(b.x-paw_x)<=halfW){
      locked++;
      if(!lockedSample)lockedSample=b;
-     if((paw_state===1||paw_state===2)&&paw_y>h*.42){
+     if((paw_state===1||paw_state===2)&&paw_y>h*.42&&!combat.isSuppressed(b)){
       b.agitated=true;
       // Subtle panic pull/hesitation under hovering mecha claw
       const pull=paw_x-b.x;
@@ -625,7 +748,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
      else st.runnerTimer=1.5;
     }
     for(const b of bugs){
-     if(!b||!b.alive||!b.alive()||!b.fenrirRunner||b.knocked)continue;
+     if(!b||!b.alive||!b.alive()||!b.fenrirRunner||b.knocked||combat.isSuppressed(b))continue;
      b.x+=(b.fenrirExitDir||b.dir||1)*26*dt;
     }
    }
@@ -645,7 +768,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
      st.evacZone.age+=dt;
      let nearZone=null;
      for(const b of bugs){
-      if(!b||!b.alive||!b.alive()||b.knocked||b.fenrirRunner)continue;
+      if(!b||!b.alive||!b.alive()||b.knocked||b.fenrirRunner||combat.isSuppressed(b))continue;
       const dx=st.evacZone.x-b.x;
       if(Math.abs(dx)<115&&Math.abs(dx)>8){
        b.x+=Math.sign(dx)*15*dt;
@@ -701,7 +824,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
 
    // Multi-kill burst check after landing
    if(st.pendingStompCheck&&st.totalClock>=st.pendingStompCheck.at){
-    const gained=st.kills-st.pendingStompCheck.baseKills;
+    const gained=Math.max(0,st.kills-st.pendingStompCheck.baseKills-((st.missileDowns||0)-st.pendingStompCheck.missileDowns));
     if(gained>st.maxSingleStomp)st.maxSingleStomp=gained;
     if(gained>=6){
      addThrill(Math.min(24,gained*1.8));
@@ -746,6 +869,113 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    }
   };
 
+  function drawOverdrive(){
+   const full=fullEffects(), now=combat.clock;
+   const road=floor_y-1;
+   occ.save();
+   for(const crack of combat.cracks){
+    const x=crack.worldX-cameraX(), reach=crack.width*(.34+crack.force*.3);
+    if(x+reach<0||x-reach>w)continue;
+    const age=now-crack.at;
+    occ.globalAlpha=Math.min(.9,(3.6-age)/1.6);
+    for(let i=0;i<(full?9:5);i++){
+     const angle=(i+.35)*Math.PI*2/(full?9:5);
+     const dx=Math.cos(angle)*reach*(.55+(i%3)*.21),dy=Math.sin(angle)*11;
+     occ.beginPath();
+     occ.moveTo(x,road);
+     occ.lineTo(x+dx*.33,road+dy*.22+1.5);
+     occ.lineTo(x+dx*.61,road+dy*.72-1);
+     occ.lineTo(x+dx,road+dy);
+     occ.strokeStyle='#50808a';occ.lineWidth=2.4;occ.stroke();
+     occ.strokeStyle='#090f17';occ.lineWidth=1.35;occ.stroke();
+     if(full){
+      occ.beginPath();occ.moveTo(x+dx*.61,road+dy*.72-1);
+      occ.lineTo(x+dx*.86,road+dy*.68+3);occ.stroke();
+     }
+    }
+    if(full&&age<.48){
+     occ.globalAlpha=(1-age/.48)*.85;
+     for(let i=0;i<7;i++){
+      const dx=(i-3)*(8+age*56),dy=4+age*(52+(i%3)*21)-140*age*age;
+      occ.fillStyle=i%2?'#83959f':'#4b5157';
+      occ.beginPath();occ.moveTo(x+dx,road-dy);
+      occ.lineTo(x+dx+3,road-dy+2.5);occ.lineTo(x+dx-1,road-dy+3);occ.fill();
+     }
+    }
+    if(age<.22){
+     occ.globalAlpha=(1-age/.22)*.85;
+     occ.fillStyle='#ffe1a3';
+     for(let toe=-1;toe<=1;toe++)occ.fillRect(x+toe*crack.width*.16-5,road-2,10,2);
+    }
+   }
+   const emp=combat.emp;
+   if(emp){
+    const u=Math.min(1,(now-emp.at)/.48);
+    occ.globalAlpha=1-u;
+    occ.strokeStyle='#74ecff';occ.lineWidth=full?2:1;
+    occ.beginPath();occ.ellipse(emp.x,road,Math.max(1,emp.radius*(full?u:1)),full?2+9*u:7,0,0,Math.PI*2);occ.stroke();
+   }
+   if(st.overdrive){
+    const elapsed=7-st.overdriveLeft, cx=paw_x+paw.width*.19, cy=Math.max(16,paw_y-paw.width*.74);
+    occ.globalAlpha=full?.62+.19*Math.sin(now*9):.65;
+    occ.fillStyle='#6df4ff';
+    occ.beginPath();occ.ellipse(cx,cy,elapsed<.22&&full?9:5,elapsed<.22&&full?6:3,0,0,Math.PI*2);occ.fill();
+    occ.fillStyle='#ff925d';
+    occ.fillRect(cx-11,cy+6,3,1.25);occ.fillRect(cx+9,cy+6,3,1.25);
+    if(full&&elapsed<.5){
+     occ.globalAlpha=1-elapsed*2;
+     occ.strokeStyle='#6df4ff';occ.lineWidth=1;
+     occ.beginPath();occ.arc(cx,cy,5+elapsed*79,0,Math.PI*2);occ.stroke();
+    }
+    if(paw_state<3&&paw_y_velo>85&&paw_y>h*.35){
+     const y=paw_y-7;
+     occ.globalAlpha=.8;occ.strokeStyle='#ffe1a3';occ.lineWidth=1.4;
+     for(let toe=-1;toe<=1;toe++){
+      const x=paw_x+toe*paw.width*.16;
+      occ.beginPath();occ.moveTo(x-toe*3,y-12);occ.lineTo(x,y);occ.stroke();
+     }
+    }
+   }
+   if(combat.cooldown>0){
+    const age=1.25-combat.cooldown;
+    occ.globalAlpha=.32*(1-age/1.25);occ.fillStyle='#c0e4ed';
+    for(let i=0;i<(full?4:2);i++){
+     occ.beginPath();occ.ellipse(paw_x+12+i*5,Math.max(15,paw_y-paw.width*.7)-(full?age*(8+i*3):0),3+age*7,2+age*4,0,0,Math.PI*2);occ.fill();
+    }
+   }
+   let arcs=0;
+   for(const b of bugs){
+    if(!b?.seen||!combat.isSuppressed(b))continue;
+    const y=b.y-b.z-3, zig=full?Math.sin(now*31+b.x)*3:0;
+    occ.globalAlpha=.85;occ.strokeStyle=b.fenrirMechanical?'#ffe5a6':'#7cf5ff';occ.lineWidth=1;
+    occ.beginPath();occ.moveTo(b.x-6,y-3);occ.lineTo(b.x+zig,y-6);occ.lineTo(b.x-1,y);occ.lineTo(b.x+6,y-3);occ.stroke();
+    if(++arcs>=(full?18:5))break;
+   }
+   for(const m of combat.missiles){
+    if(m.age<m.delay)continue;
+    occ.lineWidth=2;
+    for(let i=0;full&&i<m.trail.length-1;i++){
+     occ.globalAlpha=.4*(1-i/m.trail.length);occ.strokeStyle='#acc6d2';
+     occ.beginPath();occ.moveTo(m.trail[i].x,m.trail[i].y);occ.lineTo(m.trail[i+1].x,m.trail[i+1].y);occ.stroke();
+    }
+    const speed=Math.hypot(m.vx,m.vy)||1;
+    occ.globalAlpha=1;occ.strokeStyle='#72f8ff';
+    occ.beginPath();occ.moveTo(m.x-m.vx/speed*9,m.y-m.vy/speed*9);occ.lineTo(m.x,m.y);occ.stroke();
+    occ.fillStyle='#f1f9f8';occ.fillRect(m.x-1.5,m.y-1.5,3,3);
+   }
+   for(const burst of combat.bursts){
+    const u=(now-burst.at)/.42;
+    occ.globalAlpha=1-u;occ.strokeStyle='#ffb872';occ.lineWidth=2;
+    occ.beginPath();occ.arc(burst.x,burst.y,full?3+24*u:10,0,Math.PI*2);occ.stroke();
+    if(full)for(let i=0;i<6;i++){
+     const a=i*Math.PI/3;
+     occ.fillStyle=i%2?'#ffd08b':'#92f5ff';
+     occ.fillRect(burst.x+Math.cos(a)*27*u,burst.y+Math.sin(a)*17*u,2,2);
+    }
+   }
+   occ.restore();
+  }
+
   // 2D overlay pass: Runner diamonds, Evac Zone tag, Hover lock readout, Tiny panic bubbles, Chinese tactical popups, Overdrive frame
   const fnOldDraw=draw;
   draw=function(){
@@ -754,8 +984,10 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    const sx=(typeof quality!=='undefined'&&quality.displayScaleX)||sc,sy=(typeof quality!=='undefined'&&quality.displayScaleY)||sc;
    occ.save();occ.setTransform(sx,0,0,sy,0,0);
 
+   drawOverdrive();
+
    // Overdrive cyan-gold edge pulse
-   if(st.overdrive){
+   if(st.overdrive&&fullEffects()){
     const p=.14+.07*Math.sin(st.totalClock*12);
     const vg=occ.createRadialGradient(w/2,h*.55,w*.30,w/2,h*.55,w*.70);
     vg.addColorStop(0,'rgba(40,228,255,0)');
