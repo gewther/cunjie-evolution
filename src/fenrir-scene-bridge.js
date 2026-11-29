@@ -1,6 +1,7 @@
 /* Runs in the legacy engine scope, just before its first animation frame. */
 if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  const maxTextureSize = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : Infinity;
+ let frontFrame = 3;
  const fenrirScene = window.__installFenrirScene({
   spriteScaled: sprite_scaled,
   textures,
@@ -25,9 +26,10 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
    if (gl) gl.deleteTexture(texture.gltex);
   },
   getPawX: () => active ? paw_x : w / 2,
-  getGroundPose() {
+  getGroundPose(forLanding) {
    if (!freeContact.grounded) return null;
    const geometry = xlSkinGeo();
+   const frame = forLanding ? 3 : frontFrame;
    return {
     grounded: true,
     rigid: true,
@@ -37,8 +39,8 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
     offset: paw.offset,
     frameHeight: paw.front_spr[4],
     texture: paw.front_spr[0],
-    soleOffset: geometry.frontOffsets[3],
-    contactCenter: geometry.frontContact[3][0],
+    soleOffset: geometry.frontOffsets[frame] ?? geometry.frontOffsets[3],
+    contactCenter: (geometry.frontContact[frame] || geometry.frontContact[3])[0],
     force: freeContact.force,
     age: freeContact.age,
     pressure: freeContact.pressure
@@ -46,7 +48,8 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
   }
  });
  sprite_scaled = fenrirScene.drawSprite;
- draw_front_paw = fenrirScene.wrapFrontFoot(draw_front_paw);
+ const engineFrontFoot = draw_front_paw;
+ const drawGroundedFront = fenrirScene.wrapFrontFoot(engineFrontFoot);
  // Keep the atlas at native size and translate the same frame used by contact geometry.
  function withRigidAtlas(drawFoot, back) {
   return function() {
@@ -64,7 +67,16 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
    } finally { sprite = baseSprite; }
   };
  }
- draw_front_paw = withRigidAtlas(draw_front_paw, false);
+ const drawRegisteredFront = withRigidAtlas(drawGroundedFront, false);
+ draw_front_paw = function() {
+  frontFrame = paw_state;
+  if (paw_state === 3) {
+   frontFrame = !paw.steamroller && pin_min_y < floor_y
+    ? (pressure > .1 ? 4 : 3)
+    : 3 + clamp(ceil(pressure * 4) - 1, 0, 2);
+  }
+  return drawRegisteredFront.apply(this, arguments);
+ };
  draw_back_paw = withRigidAtlas(draw_back_paw, true);
 
  // Hold the first simulation frame under a skippable 30 m scale establishing shot.

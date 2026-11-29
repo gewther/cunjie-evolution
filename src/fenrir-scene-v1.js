@@ -193,7 +193,7 @@
 
   function recordLanding(event) {
    if (!status.ready || event?.kind !== 'landing') return;
-   const pose = context.getGroundPose();
+   const pose = context.getGroundPose(true);
    if (!pose?.grounded || pose.supported || !Number.isFinite(event.x) || !Number.isFinite(event.at)) return;
    const force = clamp(Number(event.force) || 0, 0, 1);
    impactRumbleAt = performance.now();
