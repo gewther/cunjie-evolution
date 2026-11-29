@@ -7,7 +7,9 @@ on:
       - feat/fenrir-overdrive-p8
       - feat/fenrir-mechanical-presence-p9
       - feat/fenrir-night-art
+      - feat/fenrir-toe-motion
   pull_request:
+    # Stacked visual iterations run against their immediate gameplay baseline.
     branches:
       - main
       - release/fenrir-v7-integration

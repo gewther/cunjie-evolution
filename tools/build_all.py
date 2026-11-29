@@ -101,6 +101,7 @@ RELEASE_FILES = [
     "assets/fenrir/city-far.svg",
     "assets/fenrir/city-mid.svg",
     "assets/fenrir/city-mid-rain.webp",
+    "assets/fenrir/fenrir-toes-lift.webp",
     "assets/fenrir/city-near.svg",
     "assets/icons/icon-180.png",
     "assets/icons/icon-192.png",

@@ -2,7 +2,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'cunjie-pwa-';
-const CACHE_NAME = CACHE_PREFIX + "559e6cd5";
+const CACHE_NAME = CACHE_PREFIX + "78c3aca8";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   "./assets/fenrir/city-mid-rain.webp",
   "./assets/fenrir/city-mid.svg",
   "./assets/fenrir/city-near.svg",
+  "./assets/fenrir/fenrir-toes-lift.webp",
   "./assets/icons/icon-180.png",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512-maskable.png",
@@ -68,6 +69,7 @@ const ALL_ASSETS = [
   "./assets/fenrir/city-near.svg",
   "./assets/fenrir/fenrir-city-blue-hour.webp",
   "./assets/fenrir/fenrir-motion-v3.png",
+  "./assets/fenrir/fenrir-toes-lift.webp",
   "./assets/icons/icon-180.png",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512-maskable.png",

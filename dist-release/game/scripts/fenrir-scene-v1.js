@@ -41,7 +41,7 @@
   let impactRumbleAt = null;
   let impactRumbleForce = 0;
 
-  function loadLayer(url) {
+  function loadLayer(url, expectedWidth = WORLD_WIDTH, expectedHeight = WORLD_HEIGHT) {
    return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = 'async';
@@ -49,7 +49,7 @@
      try {
       const width = image.naturalWidth;
       const height = image.naturalHeight;
-      if (width !== WORLD_WIDTH || height !== WORLD_HEIGHT || Math.max(width, height) > maxTextureSize) {
+      if (width !== expectedWidth || height !== expectedHeight || Math.max(width, height) > maxTextureSize) {
        throw new Error('Unsupported Fenrir layer dimensions: ' + url);
       }
       const texture = newTexture(image);
@@ -89,6 +89,10 @@
    LAYERS.forEach((layer, index) => textures.set(layer.key, results[index].value));
    status.ready = true;
   });
+
+  loadLayer('assets/fenrir/fenrir-toes-lift.webp', 1440, 1024)
+   .then(texture => textures.set('fenrirToeLift', texture))
+   .catch(() => {}); // Original lift sprite remains available.
 
   function updateCamera() {
    const now = performance.now();
@@ -173,7 +177,16 @@
     }
     return;
    }
-   const groundedFoot = frontFootPose && drawGroundedFoot(sprite, x, width, height);
+   const pose = frontFootPose;
+   let groundedFoot = pose && !pose.supported && drawGroundedFoot(sprite, x, width, height);
+   if (pose?.supported && sprite[0] === pose.texture && sprite[3] === 160 && sprite[4] === 256) {
+    frontFootPose = null;
+    groundedFoot = [sprite, x, y, width, height];
+   }
+   if (groundedFoot && pose.loadFrame && textures.has('fenrirToeLift')) {
+    groundedFoot[0] = ['fenrirToeLift', pose.loadFrame * 160, (pose.stanceFrame - 2) * 256, 160, 256];
+    status.toeLoadFrame = pose.loadFrame;
+   }
    return spriteScaled.apply(this, groundedFoot || arguments);
   }
 
@@ -182,7 +195,7 @@
     status.lastFootContact = null;
     status.weight.compression = 0;
     const pose = context.getGroundPose();
-    frontFootPose = pose?.grounded && !pose.supported ? pose : null;
+    frontFootPose = pose?.grounded ? pose : null;
     try {
      return draw.apply(this, arguments);
     } finally {

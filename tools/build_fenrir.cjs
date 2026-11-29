@@ -32,6 +32,7 @@ function installFenrirRuntime(html, runtime, anchor) {
  if (!html.includes(bugPose)) throw new Error('Missing enemy pose anchor');
  html = html.replace(bugPose, '\tif (b.knocked || window.xlFenrirState?.isSuppressed(b)) {\n\t\t// shaking under pressure');
  const patches = [
+  ['function atlasFrame(sprite, sx, sy, sw, sh) {', 'function atlasFrame(sprite, sx, sy, sw, sh) {\n  if (!isBackFoot && sprite[0] === "fenrirToeLift") return sy ? sy / 256 + 2 : 0;'],
   // The shared impact renderer otherwise widens the atlas quad at contact.
   ['const squash=freeContact.squash()*(freeIsFenrir?.72:1),extra=', 'const squash=freeIsFenrir ? 0 : freeContact.squash(),extra='],
   ['function draw_bug(b) {', 'function draw_bug(b) {\n if (window.xlFenrirState?.drawMechanicalEnemy?.(b)) return;'],
