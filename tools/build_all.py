@@ -34,6 +34,7 @@ TEST_STEPS = [
     ("Touch vertical tests", ["node", "tools/test_touch.cjs"]),
     ("Direct touch tests", ["node", "tools/test_direct.cjs"]),
     ("Free & Fenrir responsive touch tests", ["node", "tools/test_free_touch.cjs"]),
+    ("Fenrir mechanical presence tests", ["node", "tools/test_fenrir_mechanical_presence.cjs"]),
     ("Fenrir Overdrive tests", ["node", "tools/test_fenrir_overdrive.cjs"]),
     ("Fenrir city scene tests", ["node", "tools/test_fenrir_scene.cjs"]),
     ("Fenrir spatial FX tests", ["node", "tools/test_fenrir_spatial_fx.cjs"]),

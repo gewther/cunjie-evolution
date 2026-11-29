@@ -143,7 +143,7 @@
    const pressure = clamp(Number(pose.pressure) || 0, 0, 1);
    const reduced = global.__xlImmersionPrefs?.reduceMotion;
    const settling = force * (1 + age / 0.10) * Math.exp(-age / 0.10);
-   const compression = reduced ? pressure * 0.008 : Math.min(0.058, settling * 0.047 + pressure * 0.010);
+   const compression = pose.rigid ? 0 : reduced ? pressure * 0.008 : Math.min(0.058, settling * 0.047 + pressure * 0.010);
    status.weight.compression = compression;
    const heightScale = 1 - compression;
    const heightOnRoad = height * heightScale;

@@ -142,6 +142,10 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   window.xlFenrirState=st;
   window.__xlFenrirOwnsHud=true;
 
+  const director = createFenrirDirector();
+  const roadMaterials = createFenrirRoadMaterials();
+  const attachments = [];
+  let spawnSequence = 0, mechanicalAtlasReady = false, coreSoundAt = 0, lastFootState = 0;
   const combat = createFenrirOverdrive(st, {
    boost() {
     const prior = {speed:paw.max_velocity, fatigue, exhausted, exhausting, recovering};
@@ -156,17 +160,86 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    },
    expired() {
     st.thrill = 0;
+    director.vent(!fullEffects());
     combatCue('cooling', 165, 55, 'triangle');
    },
    valid:target => !!target?.alive() && target.seen && target.x >= 0 && target.x <= w,
    retarget:x => targetsNear(x)[0],
    targetY:target => target.y - target.z - 6,
    hit:missileHit,
+   launch(index) {
+    director.launch(index);
+    if(window.__xlImmersionPrefs?.sound!==false)playChime(235+25*index,85,.105,.034,'triangle');
+   },
    fullEffects
   });
   const cameraX = () => window.__fenrirCitySceneV1Status?.cameraX || 0;
   const canAct = () => active && !pause && !tr && !document.hidden && !st.finished;
   st.isSuppressed = combat.isSuppressed;
+  st.impactKick = () => director.impact;
+
+  function setupMechanicalAtlas(){
+   if(mechanicalAtlasReady)return true;
+   if(typeof Path2D!=='function')return false;
+   const canvas=buildFenrirMechanicalAtlas(document);
+   // Texture upload must not change the binding of already queued sprites.
+   const bound=gl?.getParameter(gl.TEXTURE_BINDING_2D);
+   const texture = new_texture(canvas);
+   if(gl)gl.bindTexture(gl.TEXTURE_2D,bound);
+   texture.smooth = true;
+   textures.set('fenrir-p9-mechanical',texture);
+   mechanicalAtlasReady = true;
+   return true;
+  }
+
+  const addLegacyBug = add_bug;
+  add_bug = function(){
+   const b=addLegacyBug.apply(this,arguments);
+   if(!b || b.fit.special) return b;
+   b.fenrirKind=fenrirEnemyKind(spawnSequence++,st.wave,st.mode==='endless');
+   if(b.fenrirKind){
+    b.fenrirMechanical=b.fenrirKind==='robot';
+    b.sticky=false;
+    if(b.fenrirMechanical)b.strength*=1.28;
+   }
+   return b;
+  };
+
+  st.drawMechanicalEnemy = function(b){
+   if(!b.fenrirKind || !setupMechanicalAtlas())return false;
+   const pose=fenrirEnemyPose(b,combat.isSuppressed(b),combat.clock);
+   const robot=b.fenrirMechanical, size=robot?27:20;
+   const previousFlip=hflip, previousAlpha=alpha;
+   hflip=b.dir<0;
+   alpha=b.alive()?1:Math.max(0,1-(b.xlDeadAge||0)*.61);
+   sprite_scaled(['fenrir-p9-mechanical',pose*64,robot?64:0,64,64],b.x-size*.5,b.y-b.z-size*.95,size,size);
+   hflip=previousFlip;alpha=previousAlpha;
+   return true;
+  };
+
+  st.mechanicalHit = function(b,dead){
+   if(!b.fenrirKind)return;
+   b.fenrirHitAt=combat.clock;
+   const robot=b.fenrirMechanical;
+   if(dead || robot){
+    roadMaterials.deposit(b.fenrirKind,b.x,b.y-b.z,cameraX(),combat.clock,dead?1:.46);
+   }
+   if(!robot && dead && b.under_paw?.() && paw_state===3){
+    if(attachments.length>=5)attachments.shift();
+    attachments.push({x:b.x+cameraX(),offset:b.x-paw_x,y:b.y-b.z,at:combat.clock});
+   }
+   if(dead)b.eliminated=true;
+  };
+
+  function resetMechanical(){
+   director.reset();
+   roadMaterials.clear();
+   attachments.length=0;
+   coreSoundAt=combat.clock;
+   lastFootState=0;
+   paintCombatInset(!fullEffects(),combat.clock);
+  }
+
 
   function fullEffects(){
    const prefs = window.__xlImmersionPrefs;
@@ -220,7 +293,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     : combat.pressSalvo(paw_x+paw.width*.19,-8,targetsNear(paw_x));
    if(!used)return;
    if(kind==='emp')combatCue('emp',710,110,'triangle');
-   else combatCue('salvo',155,640,'sawtooth');
+   else {director.openBay(!fullEffects());combatCue('salvo',155,640,'sawtooth');}
    updateHudDom();
   }
 
@@ -427,6 +500,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    stageHost.appendChild(resultEl);
   }
 
+  const paintCombatInset = mountFenrirCombatInset(stageHost,fenrirCombatDefs,director);
+
   function syncMobileLayout(){
    if(!shell||!portraitTopEl||!portraitBotEl||!stageHost)return;
    const isPortrait=(window.innerHeight>window.innerWidth)&&window.innerWidth<=760;
@@ -476,6 +551,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
 
   function activateOverdrive(){
    if(!canAct()||!combat.start())return false;
+   director.start(!fullEffects());
    st.missileDowns=0;
    st.missileMulti=false;
    addPopup('⚡ 核心过载启动',paw_x,floor_y-54,'#ffd166');
@@ -492,6 +568,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    if(st.finished)return;
    st.finished=true;
    combat.stop();
+   resetMechanical();
    const score=st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
    const rank=(st.kills>=42&&st.runnerEscapes<=2&&(st.intercepts>=1||st.evacClears>=1))?'S':(st.kills>=22&&st.runnerEscapes<=5)?'A':'B';
    const quote=pick('finish'+rank);
@@ -508,6 +585,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    st.mode=nextMode==='endless'?'endless':'hunt';
    st.wave=0;st.waveClock=0;st.totalClock=0;st.finished=false;
    combat.stop();
+   resetMechanical();
    st.thrill=18;st.pendingStompCheck=null;
    st.rainMul=1.0;st.grinding=false;
    st.kills=0;st.escapes=0;st.runnerEscapes=0;st.intercepts=0;st.evacClears=0;st.maxSingleStomp=0;
@@ -524,6 +602,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   const initialVariables=init_vars;
   init_vars=function(){
    combat.stop();
+   resetMechanical();
    initialVariables();
    resetRun(st.mode);
   };
@@ -559,6 +638,15 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    if(!canAct())return;
    const force=event.force||0;
    const isHeavy=force>.52||st.overdrive;
+   if(window.__xlImmersionPrefs?.sound!==false && force>.15){
+    playChime(st.overdrive?270:210,102,.095,.033,'triangle');
+    if(st.overdrive)playGrindScrape();
+   }
+   if(isHeavy){
+    director.land(force,!fullEffects());
+    const x=event.x-paw.offset+(xlSkinGeo().frontContact[3][0]-.5)*paw.width;
+    roadMaterials.deposit('crack',x,floor_y-1,cameraX(),combat.clock,st.overdrive?1.25:force);
+   }
    if(st.overdrive){
     const toeCenter=xlSkinGeo().frontContact[3][0];
     combat.landing(event.x-paw.offset+(toeCenter-.5)*paw.width+cameraX(),paw.width,force);
@@ -689,7 +777,18 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    }
 
    if(st.overdrive)fatigue=0;
-   combat.tick(dt);
+   const reduced=!fullEffects();
+   const hold = reduced ? 0 : Math.min(dt,director.intro);
+   director.tick(dt,st.thrill,st.overdrive,reduced);
+   combat.tick(dt,hold);
+   roadMaterials.decay(combat.clock);
+   if(lastFootState===3 && paw_state<3 && window.__xlImmersionPrefs?.sound!==false)playGrindScrape();
+   lastFootState=paw_state;
+   while(attachments.length && combat.clock-attachments[0].at>1.65)attachments.shift();
+   if(combat.clock>=coreSoundAt && window.__xlImmersionPrefs?.sound!==false){
+    coreSoundAt=combat.clock+1.7;
+    playChime(st.overdrive?65:49,43,.48,st.overdrive?.044:.021,'sine');
+   }
 
    // Hover lock-on & tease charging
    const halfW=paw.width*.46;
@@ -854,6 +953,25 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    updateHudDom();
   };
 
+  const baseDrawStains=draw_stains;
+  draw_stains=function(){
+   baseDrawStains.apply(this,arguments);
+   if(!active||tr)return;
+   if(roadMaterials.marks.length&&setupMechanicalAtlas()){
+    const savedAlpha=alpha,savedFlip=hflip;
+    hflip=false;
+    for(const m of roadMaterials.marks){
+     const x=m.worldX-cameraX(), age=combat.clock-m.at;
+     const width=m.kind==='crack'?paw.width*(.65+m.force*.29):24+m.force*16;
+     if(x+width<0||x-width>w)continue;
+     alpha=Math.max(0,(1-age/(m.kind==='crack'?6.5:8))*.81);
+     const cell=m.kind==='crack'?2:m.kind==='robot'?1:0;
+     sprite_scaled(['fenrir-p9-mechanical',cell*64,128,64,64],x-width*.5,m.y-10,width,20);
+    }
+    alpha=savedAlpha;hflip=savedFlip;
+   }
+  };
+
   // WebGL Floor pass extension: hover target ring & Wave 3 evac zone
   const fnOldFloor=window.xlDrawImpactFloorPass;
   window.xlDrawImpactFloorPass=function(){
@@ -872,27 +990,22 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   function drawOverdrive(){
    const full=fullEffects(), now=combat.clock;
    const road=floor_y-1;
+   paintCombatInset(!full,now);
    occ.save();
+   for(const a of attachments){
+    const age=now-a.at, y=Math.min(a.y,paw_y-2)-2;
+    if(age>1.2 || a.y-y>48)continue;
+    const x=a.x-cameraX();
+    occ.strokeStyle='#18262d';
+    occ.lineWidth=(1-age/1.3)*2.8;
+    occ.beginPath();occ.moveTo(x,a.y);
+    occ.quadraticCurveTo((x+paw_x+a.offset)*.5,a.y-4,paw_x+a.offset,y);occ.stroke();
+   }
    for(const crack of combat.cracks){
     const x=crack.worldX-cameraX(), reach=crack.width*(.34+crack.force*.3);
     if(x+reach<0||x-reach>w)continue;
     const age=now-crack.at;
     occ.globalAlpha=Math.min(.9,(3.6-age)/1.6);
-    for(let i=0;i<(full?9:5);i++){
-     const angle=(i+.35)*Math.PI*2/(full?9:5);
-     const dx=Math.cos(angle)*reach*(.55+(i%3)*.21),dy=Math.sin(angle)*11;
-     occ.beginPath();
-     occ.moveTo(x,road);
-     occ.lineTo(x+dx*.33,road+dy*.22+1.5);
-     occ.lineTo(x+dx*.61,road+dy*.72-1);
-     occ.lineTo(x+dx,road+dy);
-     occ.strokeStyle='#50808a';occ.lineWidth=2.4;occ.stroke();
-     occ.strokeStyle='#090f17';occ.lineWidth=1.35;occ.stroke();
-     if(full){
-      occ.beginPath();occ.moveTo(x+dx*.61,road+dy*.72-1);
-      occ.lineTo(x+dx*.86,road+dy*.68+3);occ.stroke();
-     }
-    }
     if(full&&age<.48){
      occ.globalAlpha=(1-age/.48)*.85;
      for(let i=0;i<7;i++){
@@ -917,7 +1030,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    }
    if(st.overdrive){
     const elapsed=7-st.overdriveLeft, cx=paw_x+paw.width*.19, cy=Math.max(16,paw_y-paw.width*.74);
-    occ.globalAlpha=full?.62+.19*Math.sin(now*9):.65;
+    occ.globalAlpha=full?director.core*(.76+.14*Math.sin(now*9)):.65;
     occ.fillStyle='#6df4ff';
     occ.beginPath();occ.ellipse(cx,cy,elapsed<.22&&full?9:5,elapsed<.22&&full?6:3,0,0,Math.PI*2);occ.fill();
     occ.fillStyle='#ff925d';
@@ -941,6 +1054,16 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     occ.globalAlpha=.32*(1-age/1.25);occ.fillStyle='#c0e4ed';
     for(let i=0;i<(full?4:2);i++){
      occ.beginPath();occ.ellipse(paw_x+12+i*5,Math.max(15,paw_y-paw.width*.7)-(full?age*(8+i*3):0),3+age*7,2+age*4,0,0,Math.PI*2);occ.fill();
+    }
+   }
+   if(full){
+    let sparks=0;
+    for(const b of bugs){
+     if(!b?.fenrirMechanical || !b.seen || now-(b.fenrirHitAt??-1)>.22)continue;
+     const t=(now-b.fenrirHitAt)/.22, y=b.y-b.z-7;
+     occ.globalAlpha=(1-t)*.9;occ.fillStyle='#ffb46e';
+     for(let j=0;j<4;j++)occ.fillRect(b.x+(j-1.5)*(3+9*t),y-t*(5+j*3),1.6,1.6);
+     if(++sparks>=8)break;
     }
    }
    let arcs=0;

@@ -5,7 +5,10 @@ const vm = require('node:vm');
 
 function buildFenrirRuntime(root) {
  const read = name => fs.readFileSync(path.join(root, 'src', name), 'utf8').replace(/\r\n/g, '\n');
- const runtime = read('fenrir-overdrive.js') + '\n' + read('fenrir-gameplay.js');
+ const openingDefs = read('fenrir-scene-v1.js').match(/<defs>[\s\S]*?<\/defs>/)?.[0];
+ if (!openingDefs || !openingDefs.includes('id="fenrir-unit-body"')) throw new Error('Opening shot figure is required');
+ const runtime = 'const fenrirCombatDefs=' + JSON.stringify(openingDefs) + ';\n' +
+  ['fenrir-mechanical-presence.js', 'fenrir-mechanical-art.js', 'fenrir-overdrive.js', 'fenrir-gameplay.js'].map(read).join('\n');
  new vm.Script(runtime, {filename: 'Fenrir gameplay'});
  return runtime;
 }
@@ -28,6 +31,16 @@ function installFenrirRuntime(html, runtime, anchor) {
  const bugPose = '\tif (b.knocked) {\n\t\t// shaking under pressure';
  if (!html.includes(bugPose)) throw new Error('Missing enemy pose anchor');
  html = html.replace(bugPose, '\tif (b.knocked || window.xlFenrirState?.isSuppressed(b)) {\n\t\t// shaking under pressure');
+ const patches = [
+  ['function draw_bug(b) {', 'function draw_bug(b) {\n if (window.xlFenrirState?.drawMechanicalEnemy?.(b)) return;'],
+  ['b.x += movement * b.dir;', 'b.x += movement * b.dir * (b.fenrirKind === "polymer" ? .64 : b.fenrirKind === "robot" ? .84 : 1);'],
+  ['if (b.health == 0) {\n\t\tif (b.sticky)', 'if (b.health == 0 && !b.fenrirKind) {\n\t\tif (b.sticky)'],
+  ['b.hurt(dead);', 'window.xlFenrirState?.mechanicalHit?.(b,dead);\n if (!b.fenrirKind) b.hurt(dead);']
+ ];
+ for (const [from,to] of patches) {
+  if (html.split(from).length !== 2) throw new Error('Missing or ambiguous P9 engine hook: ' + from);
+  html = html.replace(from,to);
+ }
  return html.replace('if(stamp!==lastHUD){lastHUD=stamp;', 'if(stamp!==lastHUD&&!window.__xlFenrirOwnsHud){lastHUD=stamp;');
 }
 
