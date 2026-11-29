@@ -32,6 +32,8 @@ function installFenrirRuntime(html, runtime, anchor) {
  if (!html.includes(bugPose)) throw new Error('Missing enemy pose anchor');
  html = html.replace(bugPose, '\tif (b.knocked || window.xlFenrirState?.isSuppressed(b)) {\n\t\t// shaking under pressure');
  const patches = [
+  // The shared impact renderer otherwise widens the atlas quad at contact.
+  ['const squash=freeContact.squash()*(freeIsFenrir?.72:1),extra=', 'const squash=freeIsFenrir ? 0 : freeContact.squash(),extra='],
   ['function draw_bug(b) {', 'function draw_bug(b) {\n if (window.xlFenrirState?.drawMechanicalEnemy?.(b)) return;'],
   ['b.x += movement * b.dir;', 'b.x += movement * b.dir * (b.fenrirKind === "polymer" ? .64 : b.fenrirKind === "robot" ? .84 : 1);'],
   ['if (b.health == 0) {\n\t\tif (b.sticky)', 'if (b.health == 0 && !b.fenrirKind) {\n\t\tif (b.sticky)'],
