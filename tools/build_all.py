@@ -18,11 +18,12 @@ BUILD_STEPS = [
     ("Contact Feel v2 + Act II/III material FX", ["node", "tools/build_contact.cjs"]),
     ("Ground residue v3 module", ["node", "tools/build_residue.cjs"]),
     ("Free Mode & Fenrir wet-asphalt impact v6", ["node", "tools/build_free_impact.cjs"]),
-    ("Fenrir Blue-Hour Hunt gameplay", ["node", "tools/build_fenrir.cjs"]),
     ("Fenrir city-scale scene layers", ["node", "tools/build_fenrir_scene.cjs"]),
     ("Free & Fenrir responsive mobile touch v1", ["node", "tools/build_free_touch.cjs"]),
     ("Wave 1 Immersion (ambience, haptics, camera, lens FX)", ["node", "tools/build_immersion.cjs"]),
     ("Unified HD & custom skin pack runtime", ["node", "tools/build_skin_runtime.cjs"]),
+    ("HD art overhaul runtime", ["node", "tools/build_art_v1.cjs"]),
+    ("High-tech dread terminal v1", ["node", "tools/build_tech_dread.cjs"]),
     ("PWA manifest, icons & Service Worker", [sys.executable, "tools/build_pwa.py"]),
     ("Standalone offline single-file HTML", [sys.executable, "tools/build_offline_html.py"]),
 ]
@@ -33,7 +34,13 @@ TEST_STEPS = [
     ("Touch vertical tests", ["node", "tools/test_touch.cjs"]),
     ("Direct touch tests", ["node", "tools/test_direct.cjs"]),
     ("Free & Fenrir responsive touch tests", ["node", "tools/test_free_touch.cjs"]),
+    ("Fenrir mechanical presence tests", ["node", "tools/test_fenrir_mechanical_presence.cjs"]),
+    ("Fenrir Overdrive tests", ["node", "tools/test_fenrir_overdrive.cjs"]),
     ("Fenrir city scene tests", ["node", "tools/test_fenrir_scene.cjs"]),
+    ("Fenrir spatial FX tests", ["node", "tools/test_fenrir_spatial_fx.cjs"]),
+    ("HD art overhaul tests", ["node", "tools/test_art_hd.cjs"]),
+    ("Scene lighting tests", ["node", "tools/test_scene_lighting.cjs"]),
+    ("High-tech dread atmosphere tests", ["node", "tools/test_tech_dread.cjs"]),
     ("PWA manifest & Service Worker tests", ["node", "tools/test_pwa.cjs"]),
 ]
 
@@ -45,6 +52,7 @@ CHECK_SCRIPTS = [
     "dist/scripts/host-2.js",
     "dist/scripts/impact-host-3.js",
     "dist/scripts/fenrir-scene-v1.js",
+    "dist/scripts/tech-dread-v1.js",
     "dist/scripts/pwa.js",
     "dist/sw.js",
     "dist/data/touch-v1-impact.js",
@@ -55,6 +63,7 @@ RELEASE_FILES = [
     "manifest.webmanifest",
     "sw.js",
     "scripts/pwa.js",
+    "scripts/tech-dread-v1.js",
     "scripts/render-quality.js",
     "scripts/skin-packs.js",
     "scripts/room-choice.js",
@@ -91,12 +100,18 @@ RELEASE_FILES = [
     "scripts/fenrir-scene-v1.js",
     "assets/fenrir/city-far.svg",
     "assets/fenrir/city-mid.svg",
+    "assets/fenrir/city-mid-rain.webp",
+    "assets/fenrir/fenrir-toes-lift.webp",
     "assets/fenrir/city-near.svg",
     "assets/icons/icon-180.png",
     "assets/icons/icon-192.png",
     "assets/icons/icon-512.png",
     "assets/icons/icon-512-maskable.png",
-] + [f"assets/aj6-hd/{i}.webp" for i in range(11)]
+] + [
+    "assets/tinies/tinies-hd-v1.webp",
+    "assets/rooms/bedside-hd.webp",
+    "assets/rooms/bedside-hd-fever.webp",
+] + [f"assets/{skin}-hd/{i}.webp" for skin in ("aj5", "aj6", "qiaodan", "socks", "paws") for i in range(11)]
 
 START_PY = '''"""Run the clean Cunjie v6.0 static release on localhost."""
 import argparse
@@ -212,10 +227,12 @@ def main():
                         help="Synchronize the Fenrir sources and rebuild the offline HTML from the tracked release")
     args = parser.parse_args()
     if args.from_release:
-        run_step("Fenrir Hunt release sync", ["node", "tools/build_fenrir.cjs", "--release"])
+        run_step("Free Mode & Fenrir wet-asphalt impact release sync", ["node", "tools/build_free_impact.cjs", "--release"])
         run_step("Free & Fenrir responsive touch release sync", ["node", "tools/build_free_touch.cjs", "--release"])
         run_step("Wave 1 Immersion release sync", ["node", "tools/build_immersion.cjs", "--release"])
         run_step("Fenrir city release sync", ["node", "tools/build_fenrir_scene.cjs", "--release"])
+        run_step("HD art overhaul release sync", ["node", "tools/build_art_v1.cjs", "--release"])
+        run_step("High-tech dread terminal release sync", ["node", "tools/build_tech_dread.cjs", "--release"])
         run_step("PWA release sync", [sys.executable, "tools/build_pwa.py", "--release"])
         run_step("Standalone offline HTML from release", [sys.executable, "tools/build_offline_html.py", "--release"])
         paths = [os.path.join("dist-release", "game", rel.removeprefix("dist/")) for rel in CHECK_SCRIPTS]

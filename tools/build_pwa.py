@@ -27,6 +27,8 @@ CORE_EXACT = {
     "data/12-responses.js",
     "assets/fenrir/city-far.svg",
     "assets/fenrir/city-mid.svg",
+    "assets/fenrir/city-mid-rain.webp",
+    "assets/fenrir/fenrir-toes-lift.webp",
     "assets/fenrir/city-near.svg",
 }
 

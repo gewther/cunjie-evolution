@@ -2,15 +2,22 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {buildFenrirRuntime, installFenrirRuntime} = require('./build_fenrir.cjs');
 
 const root = process.env.CUNJIE_ROOT ? path.resolve(process.env.CUNJIE_ROOT) : path.resolve(__dirname, '..');
 const gameDir = path.join(root, process.argv.includes('--release') ? 'dist-release/game' : 'dist');
+const gameplay = buildFenrirRuntime(root);
 const hostPath = path.join(gameDir, 'scripts', 'impact-host-3.js');
 const source = fs.readFileSync(path.join(root, 'src', 'fenrir-scene-v1.js'), 'utf8');
+const spatialBridge = fs.readFileSync(path.join(root, 'src', 'fenrir-spatial-fx-v1.js'), 'utf8').replace(/\r\n/g, '\n');
 const controls = fs.readFileSync(path.join(root, 'src', 'fenrir-controls.js'), 'utf8').replace(/\r\n/g, '\n');
 const bridge = fs.readFileSync(path.join(root, 'src', 'fenrir-scene-bridge.js'), 'utf8').replace(/\r\n/g, '\n');
+const presentation = fs.readFileSync(path.join(root, 'src', 'fenrir-presentation.js'), 'utf8').replace(/\r\n/g, '\n');
+const renderQuality = fs.readFileSync(path.join(root, 'src', 'render-quality.js'), 'utf8').replace(/\r\n/g, '\n');
+const integration = spatialBridge + controls + bridge + presentation;
+new vm.Script(renderQuality, {filename: 'render-quality.js'});
 new vm.Script(source, {filename: 'fenrir-scene-v1.js'});
-new vm.Script(controls + bridge, {filename: 'fenrir iframe integration'});
+new vm.Script(integration, {filename: 'fenrir iframe integration'});
 
 let host = fs.readFileSync(hostPath, 'utf8');
 const start = host.indexOf('function legacySource');
@@ -26,8 +33,9 @@ const sourceFunction = [
  "  let source=DATA.freeLegacy.includes('<head>')?DATA.freeLegacy.replace('<head>','<head>'+tag):DATA.freeLegacy;",
  "  if(isFenrir){",
  "   const anchor='ptime = performance.now();\\nmainloop();';",
- "   const bridge=" + JSON.stringify(controls + bridge) + ";",
+ "   const bridge=" + JSON.stringify(integration) + ";",
  "   if(source.split(anchor).length===2){",
+ "    source=(" + installFenrirRuntime.toString() + ")(source," + JSON.stringify(gameplay) + ",anchor);",
  "    source=source.replace(anchor,()=>bridge+anchor);",
  "    source=source.replace('<head>','<head><script src=\"scripts/fenrir-scene-v1.js\"></script>');",
  "   }else{console.warn('[Fenrir scene] Bridge anchor missing; original backdrop retained.');}",
@@ -45,9 +53,10 @@ new vm.Script(host, {filename: 'impact-host-3.js'});
 const sceneOut = path.join(gameDir, 'scripts', 'fenrir-scene-v1.js');
 const assetDir = path.join(gameDir, 'assets', 'fenrir');
 fs.mkdirSync(assetDir, {recursive: true});
-for (const name of ['city-far.svg', 'city-mid.svg', 'city-near.svg']) {
+for (const name of ['city-far.svg', 'city-mid.svg', 'city-near.svg', 'city-mid-rain.webp', 'fenrir-toes-lift.webp']) {
  fs.copyFileSync(path.join(root, 'assets', 'fenrir', name), path.join(assetDir, name));
 }
 fs.writeFileSync(sceneOut, source);
+fs.writeFileSync(path.join(gameDir, 'scripts', 'render-quality.js'), renderQuality);
 fs.writeFileSync(hostPath, host);
-console.log('Fenrir scene, layer assets and runtime bridge synchronized.');
+console.log('Fenrir scene, layer assets and spatial FX bridge synchronized.');
