@@ -53,7 +53,7 @@ new vm.Script(host, {filename: 'impact-host-3.js'});
 const sceneOut = path.join(gameDir, 'scripts', 'fenrir-scene-v1.js');
 const assetDir = path.join(gameDir, 'assets', 'fenrir');
 fs.mkdirSync(assetDir, {recursive: true});
-for (const name of ['city-far.svg', 'city-mid.svg', 'city-near.svg', 'city-mid-rain.webp', 'fenrir-toes-lift.webp']) {
+for (const name of ['city-far.svg', 'city-mid.svg', 'city-near.svg', 'city-mid-rain.webp', 'fenrir-toes-lift.webp', 'intro-rain-street.webp', 'intro-sole-approach.webp']) {
  fs.copyFileSync(path.join(root, 'assets', 'fenrir', name), path.join(assetDir, name));
 }
 fs.writeFileSync(sceneOut, source);

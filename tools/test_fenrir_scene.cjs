@@ -354,6 +354,8 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   click(){if(skipListeners.click)skipListeners.click({preventDefault(){},stopPropagation(){}});}
  };
  const overlay = {
+  frame:null,
+  appendChild(frame){this.frame=frame;},
   className:'', innerHTML:'', removed:false, attrs:{}, style:{cssText:''},
   classList:{toggle(name,value){overlay.attrs[name]=value;}},
   setAttribute(name,value){this.attrs[name]=value;},
@@ -368,7 +370,13 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   addEventListener(){},
   removeEventListener(){}
  };
+ const images = [];
+ class IntroImage {
+  constructor(){images.push(this);}
+  remove(){if(overlay.frame===this)overlay.frame=null;}
+ }
  const windowOverrides = {
+  Image:IntroImage,
   __xlImmersionPrefs:{lowEffects},
   innerWidth:portrait?390:1280,
   innerHeight:portrait?844:720,
@@ -377,7 +385,7 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   addEventListener(){},
   removeEventListener(){}
  };
- return {document,windowOverrides,timers,overlay,skip,svg,wide,tall};
+ return {document,windowOverrides,timers,overlay,skip,svg,wide,tall,images};
 }
 function testEstablishingShot() {
  const wideDom = makeIntroDom();
@@ -393,11 +401,26 @@ function testEstablishingShot() {
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
  assert.equal(wideDom.timers[0].ms,5200);
+ assert.equal(wideDom.timers[1].ms,3750);
+ const [street, sole] = wideDom.images;
+ assert.match(street.src,/assets\/fenrir\/intro-rain-street\.webp$/);
+ assert.match(sole.src,/assets\/fenrir\/intro-sole-approach\.webp$/);
+ street.onload();
+ assert.equal(wideDom.overlay.frame,street);
+ wideDom.timers[1].fn();
+ assert.equal(wideDom.overlay.frame,street,'missing second frame preserves the street frame');
+ sole.complete=true;
+ sole.naturalWidth=1440;
+ wideDom.timers[1].fn();
+ assert.equal(wideDom.overlay.frame,sole);
+ street.onload();
+ assert.equal(wideDom.overlay.frame,sole,'late street image cannot replace the second frame');
  wideDom.skip.click();
  wideDom.skip.click();
  assert.equal(wideDom.overlay.removed,true);
  assert.equal(completed,1,'skip and timer completion are idempotent');
  assert.equal(wideDom.timers[0].cleared,true);
+ assert.equal(wideDom.timers[1].cleared,true);
 
  const tallDom = makeIntroDom({portrait:true,lowEffects:true});
  const tallScene = createScene({document:tallDom.document,windowOverrides:tallDom.windowOverrides});
@@ -406,6 +429,7 @@ function testEstablishingShot() {
  assert.equal(tallDom.svg.attrs.viewBox,'0 0 900 1600');
  assert.equal(tallDom.overlay.attrs['is-portrait'],true);
  assert.equal(tallDom.timers[0].ms,3000);
+ assert.equal(tallDom.images.length,1);
  assert.match(tallDom.overlay.innerHTML,/lowfx/);
  tallDom.skip.click();
  assert.equal(tallCompleted,1);

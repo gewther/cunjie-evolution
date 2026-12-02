@@ -278,15 +278,15 @@
    let reduced = !!(prefs.reduceMotion || prefs.lowEffects);
    try { reduced = reduced || !!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch {}
    const duration = reduced ? 3000 : 5200;
-   const layerSource = name => {
-    const path = 'assets/fenrir/city-' + name + '.svg';
+   const assetSource = name => {
+    const path = 'assets/fenrir/' + name;
     const inline = global.__cunjieFenrirSceneLayers?.[path];
     if (inline) return inline;
     try { return new URL(path, doc.baseURI).href; } catch { return path; }
    };
-   const farSrc = layerSource('far');
-   const midSrc = layerSource('mid');
-   const nearSrc = layerSource('near');
+   const farSrc = assetSource('city-far.svg');
+   const midSrc = assetSource('city-mid.svg');
+   const nearSrc = assetSource('city-near.svg');
    const overlay = doc.createElement('div');
    overlay.className = 'fenrir-establishing' + (reduced ? ' lowfx' : '');
    overlay.setAttribute('role', 'dialog');
@@ -298,6 +298,7 @@
 .fenrir-establishing{position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:#06111b;color:#eaf4f6;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans SC",sans-serif;isolation:isolate;touch-action:manipulation;animation:feFadeIn .22s ease-out both}
 .fenrir-establishing *{box-sizing:border-box}
 .fenrir-establishing__svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fenrir-establishing__frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#06111b;z-index:1}
 .fenrir-establishing__header{position:absolute;top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));z-index:3;display:flex;align-items:center;gap:12px;text-shadow:0 2px 12px #000}
 .fenrir-establishing__header strong{font-size:clamp(15px,2.1vw,24px);letter-spacing:.2em;color:#eaf7fa}
 .fenrir-establishing__header span{font-size:11px;letter-spacing:.16em;color:#9bd5df;border-left:1px solid #7dbac7;padding-left:12px}
@@ -512,6 +513,7 @@
    if (!svg || !skip) return false;
    let finished = false;
    let timer = null;
+   let cutTimer = null;
    const updateLayout = () => {
     const width = Number(global.innerWidth) || Number(doc.documentElement?.clientWidth) || 1600;
     const height = Number(global.innerHeight) || Number(doc.documentElement?.clientHeight) || 900;
@@ -532,7 +534,10 @@
    const finish = () => {
     if (finished) return;
     finished = true;
-    if (timer !== null && typeof global.clearTimeout === 'function') global.clearTimeout(timer);
+    if (typeof global.clearTimeout === 'function') {
+     if (timer !== null) global.clearTimeout(timer);
+     if (cutTimer !== null) global.clearTimeout(cutTimer);
+    }
     if (typeof doc.removeEventListener === 'function') doc.removeEventListener('keydown', onKey, true);
     if (typeof global.removeEventListener === 'function') global.removeEventListener('resize', updateLayout);
     if (typeof overlay.remove === 'function') overlay.remove();
@@ -546,6 +551,32 @@
    if (typeof global.addEventListener === 'function') global.addEventListener('resize', updateLayout, {passive:true});
    try { skip.focus({preventScroll:true}); } catch { try { skip.focus(); } catch {} }
    timer = global.setTimeout(finish, duration);
+   if (typeof global.Image === 'function') {
+    const loadFrame = (name, alt) => {
+     const image = new global.Image();
+     image.className = 'fenrir-establishing__frame';
+     image.alt = alt;
+     image.decoding = 'async';
+     image.src = assetSource(name);
+     return image;
+    };
+    const street = loadFrame('intro-rain-street.webp', '芬里尔站在蓝调雨夜街道上');
+    let soleShot = false;
+    const showStreet = () => {
+     if (!finished && !soleShot) overlay.appendChild(street);
+    };
+    street.onload = showStreet;
+    if (street.complete && street.naturalWidth) showStreet();
+    if (!reduced) {
+     const sole = loadFrame('intro-sole-approach.webp', '三趾机械足从正上方接近镜头');
+     cutTimer = global.setTimeout(() => {
+      if (finished || !sole.complete || !sole.naturalWidth) return;
+      soleShot = true;
+      street.remove();
+      overlay.appendChild(sole);
+     }, 3750);
+    }
+   }
    return true;
   }
 
