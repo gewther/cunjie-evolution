@@ -8,7 +8,7 @@ function buildFenrirRuntime(root) {
  const openingDefs = read('fenrir-scene-v1.js').match(/<defs>[\s\S]*?<\/defs>/)?.[0];
  if (!openingDefs || !openingDefs.includes('id="fenrir-unit-body"')) throw new Error('Opening shot figure is required');
  const runtime = 'const fenrirCombatDefs=' + JSON.stringify(openingDefs) + ';\n' +
-  ['fenrir-mechanical-presence.js', 'fenrir-mechanical-art.js', 'fenrir-overdrive.js', 'fenrir-gameplay.js'].map(read).join('\n');
+  ['fenrir-dialogue-v4.js', 'fenrir-mechanical-presence.js', 'fenrir-mechanical-art.js', 'fenrir-overdrive.js', 'fenrir-gameplay.js'].map(read).join('\n');
  new vm.Script(runtime, {filename: 'Fenrir gameplay'});
  return runtime;
 }
@@ -31,6 +31,18 @@ function installFenrirRuntime(html, runtime, anchor) {
  const bugPose = '\tif (b.knocked) {\n\t\t// shaking under pressure';
  if (!html.includes(bugPose)) throw new Error('Missing enemy pose anchor');
  html = html.replace(bugPose, '\tif (b.knocked || window.xlFenrirState?.isSuppressed(b)) {\n\t\t// shaking under pressure');
+ const stompLoop = '\t\t\tfor (let i=0; i<bugs.length; i++) {\n\t\t\t\tconst b = bugs[i];\n\t\t\t\tif (b && b.under_paw() && b.knocked)\n\t\t\t\t\thurt_bug(b, floor(damage / (1+b.strength*2)), i);\n\t\t\t}';
+ if (html.split(stompLoop).length !== 2) throw new Error('Missing or ambiguous Fenrir stomp damage loop');
+ html = html.replace(stompLoop, `            let fenrirStompHit = false;
+            for (let i=0; i<bugs.length; i++) {
+                const b = bugs[i];
+                if (b && b.under_paw() && b.knocked) {
+                    const amount = floor(damage / (1+b.strength*2));
+                    if (amount > 0 && b.alive()) fenrirStompHit = true;
+                    hurt_bug(b, amount, i);
+                }
+            }
+            window.xlFenrirState?.recordStomp?.(fenrirStompHit);`);
  const patches = [
   ['function atlasFrame(sprite, sx, sy, sw, sh) {', 'function atlasFrame(sprite, sx, sy, sw, sh) {\n  if (!isBackFoot && sprite[0] === "fenrirToeLift") return sy ? sy / 256 + 2 : 0;'],
   // The shared impact renderer otherwise widens the atlas quad at contact.

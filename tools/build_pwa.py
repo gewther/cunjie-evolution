@@ -30,6 +30,8 @@ CORE_EXACT = {
     "assets/fenrir/city-mid-rain.webp",
     "assets/fenrir/fenrir-toes-lift.webp",
     "assets/fenrir/city-near.svg",
+    "assets/fenrir/intro-rain-street.webp",
+    "assets/fenrir/intro-sole-approach.webp",
 }
 
 

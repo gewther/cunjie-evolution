@@ -206,6 +206,41 @@ function testContextualDialogue() {
  assert.equal(step(54, {enabled:true}).kind, 'takeover', 'new control phase supersedes queued banter');
  assert.equal(step(0.1, {hoverFoot}), null, 'a restarted run clears contextual state');
 }
+function testDialogueV4() {
+ const sandbox = {fenrirCity:false};
+ const corpusSource = read(root, 'src/fenrir-dialogue-v4.js');
+ const corpus = vm.runInNewContext(corpusSource + '\nfenrirDialogueV4', sandbox);
+ vm.runInNewContext(controls, sandbox);
+ assert.equal(Object.keys(corpus).length, 9);
+ const ids = Object.values(corpus).flatMap(group => Object.keys(group));
+ assert.equal(ids.length, 50);
+ assert.equal(new Set(ids).size, 50);
+
+ const persona = sandbox.createFenrirPersona();
+ const input = {active:true, dialogue:true, stompOutcome:null};
+ const tick = (clock, extra) => persona.update({...input, clock, ...extra});
+ const hit = () => ({stompOutcome:{hit:true}});
+ const miss = () => ({stompOutcome:{hit:false}});
+ const firstHit = hit();
+ assert.equal(tick(1, firstHit), null);
+ assert.equal(tick(2, firstHit), null, 'one damage event counts once across frames');
+ assert.equal(tick(3, hit()), null);
+ assert.equal(tick(4, hit()).text, corpus.gewei_hit_streak.gh_01);
+ tick(5, hit());
+ tick(6, hit());
+ assert.equal(tick(9, hit()).text, corpus.gewei_hit_streak.gh_03);
+ tick(10, miss());
+ assert.equal(tick(11, miss()), null, 'cooldown holds the second miss line');
+ assert.equal(tick(14).text, corpus.gewei_miss_streak.gm_02);
+ tick(15, miss());
+ assert.equal(tick(19).text, corpus.gewei_miss_streak.gm_04);
+ tick(20, {paused:true});
+ const idleFoot = {x:120, y:350};
+ assert.equal(tick(21, {idleFoot}), null);
+ assert.equal(tick(30, {idleFoot}), null);
+ assert.equal(tick(31, {idleFoot}).text, corpus.gewei_idle_and_quirks.gq_01);
+ assert.equal(tick(40, {idleFoot}), null, 'stationary foot triggers once per idle period');
+}
 function testMemory() {
  const sandbox = {fenrirCity: false};
  vm.runInNewContext(controls, sandbox);
@@ -319,6 +354,8 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   click(){if(skipListeners.click)skipListeners.click({preventDefault(){},stopPropagation(){}});}
  };
  const overlay = {
+  frame:null,
+  appendChild(frame){this.frame=frame;},
   className:'', innerHTML:'', removed:false, attrs:{}, style:{cssText:''},
   classList:{toggle(name,value){overlay.attrs[name]=value;}},
   setAttribute(name,value){this.attrs[name]=value;},
@@ -333,7 +370,13 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   addEventListener(){},
   removeEventListener(){}
  };
+ const images = [];
+ class IntroImage {
+  constructor(){images.push(this);}
+  remove(){if(overlay.frame===this)overlay.frame=null;}
+ }
  const windowOverrides = {
+  Image:IntroImage,
   __xlImmersionPrefs:{lowEffects},
   innerWidth:portrait?390:1280,
   innerHeight:portrait?844:720,
@@ -342,7 +385,7 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   addEventListener(){},
   removeEventListener(){}
  };
- return {document,windowOverrides,timers,overlay,skip,svg,wide,tall};
+ return {document,windowOverrides,timers,overlay,skip,svg,wide,tall,images};
 }
 function testEstablishingShot() {
  const wideDom = makeIntroDom();
@@ -358,11 +401,26 @@ function testEstablishingShot() {
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
  assert.equal(wideDom.timers[0].ms,5200);
+ assert.equal(wideDom.timers[1].ms,3750);
+ const [street, sole] = wideDom.images;
+ assert.match(street.src,/assets\/fenrir\/intro-rain-street\.webp$/);
+ assert.match(sole.src,/assets\/fenrir\/intro-sole-approach\.webp$/);
+ street.onload();
+ assert.equal(wideDom.overlay.frame,street);
+ wideDom.timers[1].fn();
+ assert.equal(wideDom.overlay.frame,street,'missing second frame preserves the street frame');
+ sole.complete=true;
+ sole.naturalWidth=1440;
+ wideDom.timers[1].fn();
+ assert.equal(wideDom.overlay.frame,sole);
+ street.onload();
+ assert.equal(wideDom.overlay.frame,sole,'late street image cannot replace the second frame');
  wideDom.skip.click();
  wideDom.skip.click();
  assert.equal(wideDom.overlay.removed,true);
  assert.equal(completed,1,'skip and timer completion are idempotent');
  assert.equal(wideDom.timers[0].cleared,true);
+ assert.equal(wideDom.timers[1].cleared,true);
 
  const tallDom = makeIntroDom({portrait:true,lowEffects:true});
  const tallScene = createScene({document:tallDom.document,windowOverrides:tallDom.windowOverrides});
@@ -371,6 +429,7 @@ function testEstablishingShot() {
  assert.equal(tallDom.svg.attrs.viewBox,'0 0 900 1600');
  assert.equal(tallDom.overlay.attrs['is-portrait'],true);
  assert.equal(tallDom.timers[0].ms,3000);
+ assert.equal(tallDom.images.length,1);
  assert.match(tallDom.overlay.innerHTML,/lowfx/);
  tallDom.skip.click();
  assert.equal(tallCompleted,1);
@@ -383,6 +442,7 @@ async function main() {
  testPersona();
  testEstablishingShot();
  testContextualDialogue();
+ testDialogueV4();
  testMemory();
  testCadence();
  const env = createScene();

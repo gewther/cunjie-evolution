@@ -103,6 +103,8 @@ RELEASE_FILES = [
     "assets/fenrir/city-mid-rain.webp",
     "assets/fenrir/fenrir-toes-lift.webp",
     "assets/fenrir/city-near.svg",
+    "assets/fenrir/intro-rain-street.webp",
+    "assets/fenrir/intro-sole-approach.webp",
     "assets/icons/icon-180.png",
     "assets/icons/icon-192.png",
     "assets/icons/icon-512.png",
