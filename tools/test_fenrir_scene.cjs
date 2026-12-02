@@ -206,6 +206,41 @@ function testContextualDialogue() {
  assert.equal(step(54, {enabled:true}).kind, 'takeover', 'new control phase supersedes queued banter');
  assert.equal(step(0.1, {hoverFoot}), null, 'a restarted run clears contextual state');
 }
+function testDialogueV4() {
+ const sandbox = {fenrirCity:false};
+ const corpusSource = read(root, 'src/fenrir-dialogue-v4.js');
+ const corpus = vm.runInNewContext(corpusSource + '\nfenrirDialogueV4', sandbox);
+ vm.runInNewContext(controls, sandbox);
+ assert.equal(Object.keys(corpus).length, 9);
+ const ids = Object.values(corpus).flatMap(group => Object.keys(group));
+ assert.equal(ids.length, 50);
+ assert.equal(new Set(ids).size, 50);
+
+ const persona = sandbox.createFenrirPersona();
+ const input = {active:true, dialogue:true, stompOutcome:null};
+ const tick = (clock, extra) => persona.update({...input, clock, ...extra});
+ const hit = () => ({stompOutcome:{hit:true}});
+ const miss = () => ({stompOutcome:{hit:false}});
+ const firstHit = hit();
+ assert.equal(tick(1, firstHit), null);
+ assert.equal(tick(2, firstHit), null, 'one damage event counts once across frames');
+ assert.equal(tick(3, hit()), null);
+ assert.equal(tick(4, hit()).text, corpus.gewei_hit_streak.gh_01);
+ tick(5, hit());
+ tick(6, hit());
+ assert.equal(tick(9, hit()).text, corpus.gewei_hit_streak.gh_03);
+ tick(10, miss());
+ assert.equal(tick(11, miss()), null, 'cooldown holds the second miss line');
+ assert.equal(tick(14).text, corpus.gewei_miss_streak.gm_02);
+ tick(15, miss());
+ assert.equal(tick(19).text, corpus.gewei_miss_streak.gm_04);
+ tick(20, {paused:true});
+ const idleFoot = {x:120, y:350};
+ assert.equal(tick(21, {idleFoot}), null);
+ assert.equal(tick(30, {idleFoot}), null);
+ assert.equal(tick(31, {idleFoot}).text, corpus.gewei_idle_and_quirks.gq_01);
+ assert.equal(tick(40, {idleFoot}), null, 'stationary foot triggers once per idle period');
+}
 function testMemory() {
  const sandbox = {fenrirCity: false};
  vm.runInNewContext(controls, sandbox);
@@ -383,6 +418,7 @@ async function main() {
  testPersona();
  testEstablishingShot();
  testContextualDialogue();
+ testDialogueV4();
  testMemory();
  testCadence();
  const env = createScene();

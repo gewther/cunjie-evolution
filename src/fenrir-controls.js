@@ -101,7 +101,8 @@ function createFenrirPersona(memory = null) {
  let pending = null, lastLineAt = -Infinity, nextIdleAt = 0;
  let observed = 0, lastChargeBand = false, lastOverdrive = false;
  let hover = null, lastLanding = null, landings = [];
- const priority = {observe:0, hover:1, sequence:2, takeover:3, return:3, interrupted:3,
+ let lastOutcome = null, streak = 0, idleFoot = null;
+ const priority = {observe:0, hover:1, quirk:1, sequence:2, hitStreak:2, missStreak:2, takeover:3, return:3, interrupted:3,
   ready:4, recovered:4, overdrive:5};
  const pools = {
   takeover: [
@@ -139,18 +140,38 @@ function createFenrirPersona(memory = null) {
   recovered: ['冷却结束。呵，刚才那一波电弧清场，动静听着还够爽吧？']
  };
  const cursor = Object.create(null);
- function queue(kind, clock) {
+ function queue(kind, clock, count = 0) {
   if (!pending || clock - pending.at > 8 || priority[kind] >= priority[pending.kind]) {
-   pending = {kind, at: clock};
+   pending = {kind, at: clock, count};
   }
  }
- function resetContext(landing = null) {
+ function resetContext(landing = null, outcome = null) {
   hover = null;
   lastLanding = landing;
   landings = [];
+  lastOutcome = outcome;
+  streak = 0;
+  idleFoot = null;
+ }
+ function observeStomps(input, clock) {
+  if (input.stompOutcome && input.stompOutcome !== lastOutcome) {
+   lastOutcome = input.stompOutcome;
+   streak = lastOutcome.hit ? Math.max(0, streak) + 1 : Math.min(0, streak) - 1;
+   if (streak === 3 || streak === 6) queue('hitStreak', clock, streak);
+   if (streak === -2 || streak === -3) queue('missStreak', clock, -streak);
+  }
+  const foot = input.idleFoot;
+  if (!foot || input.hoverFoot || !idleFoot ||
+      Math.abs(foot.x - idleFoot.x) > 4 || Math.abs(foot.y - idleFoot.y) > 4) {
+   idleFoot = foot && !input.hoverFoot ? {...foot, since:clock, signaled:false} : null;
+  } else if (!idleFoot.signaled && clock - idleFoot.since >= 10) {
+   idleFoot.signaled = true;
+   queue('quirk', clock);
+  }
  }
  function observePlayer(input, clock) {
-  if (input.landing !== lastLanding) {
+  observeStomps(input, clock);
+  if (input.stompOutcome === undefined && input.landing !== lastLanding) {
    lastLanding = input.landing;
    if (lastLanding) {
     landings = landings.filter(at => clock - at <= 4);
@@ -184,7 +205,7 @@ function createFenrirPersona(memory = null) {
   if (phase === next) return;
   phase = next;
   pending = null;
-  resetContext(lastLanding);
+  resetContext(lastLanding, lastOutcome);
   if (enabled) { handoffs++; queue('takeover', clock); }
   else { interruptions++; queue(manualTakeover ? 'interrupted' : 'return', clock); }
   nextIdleAt = clock + 9;
@@ -197,12 +218,12 @@ function createFenrirPersona(memory = null) {
   lastClock = clock;
   setEnabled(!!input.enabled, clock);
   if (!input.active || input.paused || input.finished) {
-   resetContext(input.landing);
+   resetContext(input.landing, input.stompOutcome);
    if (pending && priority[pending.kind] <= priority.sequence) pending = null;
    return null;
   }
   if (phase === 'manual' && input.dialogue) observePlayer(input, clock);
-  else resetContext(input.landing);
+  else resetContext(input.landing, input.stompOutcome);
   if (phase === 'autonomous') observed += dt;
   const charged = Number(input.charge) >= 100 && !input.overdrive;
   if (phase === 'autonomous') {
@@ -216,14 +237,25 @@ function createFenrirPersona(memory = null) {
   if (pending && clock - pending.at > 8) pending = null;
   if (!input.dialogue) { pending = null; return null; }
   if (!pending || input.busy || clock - lastLineAt < 5) return null;
-  const kind = pending.kind;
+  const {kind, count} = pending;
   pending = null;
   const history = memory?.prior();
-  const pool = kind === 'takeover' && handoffs === 1 && history?.handoffs > 0
+  let corpusPool;
+  if (kind === 'hitStreak') {
+   const hits = fenrirDialogueV4.gewei_hit_streak;
+   corpusPool = count === 6 ? [hits.gh_03] : [hits.gh_01, hits.gh_02, hits.gh_04, hits.gh_05];
+  } else if (kind === 'missStreak') {
+   const misses = fenrirDialogueV4.gewei_miss_streak;
+   corpusPool = count === 3 ? [misses.gm_04] : [misses.gm_02, misses.gm_01, misses.gm_03, misses.gm_05];
+  } else if (kind === 'quirk') {
+   corpusPool = Object.values(fenrirDialogueV4.gewei_idle_and_quirks);
+  }
+  const pool = corpusPool || (kind === 'takeover' && handoffs === 1 && history?.handoffs > 0
    ? ['又见面啦——上回让我接管还挺过瘾吧？今晚继续由我清场！', '哟，又见面了，上回你可也是直接把整条街丢给我踩的呢。']
-   : pools[kind];
-  const index = (cursor[kind] || 0) % pool.length;
-  cursor[kind] = index + 1;
+   : pools[kind]);
+  const key = count ? kind + count : kind;
+  const index = (cursor[key] || 0) % pool.length;
+  cursor[key] = index + 1;
   lastLineAt = clock;
   nextIdleAt = clock + 12;
   return {kind, text: pool[index]};
@@ -466,6 +498,8 @@ if (fenrirCity) {
     charge: hunt.thrill, overdrive: hunt.overdrive,
     hoverFoot: paw_y < floor_y - 18 ? {x: paw_x, y: paw_y} : null,
     landing: hunt.pendingStompCheck,
+    stompOutcome: hunt.stompOutcome ?? null,
+    idleFoot: {x: paw_x, y: paw_y},
     dialogue: dialogueAllowed,
     busy: hunt.speakLeft > 0 || hunt.totalClock - hunt.lastSpeakAt < 2.1
    });

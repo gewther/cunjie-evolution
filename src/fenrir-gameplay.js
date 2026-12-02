@@ -9,21 +9,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    {id:3,name:'暴雨收网',dur:45,rain:1.85,runners:true,evac:true,sub:'端掉撤离点 · 核心过载清场'}
   ];
   const LINES={
-   enter:[
-    '雨刚下透，整条大道倒挺热闹——都别走啊，今晚的玩具箱归我管了。',
-    '哟，这么晚还满街乱窜？正好拿你们试试我刚校准完的金爪。',
-    '把街口全封上吧。谁先跑不动，我就先拿谁开荤。',
-    '呵，看着密密麻麻的，其实也就够我踩两分钟热身吧。'
-   ],
-   tease:[
-    '哈哈，怎么全挤一块发抖了？我爪子还没落下去呢，这么不禁吓？',
-    '别急呀，我就悬这儿挑一挑——哪个哭得最惨，待会儿重点照顾。',
-    '抬头看看，阴影都把你们吞完了，还指望往哪儿钻呢？',
-    '这就腿软啦？真没劲，我还没开始认真玩呢。',
-    '喂，中间那个抖成筛子的，再缩也躲不进柏油缝里啊。',
-    '猜猜我下一秒是直接踩下去，还是接着悬着看你们互相推？',
-    '呵，连我脚风都扛不住，刚才不是跑得挺起劲的吗？'
-   ],
+   enter:Object.values(fenrirDialogueV4.stage_start),
+   tease:Object.values(fenrirDialogueV4.hover_pressure),
    intercept:[
     '差两步就冲出路口了呢——哈哈，偏不让你过去！',
     '跑最前头那个装什么英雄啊，我专门盯着你截的！',
@@ -32,22 +19,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     '刚谁在前面带队喊撤退的？闭嘴躺平吧你！',
     '半路截杀最带劲了——下一个想赌命冲刺的是谁？'
    ],
-   multi:[
-    '哇哦！一脚下去整块路面都清净了，声音还挺脆！',
-    '就这？一堆人凑一起都不够我一脚掌塞牙缝的。',
-    '哈哈，听见没？积水和骨头一块响，比雨声好听多了。',
-    '连成一排给我踩，你们倒挺懂事的嘛。',
-    '爽快！这一片柏油总算彻底安静下来了。',
-    '全按进水洼里咯——连溅起来的水花都比你们有气势。'
-   ],
-   grind:[
-    '再往下按半寸——看看这湿路能不能把你们彻底抹平。',
-    '别抠我金爪缝啦，挠痒痒都不够劲呢。',
-    '滋啦滋啦的……这碾过湿沥青的手感，简直会上瘾啊。',
-    '想从脚底板爬出去？那我偏要慢慢拖着碾过去！',
-    '叫大声点嘛，雨这么大，小声点我可听不清。',
-    '呵，压实了之后再蹭两下，这下才算彻底老实。'
-   ],
+   multi:Object.values(fenrirDialogueV4.stomp_hit),
+   grind:Object.values(fenrirDialogueV4.press_grind),
    evac:[
     '哦？居然凑一块搞撤离点？太好了，省得我一个个满街抓！',
     '全往那块红圈里挤呀——等人聚齐了，我一脚连锅端！',
@@ -69,22 +42,9 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    salvo:['背舱开锁。三个名额，别挤。'],
    salvoMulti:['三个都倒了？呵，我还没打算再瞄一轮呢。'],
    heavy:['液压全开。听见路面响了吗？'],
-   cooling:['泄压完成。给你们几秒喘气。'],
-   overdrive:[
-    '反应核拉满啦——电弧全开，整条街谁也别想活着拐出路口！',
-    '哈哈哈哈！核心过载！现在求饶也晚啦！',
-    '青金出力 100%！准备好看整条雨夜大道彻底安静吧！',
-    '玩具时间升级——这七秒里，你们连喘气的空隙都没有！'
-   ],
-   finishS:[
-    '整条街静得只剩雨声和我的核心嗡鸣……哈哈，勉强够我玩这一趟！'
-   ],
-   finishA:[
-    '收割得还算痛快，就是漏掉那几只扫了点兴——下回一个都别想溜。'
-   ],
-   finishB:[
-    '切，放跑太多吵闹的家伙了，完全没玩过瘾。再来一局，我要封死整条街！'
-   ]
+   cooling:Object.values(fenrirDialogueV4.core_overdrive).slice(4),
+   overdrive:Object.values(fenrirDialogueV4.core_overdrive).slice(0,4),
+   finish:Object.values(fenrirDialogueV4.stage_clear_idle)
   };
   const TINY_LINES={
    hover:['快躲！白爪悬在头顶！','他故意不落脚！！','救命——阴影盖过来了！','别发愣！往两边散！'],
@@ -94,9 +54,9 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    evac:['快往撤离区跑！','别挤！往红圈汇合！']
   };
   const CTX_LABELS={
-   enter:'入街',tease:'悬停威压',intercept:'路口截击',multi:'清场收割',
+   enter:'入街',tease:'悬停威压',intercept:'路口截击',multi:'重踏命中',
    grind:'湿路拖碾',evac:'撤离点',escape:'漏网',wave2:'第 2 波',wave3:'第 3 波',
-   overdrive:'核心过载',emp:'电磁压制',salvo:'导弹齐射',salvoMulti:'齐射战果',heavy:'强化重踏',cooling:'核心冷却',finishS:'S 级评价',finishA:'A 级评价',finishB:'B 级评价'
+   overdrive:'核心过载',emp:'电磁压制',salvo:'导弹齐射',salvoMulti:'齐射战果',heavy:'强化重踏',cooling:'核心冷却',finish:'废墟结算'
   };
 
   const st={
@@ -524,11 +484,11 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    syncMobileLayout();
   }
 
-  function speak(cat,priority=1){
+  function speak(cat,priority=1,text){
    const now=st.totalClock;
    if(st.speakLeft>0&&priority<st.speakPriority)return;
    if(priority<3&&now-st.lastSpeakAt<2.1)return;
-   const text=pick(cat);
+   text ??= pick(cat);
    st.speakLeft=priority>=3?4.4:3.2;
    st.speakPriority=priority;
    st.lastSpeakAt=now;
@@ -571,8 +531,8 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    resetMechanical();
    const score=st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
    const rank=(st.kills>=42&&st.runnerEscapes<=2&&(st.intercepts>=1||st.evacClears>=1))?'S':(st.kills>=22&&st.runnerEscapes<=5)?'A':'B';
-   const quote=pick('finish'+rank);
-   speak('finish'+rank,5);
+   const quote=pick('finish');
+   speak('finish',5,quote);
    if(resultEl&&resultTitle&&resultStats&&resultQuote){
     resultTitle.textContent=`蓝调雨夜猎场 · 评级 ${rank}`;
     resultStats.textContent=`总击倒 ${st.kills} · 截击领跑 ${st.intercepts} · 端掉撤离点 ${st.evacClears} · 漏网 ${st.escapes} · 单脚最高 ${st.maxSingleStomp} · 评分 ${Math.max(0,score)}`;
@@ -586,7 +546,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    st.wave=0;st.waveClock=0;st.totalClock=0;st.finished=false;
    combat.stop();
    resetMechanical();
-   st.thrill=18;st.pendingStompCheck=null;
+   st.thrill=18;st.pendingStompCheck=null;st.stompOutcome=null;
    st.rainMul=1.0;st.grinding=false;
    st.kills=0;st.escapes=0;st.runnerEscapes=0;st.intercepts=0;st.evacClears=0;st.maxSingleStomp=0;
    st.hoverTime=0;st.grindClock=0;st.runnerTimer=3.0;st.evacZone=null;st.evacCooldown=5.0;
@@ -632,6 +592,12 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    }
    return false;
   }
+
+  st.recordStomp=function(hit){
+   if(!canAct())return;
+   st.stompOutcome={hit};
+   if(hit&&!st.overdrive)speak('multi',2);
+  };
 
   // Landing shockwave stagger + multi-kill / evac wipe check
   st.onLanding=function(event){
@@ -928,7 +894,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     if(gained>=6){
      addThrill(Math.min(24,gained*1.8));
      addPopup(`一脚 ${gained} 连杀！`,st.pendingStompCheck.x,floor_y-46,'#5af2ff');
-     speak('multi',3);
+
     }
     st.pendingStompCheck=null;
    }
