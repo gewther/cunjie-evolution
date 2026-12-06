@@ -371,6 +371,12 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   removeEventListener(){}
  };
  const images = [];
+ const windowListeners = new Map();
+ const visualViewportListeners = new Map();
+ const visualViewport = {
+  addEventListener(type,fn){visualViewportListeners.set(type,fn);},
+  removeEventListener(type,fn){if(visualViewportListeners.get(type)===fn)visualViewportListeners.delete(type);}
+ };
  class IntroImage {
   constructor(){images.push(this);}
   remove(){if(overlay.frame===this)overlay.frame=null;}
@@ -382,10 +388,11 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   innerHeight:portrait?844:720,
   setTimeout(fn,ms){timers.push({fn,ms,cleared:false});return timers.length;},
   clearTimeout(id){if(timers[id-1])timers[id-1].cleared=true;},
-  addEventListener(){},
-  removeEventListener(){}
+  visualViewport,
+  addEventListener(type,fn){windowListeners.set(type,fn);},
+  removeEventListener(type,fn){if(windowListeners.get(type)===fn)windowListeners.delete(type);}
  };
- return {document,windowOverrides,timers,overlay,skip,svg,wide,tall,images};
+ return {document,windowOverrides,windowListeners,visualViewportListeners,timers,overlay,skip,svg,wide,tall,images};
 }
 function testEstablishingShot() {
  const wideDom = makeIntroDom();
@@ -399,7 +406,18 @@ function testEstablishingShot() {
  assert(wideDom.overlay.innerHTML.includes('4.5 m VEHICLE'));
  assert.match(wideDom.overlay.innerHTML,/18\.0m \/ BLOCK/);
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
+ assert.match(wideDom.overlay.innerHTML,/is-portrait \.fenrir-establishing__frame\\{display:none\\}/,'portrait keeps the tall SVG instead of covering it with a 16:9 image');
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
+ wideDom.windowOverrides.innerWidth=390;
+ wideDom.windowOverrides.innerHeight=844;
+ wideDom.windowListeners.get('orientationchange')();
+ assert.equal(wideDom.svg.attrs.viewBox,'0 0 900 1600','orientationchange switches to the tall composition');
+ assert.equal(wideDom.overlay.attrs['is-portrait'],true);
+ wideDom.windowOverrides.innerWidth=1280;
+ wideDom.windowOverrides.innerHeight=720;
+ wideDom.visualViewportListeners.get('resize')();
+ assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900','visualViewport resize restores the wide composition');
+ assert.equal(wideDom.overlay.attrs['is-portrait'],false);
  assert.equal(wideDom.timers[0].ms,5200);
  assert.equal(wideDom.timers[1].ms,3750);
  const [street, sole] = wideDom.images;
@@ -421,6 +439,8 @@ function testEstablishingShot() {
  assert.equal(completed,1,'skip and timer completion are idempotent');
  assert.equal(wideDom.timers[0].cleared,true);
  assert.equal(wideDom.timers[1].cleared,true);
+ assert.equal(wideDom.windowListeners.has('orientationchange'),false,'intro removes orientation listener after exit');
+ assert.equal(wideDom.visualViewportListeners.has('resize'),false,'intro removes visual viewport listener after exit');
 
  const tallDom = makeIntroDom({portrait:true,lowEffects:true});
  const tallScene = createScene({document:tallDom.document,windowOverrides:tallDom.windowOverrides});
