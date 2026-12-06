@@ -53,7 +53,6 @@ on:
       - "tools/test_free_impact_fx.cjs"
       - "tools/build_art_v1.cjs"
       - "tools/build_fenrir_scene.cjs"
-      - "tools/build_free_impact.cjs"
       - "tools/build_offline_html.py"
       - "tools/build_tech_dread.cjs"
       - "tools/test_art_hd.cjs"
