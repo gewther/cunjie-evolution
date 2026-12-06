@@ -1,4 +1,27 @@
 /* Fenrir-only controls inside the legacy game iframe. */
+function createFenrirPressPointers(onStart,onEnd) {
+ const active = new Set();
+ function start(pointerId) {
+  if (active.has(pointerId)) return false;
+  const wasIdle = active.size === 0;
+  active.add(pointerId);
+  if (wasIdle && typeof onStart === 'function') onStart();
+  return true;
+ }
+ function end(pointerId) {
+  if (!active.delete(pointerId)) return false;
+  if (active.size === 0 && typeof onEnd === 'function') onEnd();
+  return true;
+ }
+ function clear() {
+  if (active.size === 0) return false;
+  active.clear();
+  if (typeof onEnd === 'function') onEnd();
+  return true;
+ }
+ return {start,end,clear,get activeCount(){return active.size;}};
+}
+
 // Local, bounded gameplay counters; no identifying data, network or shared save changes.
 function createFenrirMemory(storage) {
  const key = 'cunjie-fenrir-persona-v2';
@@ -557,46 +580,58 @@ if (fenrirCity) {
  const thumbPad = document.createElement('nav');
  thumbPad.id = 'fn-thumb-pad';
  thumbPad.setAttribute('aria-label', '芬里尔触屏动作控制');
- let pressHoldActive = false;
  for (const [act, label] of [['up', '抬起'], ['down', '落脚'], ['press', '施压']]) {
   const b = document.createElement('button');
   b.type = 'button';
   b.dataset.act = act;
   b.textContent = label;
-  const trigger = () => {
-   setPilot(false, true);
-   if (act === 'up') document.getElementById('xl-up')?.click();
-   else if (act === 'down') document.getElementById('xl-down')?.click();
-   else {
-    pressHoldActive = true;
+  const pressPointers = act === 'press' ? createFenrirPressPointers(
+   () => {
     b.classList.add('pressed');
     if (typeof mp !== 'undefined') mp = true;
     my = h - 1;
     paw_dest_y = h;
+   },
+   () => {
+    b.classList.remove('pressed');
+    if (typeof mr !== 'undefined') mr = true;
+    if (typeof mp !== 'undefined') mp = false;
+    my = paw_y / 2;
    }
+  ) : null;
+  const trigger = pointerId => {
+   setPilot(false, true);
+   if (act === 'up') document.getElementById('xl-up')?.click();
+   else if (act === 'down') document.getElementById('xl-down')?.click();
+   else pressPointers.start(pointerId);
   };
   b.addEventListener('pointerdown', e => {
    if (e.cancelable) e.preventDefault();
    e.stopPropagation();
    if (b.setPointerCapture) try { b.setPointerCapture(e.pointerId); } catch {}
-   trigger();
+   trigger(e.pointerId);
   }, {passive: false});
   if (act === 'press') {
-   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    b.addEventListener(ev, e => {
-     e.stopPropagation();
-     if (!pressHoldActive) return;
-     pressHoldActive = false;
-     b.classList.remove('pressed');
-     if (typeof mr !== 'undefined') mr = true;
-     if (typeof mp !== 'undefined') mp = false;
-     my = paw_y / 2;
-    }, {passive: true});
-   }
+   b.addEventListener('lostpointercapture', e => {
+    e.stopPropagation();
+    pressPointers.end(e.pointerId);
+   }, {passive: true});
+   window.addEventListener('pointerup', e => pressPointers.end(e.pointerId), true);
+   window.addEventListener('pointercancel', e => pressPointers.end(e.pointerId), true);
+   const clearPressHold = () => pressPointers.clear();
+   window.addEventListener('blur', clearPressHold);
+   window.addEventListener('orientationchange', clearPressHold, {passive: true});
+   document.addEventListener('visibilitychange', () => { if (document.hidden) clearPressHold(); });
+   window.addEventListener('pagehide', clearPressHold, {once: true});
   }
   b.addEventListener('click', e => {
    e.stopPropagation();
-   if (e.detail === 0) trigger();
+   if (e.detail === 0) {
+    if (act === 'press') {
+     pressPointers.start('keyboard');
+     window.setTimeout(() => pressPointers.end('keyboard'), 120);
+    } else trigger();
+   }
   });
   thumbPad.appendChild(b);
  }
