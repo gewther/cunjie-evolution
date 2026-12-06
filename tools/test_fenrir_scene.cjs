@@ -136,6 +136,33 @@ function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid,
  };
 }
 
+function testPressPointerLifecycle() {
+ const match = controls.match(/function createFenrirPressPointers\([\s\S]*?\n\}/);
+ assert(match, 'Fenrir controls must expose the multi-pointer hold controller');
+ const sandbox = {};
+ vm.runInNewContext(match[0] + '\nthis.createPressPointers = createFenrirPressPointers;', sandbox);
+ const transitions = [];
+ const hold = sandbox.createPressPointers(() => transitions.push('pressed'), () => transitions.push('released'));
+ assert.equal(hold.start(11), true);
+ assert.equal(hold.start(12), true);
+ assert.equal(hold.activeCount, 2);
+ assert.deepEqual(transitions, ['pressed'], 'second finger must not restart or duplicate the press');
+ assert.equal(hold.end(11), true);
+ assert.equal(hold.activeCount, 1);
+ assert.deepEqual(transitions, ['pressed'], 'releasing one finger must keep the hold active');
+ assert.equal(hold.end(12), true);
+ assert.equal(hold.activeCount, 0);
+ assert.deepEqual(transitions, ['pressed', 'released'], 'release occurs only after the final pointer lifts');
+ hold.start(13);
+ assert.equal(hold.clear(), true, 'blur/background cleanup clears all active pointers');
+ assert.equal(hold.end(13), false, 'late pointerup after cleanup is ignored');
+ assert.deepEqual(transitions, ['pressed', 'released', 'pressed', 'released']);
+ assert.match(controls, /window\.addEventListener\('pointerup'/);
+ assert.match(controls, /window\.addEventListener\('pointercancel'/);
+ assert.match(controls, /window\.addEventListener\('blur'/);
+ assert.match(controls, /document\.addEventListener\('visibilitychange'/);
+}
+
 function testPersona() {
  const sandbox = {fenrirCity: false};
  vm.runInNewContext(controls, sandbox);
@@ -460,6 +487,7 @@ function testEstablishingShot() {
 
 async function main() {
  testPersona();
+ testPressPointerLifecycle();
  testEstablishingShot();
  testContextualDialogue();
  testDialogueV4();
