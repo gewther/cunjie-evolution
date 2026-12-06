@@ -435,13 +435,13 @@ function testEstablishingShot() {
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
  assert.match(wideDom.overlay.innerHTML,/is-portrait \.fenrir-establishing__frame\{display:none\}/,'portrait keeps the tall SVG instead of covering it with a 16:9 image');
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
- wideDom.windowOverrides.innerWidth=390;
- wideDom.windowOverrides.innerHeight=844;
+ wideScene.window.innerWidth=390;
+ wideScene.window.innerHeight=844;
  wideDom.windowListeners.get('orientationchange')();
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 900 1600','orientationchange switches to the tall composition');
  assert.equal(wideDom.overlay.attrs['is-portrait'],true);
- wideDom.windowOverrides.innerWidth=1280;
- wideDom.windowOverrides.innerHeight=720;
+ wideScene.window.innerWidth=1280;
+ wideScene.window.innerHeight=720;
  wideDom.visualViewportListeners.get('resize')();
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900','visualViewport resize restores the wide composition');
  assert.equal(wideDom.overlay.attrs['is-portrait'],false);
