@@ -433,7 +433,7 @@ function testEstablishingShot() {
  assert(wideDom.overlay.innerHTML.includes('4.5 m VEHICLE'));
  assert.match(wideDom.overlay.innerHTML,/18\.0m \/ BLOCK/);
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
- assert.match(wideDom.overlay.innerHTML,/is-portrait \.fenrir-establishing__frame\\{display:none\\}/,'portrait keeps the tall SVG instead of covering it with a 16:9 image');
+ assert.match(wideDom.overlay.innerHTML,/is-portrait \.fenrir-establishing__frame\{display:none\}/,'portrait keeps the tall SVG instead of covering it with a 16:9 image');
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
  wideDom.windowOverrides.innerWidth=390;
  wideDom.windowOverrides.innerHeight=844;
