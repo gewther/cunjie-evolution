@@ -1,0 +1,28 @@
+name: Sync Fenrir V4.1 generated release
+on:
+  push:
+    branches:
+      - feat/fenrir-v4-1-stability
+permissions:
+  contents: write
+jobs:
+  sync-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and run release regressions
+        run: python3 tools/build_all.py --from-release
+      - name: Commit generated release outputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist-release/game
+          if git diff --cached --quiet; then
+            echo "Release outputs already synchronized."
+          else
+            git commit -m "build: sync Fenrir V4.1 release outputs"
+            git push
+          fi
