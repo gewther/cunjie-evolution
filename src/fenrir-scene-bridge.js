@@ -116,10 +116,11 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
 
  const setImpactOffset = set_yoff;
  set_yoff = function(offset) {
-  const reduced = window.__xlImmersionPrefs?.reduceMotion;
+  const prefs = window.__xlImmersionPrefs;
+  const suppressShake = !!(prefs?.reduceMotion || prefs?.lowEffects || (typeof realmMood !== 'undefined' && (realmMood?.lowEffects || realmMood?.reduceMotion)));
   const kick = window.xlFenrirState?.impactKick?.() || 0;
-  setImpactOffset(reduced ? 0 : offset + (offset ? Math.sign(offset) * Math.min(1.2, kick * 8) : 0));
-  if (reduced) {
+  setImpactOffset(suppressShake ? 0 : offset + (offset ? Math.sign(offset) * Math.min(1.2, kick * 8) : 0));
+  if (suppressShake) {
    oc.style.transform = '';
    oc.style.transformOrigin = '';
   }

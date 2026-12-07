@@ -169,7 +169,7 @@ window.xlDrawImpactFloorPass=function(){
 const freeOldSetYoff=typeof set_yoff==='function'?set_yoff:null;
 if(freeOldSetYoff&&typeof oc!=='undefined'){
  set_yoff=function(off){
-  if(pause||slow||!xlGfxPrefs.shake||!freeImpactFxEnabled()){oc.style.transform='';oc.style.transformOrigin='';freeOldSetYoff(off);return;}
+  if(pause||slow||!xlGfxPrefs.shake||!freeImpactFxEnabled()){oc.style.transform='';oc.style.transformOrigin='';freeOldSetYoff(!freeImpactFxEnabled()?0:off);return;}
   freeOldSetYoff(0);
   const punch=freeContact.punch(),baseAmp=Math.abs(off)/Math.max(1,sc);
   const jx=baseAmp>0.05?Math.sin(tick*2.3)*baseAmp*1.9:0;

@@ -29,7 +29,15 @@ assert.equal(sandbox.enabled(), false, 'realm low-effects mode disables optional
 assert.match(source, /if\(impactFx&&freeIsFenrir&&fState&&fState\.grinding/);
 assert.match(source, /if\(impactFx\)for\(const d of freeSpray\)/);
 assert.match(source, /if\(impactFx\)for\(const p of freePuffs\)/);
-assert.match(source, /!freeImpactFxEnabled\(\)\)\{oc\.style\.transform/);
+assert.match(source, /!freeImpactFxEnabled\(\)\)\{oc\.style\.transform='';oc\.style\.transformOrigin='';freeOldSetYoff\(!freeImpactFxEnabled\(\)\?0:off\)/,
+ 'lowEffects must zero out legacy --yoff camera shake in addition to clearing transform');
 assert.match(source, /if\(fState&&typeof fState\.onLanding==='function'\)fState\.onLanding\(event\)/,
  'disabling visuals must preserve the Fenrir landing/gameplay event');
+
+const bridgeSource = fs.readFileSync('src/fenrir-scene-bridge.js', 'utf8');
+assert.match(bridgeSource, /suppressShake\s*=\s*!!\(prefs\?\.reduceMotion\s*\|\|\s*prefs\?\.lowEffects/,
+ 'Fenrir scene bridge must suppress impactKick camera shake in lowEffects mode');
+const immersionSource = fs.readFileSync('src/immersion-v1.js', 'utf8');
+assert.match(immersionSource, /if\(pause\|\|slow\|\|isReducedMotion\(\)\|\|isLowEffects\(\)/,
+ 'Immersion breathing zoom / hit-stop micro-jolt must be suppressed in lowEffects mode');
 console.log('Free/Fenrir low-effects tests passed: shared preference gate, rain/spray/ripple/shake suppression, gameplay events preserved.');
