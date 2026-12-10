@@ -314,6 +314,7 @@
 .fenrir-establishing .tall{display:none}
 .fenrir-establishing.is-portrait .wide{display:none}
 .fenrir-establishing.is-portrait .tall{display:inline}
+.fenrir-establishing.is-portrait .fenrir-establishing__frame{display:none}
 .fenrir-establishing.is-portrait .fenrir-establishing__caption{bottom:max(86px,calc(env(safe-area-inset-bottom) + 76px));width:min(92%,620px);padding:8px 12px 12px}
 .fenrir-establishing.is-portrait .fenrir-establishing__caption strong{font-size:clamp(19px,5.3vw,27px)}
 .fenrir-establishing.is-portrait .fenrir-establishing__caption span{font-size:10px;letter-spacing:.08em}
@@ -513,6 +514,7 @@
    if (!svg || !skip) return false;
    let finished = false;
    let timer = null;
+   const visualViewport = global.visualViewport;
    let cutTimer = null;
    const updateLayout = () => {
     const width = Number(global.innerWidth) || Number(doc.documentElement?.clientWidth) || 1600;
@@ -539,7 +541,11 @@
      if (cutTimer !== null) global.clearTimeout(cutTimer);
     }
     if (typeof doc.removeEventListener === 'function') doc.removeEventListener('keydown', onKey, true);
-    if (typeof global.removeEventListener === 'function') global.removeEventListener('resize', updateLayout);
+    if (typeof global.removeEventListener === 'function') {
+     global.removeEventListener('resize', updateLayout);
+     global.removeEventListener('orientationchange', updateLayout);
+    }
+    if (visualViewport?.removeEventListener) visualViewport.removeEventListener('resize', updateLayout);
     if (typeof overlay.remove === 'function') overlay.remove();
     else if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     try { if (typeof onFinish === 'function') onFinish(); } catch (error) { console.warn('[Fenrir intro] resume failed:', error); }
@@ -548,8 +554,13 @@
    if (typeof doc.addEventListener === 'function') doc.addEventListener('keydown', onKey, true);
    doc.body.appendChild(overlay);
    updateLayout();
-   if (typeof global.addEventListener === 'function') global.addEventListener('resize', updateLayout, {passive:true});
+   if (typeof global.addEventListener === 'function') {
+    global.addEventListener('resize', updateLayout, {passive:true});
+    global.addEventListener('orientationchange', updateLayout, {passive:true});
+   }
+   if (visualViewport?.addEventListener) visualViewport.addEventListener('resize', updateLayout, {passive:true});
    try { skip.focus({preventScroll:true}); } catch { try { skip.focus(); } catch {} }
+   const startedAt = performance.now();
    timer = global.setTimeout(finish, duration);
    if (typeof global.Image === 'function') {
     const loadFrame = (name, alt) => {
@@ -569,11 +580,16 @@
     if (street.complete && street.naturalWidth) showStreet();
     if (!reduced) {
      const sole = loadFrame('intro-sole-approach.webp', '三趾机械足从正上方接近镜头');
-     cutTimer = global.setTimeout(() => {
-      if (finished || !sole.complete || !sole.naturalWidth) return;
+     const showSole = () => {
+      if (finished || soleShot || !sole.naturalWidth || performance.now() - startedAt > duration - 500) return;
       soleShot = true;
       street.remove();
       overlay.appendChild(sole);
+     };
+     cutTimer = global.setTimeout(() => {
+      if (finished) return;
+      if (sole.complete) showSole();
+      else sole.onload = showSole;
      }, 3750);
     }
    }

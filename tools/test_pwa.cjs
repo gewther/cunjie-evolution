@@ -107,6 +107,7 @@ async function testServiceWorker() {
 
  const { CORE_ASSETS, ALL_ASSETS, CACHE_NAME } = sandbox.__exported;
  assert(ALL_ASSETS.length >= CORE_ASSETS.length && CORE_ASSETS.length >= 10, 'Asset lists look incomplete');
+ assert(CORE_ASSETS.includes('./data/touch-v1-free.js'), 'Fenrir free runtime must be available immediately after PWA installation for first offline launch');
  for (const asset of ALL_ASSETS) {
   assert(!asset.startsWith('/'), `SW asset must be relative: ${asset}`);
   if (asset !== './') {

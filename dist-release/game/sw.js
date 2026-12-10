@@ -2,7 +2,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'cunjie-pwa-';
-const CACHE_NAME = CACHE_PREFIX + "ef41e694";
+const CACHE_NAME = CACHE_PREFIX + "5ce56ae2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -29,6 +29,7 @@ const CORE_ASSETS = [
   "./data/10-tinyVoices.js",
   "./data/11-reactiveGiant.js",
   "./data/12-responses.js",
+  "./data/touch-v1-free.js",
   "./scripts/fenrir-scene-v1.js",
   "./scripts/host-2.js",
   "./scripts/impact-host-3.js",

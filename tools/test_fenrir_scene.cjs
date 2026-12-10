@@ -108,7 +108,7 @@ function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid,
  window.document = document;
  const sandbox = {
   window, URL, document,
-  performance: {now: () => tick += 16},
+  performance: windowOverrides.performance ?? {now: () => tick += 16},
   console: {warn: (...args) => warnings.push(args)},
   Image: class {
    set src(url) {
@@ -134,6 +134,95 @@ function createScene({textureLimit = 4096, failMid = false, failPhoto = failMid,
   setPawX: x => pawX = x,
   draw: () => api.drawSprite(original, 0, 0, 400, 240)
  };
+}
+
+function testPressPointerLifecycle() {
+ const match = controls.match(/function createFenrirPressPointers\([\s\S]*?\n\}/);
+ assert(match, 'Fenrir controls must expose the multi-pointer hold controller');
+ const sandbox = {};
+ vm.runInNewContext(match[0] + '\nthis.createPressPointers = createFenrirPressPointers;', sandbox);
+ const transitions = [];
+ const hold = sandbox.createPressPointers(() => transitions.push('pressed'), () => transitions.push('released'));
+ assert.equal(hold.start(11), true);
+ assert.equal(hold.start(12), true);
+ assert.equal(hold.activeCount, 2);
+ assert.deepEqual(transitions, ['pressed'], 'second finger must not restart or duplicate the press');
+ assert.equal(hold.end(11), true);
+ assert.equal(hold.activeCount, 1);
+ assert.deepEqual(transitions, ['pressed'], 'releasing one finger must keep the hold active');
+ assert.equal(hold.end(12), true);
+ assert.equal(hold.activeCount, 0);
+ assert.deepEqual(transitions, ['pressed', 'released'], 'release occurs only after the final pointer lifts');
+ hold.start(13);
+ assert.equal(hold.clear(), true, 'blur/background cleanup clears all active pointers');
+ assert.equal(hold.end(13), false, 'late pointerup after cleanup is ignored');
+ assert.deepEqual(transitions, ['pressed', 'released', 'pressed', 'released']);
+ assert.match(controls, /window\.addEventListener\('pointerup'/);
+ assert.match(controls, /window\.addEventListener\('pointercancel'/);
+ assert.match(controls, /window\.addEventListener\('blur'/);
+ assert.match(controls, /document\.addEventListener\('visibilitychange'/);
+}
+
+async function testFullscreen() {
+ const start = controls.indexOf(' const frame = window.frameElement;');
+ const end = controls.indexOf(' function handleShortcut', start);
+ assert(start >= 0 && end > start);
+ const setup = controls.slice(start, end);
+ function createFullscreen({embedded = true, mode} = {}) {
+  const document = new EventTarget();
+  const host = embedded ? new EventTarget() : document;
+  const classes = new Set();
+  const shell = {
+   ownerDocument: document,
+   classList: {add: name => classes.add(name), remove: name => classes.delete(name)}
+  };
+  const target = embedded ? {ownerDocument: host} : shell;
+  host.getElementById = id => id === 'app' ? target : null;
+  host.fullscreenEnabled = true;
+  host.exitFullscreen = async () => {
+   host.fullscreenElement = null;
+   host.dispatchEvent(new Event('fullscreenchange'));
+  };
+  let requests = 0;
+  if (mode !== 'missing') target.requestFullscreen = async () => {
+   requests++;
+   if (mode === 'rejected') throw new Error('Fullscreen denied');
+   host.fullscreenElement = target;
+   host.dispatchEvent(new Event('fullscreenchange'));
+  };
+  const window = new EventTarget();
+  if (embedded) window.frameElement = {ownerDocument: host};
+  const attrs = new Map();
+  const fullscreenButton = {setAttribute: (name, value) => attrs.set(name, value)};
+  const immersive = () => classes.has('xl-immersive');
+  vm.runInNewContext(setup, {window, document, shell, fullscreenButton, immersive, focusCanvas() {}});
+  return {host, target, immersive, attrs, press: () => fullscreenButton.onclick(), requests: () => requests};
+ }
+ for (const mode of ['missing', 'rejected']) {
+  const game = createFullscreen({mode});
+  await game.press();
+  assert.equal(game.immersive(), true, mode + ' native fullscreen must enable the viewport layout');
+  assert.equal(game.attrs.get('aria-pressed'), 'true');
+  assert.equal(game.attrs.get('aria-label'), '退出铺满');
+  await game.press();
+  assert.equal(game.immersive(), false);
+  assert.equal(game.attrs.get('aria-pressed'), 'false');
+  assert.equal(game.attrs.get('aria-label'), '全屏');
+  assert.equal(game.requests(), mode === 'rejected' ? 1 : 0, 'exiting the viewport layout makes no request');
+ }
+ for (const embedded of [true, false]) {
+  const game = createFullscreen({embedded});
+  await game.press();
+  assert.equal(game.host.fullscreenElement, game.target);
+  assert.equal(game.immersive(), false);
+  assert.equal(game.attrs.get('aria-label'), '退出全屏');
+  await game.press();
+  assert.equal(game.host.fullscreenElement, null);
+  assert.equal(game.attrs.get('aria-pressed'), 'false');
+  await game.press();
+  await game.host.exitFullscreen();
+  assert.equal(game.attrs.get('aria-label'), '全屏', 'browser-initiated exit also resets the button');
+ }
 }
 
 function testPersona() {
@@ -340,6 +429,7 @@ function testCadence() {
 
 function makeIntroDom({portrait = false, lowEffects = false} = {}) {
  const timers = [];
+ let clock = 0;
  const skipListeners = {};
  const group = () => ({attrs:{},setAttribute(name,value){this.attrs[name]=value;}});
  const wide = group(), tall = group();
@@ -371,21 +461,30 @@ function makeIntroDom({portrait = false, lowEffects = false} = {}) {
   removeEventListener(){}
  };
  const images = [];
+ const windowListeners = new Map();
+ const visualViewportListeners = new Map();
+ const visualViewport = {
+  addEventListener(type,fn){visualViewportListeners.set(type,fn);},
+  removeEventListener(type,fn){if(visualViewportListeners.get(type)===fn)visualViewportListeners.delete(type);}
+ };
  class IntroImage {
   constructor(){images.push(this);}
   remove(){if(overlay.frame===this)overlay.frame=null;}
  }
  const windowOverrides = {
   Image:IntroImage,
+  performance:{now:() => clock},
   __xlImmersionPrefs:{lowEffects},
   innerWidth:portrait?390:1280,
   innerHeight:portrait?844:720,
   setTimeout(fn,ms){timers.push({fn,ms,cleared:false});return timers.length;},
   clearTimeout(id){if(timers[id-1])timers[id-1].cleared=true;},
-  addEventListener(){},
-  removeEventListener(){}
+  visualViewport,
+  addEventListener(type,fn){windowListeners.set(type,fn);},
+  removeEventListener(type,fn){if(windowListeners.get(type)===fn)windowListeners.delete(type);}
  };
- return {document,windowOverrides,timers,overlay,skip,svg,wide,tall,images};
+ return {document,windowOverrides,windowListeners,visualViewportListeners,timers,overlay,skip,svg,wide,tall,images,
+  setTime(ms){clock=ms;}};
 }
 function testEstablishingShot() {
  const wideDom = makeIntroDom();
@@ -399,18 +498,28 @@ function testEstablishingShot() {
  assert(wideDom.overlay.innerHTML.includes('4.5 m VEHICLE'));
  assert.match(wideDom.overlay.innerHTML,/18\.0m \/ BLOCK/);
  assert.match(wideDom.overlay.innerHTML,/fenrir-establishing__skip/);
+ assert.match(wideDom.overlay.innerHTML,/is-portrait \.fenrir-establishing__frame\{display:none\}/,'portrait keeps the tall SVG instead of covering it with a 16:9 image');
  assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900');
+ wideScene.window.innerWidth=390;
+ wideScene.window.innerHeight=844;
+ wideDom.windowListeners.get('orientationchange')();
+ assert.equal(wideDom.svg.attrs.viewBox,'0 0 900 1600','orientationchange switches to the tall composition');
+ assert.equal(wideDom.overlay.attrs['is-portrait'],true);
+ wideScene.window.innerWidth=1280;
+ wideScene.window.innerHeight=720;
+ wideDom.visualViewportListeners.get('resize')();
+ assert.equal(wideDom.svg.attrs.viewBox,'0 0 1600 900','visualViewport resize restores the wide composition');
+ assert.equal(wideDom.overlay.attrs['is-portrait'],false);
  assert.equal(wideDom.timers[0].ms,5200);
  assert.equal(wideDom.timers[1].ms,3750);
  const [street, sole] = wideDom.images;
  assert.match(street.src,/assets\/fenrir\/intro-rain-street\.webp$/);
  assert.match(sole.src,/assets\/fenrir\/intro-sole-approach\.webp$/);
  street.onload();
- assert.equal(wideDom.overlay.frame,street);
- wideDom.timers[1].fn();
- assert.equal(wideDom.overlay.frame,street,'missing second frame preserves the street frame');
  sole.complete=true;
  sole.naturalWidth=1440;
+ assert.equal(wideDom.overlay.frame,street);
+ wideDom.setTime(3750);
  wideDom.timers[1].fn();
  assert.equal(wideDom.overlay.frame,sole);
  street.onload();
@@ -421,6 +530,30 @@ function testEstablishingShot() {
  assert.equal(completed,1,'skip and timer completion are idempotent');
  assert.equal(wideDom.timers[0].cleared,true);
  assert.equal(wideDom.timers[1].cleared,true);
+ assert.equal(wideDom.windowListeners.has('orientationchange'),false,'intro removes orientation listener after exit');
+ assert.equal(wideDom.visualViewportListeners.has('resize'),false,'intro removes visual viewport listener after exit');
+
+ for (const scenario of ['delayed', 'too-late', 'failed', 'skipped']) {
+  const dom = makeIntroDom();
+  const scene = createScene({document:dom.document,windowOverrides:dom.windowOverrides});
+  let completed = 0;
+  assert.equal(scene.api.showEstablishingShot(() => completed++),true);
+  const [street, sole] = dom.images;
+  street.onload();
+  dom.setTime(3750);
+  dom.timers[1].fn();
+  assert.equal(dom.overlay.frame,street,'keep the first frame while the second image is loading');
+  if (scenario === 'skipped') dom.skip.click();
+  dom.setTime(scenario === 'too-late' ? 4750 : 4200);
+  if (scenario !== 'failed') {
+   sole.naturalWidth=1440;
+   sole.onload();
+  }
+  assert.equal(dom.overlay.frame,scenario === 'delayed' ? sole : street,scenario);
+  dom.setTime(5200);
+  if (!dom.timers[0].cleared) dom.timers[0].fn();
+  assert.equal(completed,1,'the intro always completes exactly once');
+ }
 
  const tallDom = makeIntroDom({portrait:true,lowEffects:true});
  const tallScene = createScene({document:tallDom.document,windowOverrides:tallDom.windowOverrides});
@@ -440,6 +573,8 @@ function testEstablishingShot() {
 
 async function main() {
  testPersona();
+ testPressPointerLifecycle();
+ await testFullscreen();
  testEstablishingShot();
  testContextualDialogue();
  testDialogueV4();

@@ -31,6 +31,7 @@ BUILD_STEPS = [
 TEST_STEPS = [
     ("Contact feel tests", ["node", "tools/test_contact.cjs"]),
     ("Impact pass tests", ["node", "tools/test_impact.cjs"]),
+    ("Free/Fenrir low-effects gate tests", ["node", "tools/test_free_impact_fx.cjs"]),
     ("Touch vertical tests", ["node", "tools/test_touch.cjs"]),
     ("Direct touch tests", ["node", "tools/test_direct.cjs"]),
     ("Free & Fenrir responsive touch tests", ["node", "tools/test_free_touch.cjs"]),

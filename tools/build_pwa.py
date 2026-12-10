@@ -25,6 +25,7 @@ CORE_EXACT = {
     "data/10-tinyVoices.js",
     "data/11-reactiveGiant.js",
     "data/12-responses.js",
+    "data/touch-v1-free.js",
     "assets/fenrir/city-far.svg",
     "assets/fenrir/city-mid.svg",
     "assets/fenrir/city-mid-rain.webp",

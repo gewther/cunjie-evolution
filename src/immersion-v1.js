@@ -518,7 +518,7 @@
  if(immOldSetYoff&&typeof oc!=='undefined'){
   set_yoff=function(off){
    immOldSetYoff(off);
-   if(pause||slow||isReducedMotion()||(typeof xlGfxPrefs!=='undefined'&&!xlGfxPrefs.shake))return;
+   if(pause||slow||isReducedMotion()||isLowEffects()||(typeof xlGfxPrefs!=='undefined'&&!xlGfxPrefs.shake))return;
    const hsActive=isHitStopped();
    if(camZoom<=1.0015&&!hsActive)return;
    const ox=clamp((camFocusX/Math.max(1,w))*100,18,82).toFixed(1);
