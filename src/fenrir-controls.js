@@ -543,7 +543,6 @@ if (fenrirCity) {
  };
  const actionIds = ['xl-up', 'xl-down', 'xl-press'];
  const focusCanvas = () => oc.focus({preventScroll: true});
- const nativeFullscreen = () => document.fullscreenElement === shell;
  const immersive = () => shell.classList.contains('xl-immersive');
 
  for (const id of actionIds) {
@@ -670,10 +669,18 @@ if (fenrirCity) {
   }
  }
 
+ const frame = window.frameElement;
+ const fullscreenTarget = frame?.ownerDocument.getElementById('app') || shell;
+ const fullscreenDocument = fullscreenTarget.ownerDocument;
+ const activeFullscreenDocument = () => {
+  if (document.fullscreenElement === shell) return document;
+  if (fullscreenDocument.fullscreenElement === fullscreenTarget) return fullscreenDocument;
+  return null;
+ };
+ let fullscreenPending = false;
+
  function syncFullscreenButton() {
-  let parentFull = false;
-  try { parentFull = !!(window.parent && window.parent !== window && window.parent.document.fullscreenElement); } catch {}
-  const activeFull = nativeFullscreen() || parentFull;
+  const activeFull = !!activeFullscreenDocument();
   const label = activeFull ? '退出全屏' : immersive() ? '退出铺满' : '全屏';
   fullscreenButton.textContent = '⛶ ' + label;
   fullscreenButton.setAttribute('aria-label', label);
@@ -681,43 +688,35 @@ if (fenrirCity) {
  }
 
  async function toggleFullscreen() {
-  const hostEmbedded = !!(window.frameElement && window.parent && window.parent !== window);
-  if (hostEmbedded) {
-   try {
-    window.parent.postMessage({type: 'cunjie-toggle-fullscreen'}, '*');
-    setTimeout(syncFullscreenButton, 120);
-    focusCanvas();
-    return;
-   } catch {}
-  }
-  if (nativeFullscreen()) {
-   await document.exitFullscreen().catch(() => {});
-  } else if (immersive()) {
-   shell.classList.remove('xl-immersive');
-  } else {
-   try {
-    if (!document.fullscreenEnabled || !shell.requestFullscreen) {
-     shell.classList.add('xl-immersive');
-    } else {
-     // Keep the request inside the iframe's actual click or tap.
-     await shell.requestFullscreen({navigationUI: 'hide'});
-    }
-   } catch {
+  if (fullscreenPending) return;
+  fullscreenPending = true;
+  const activeDocument = activeFullscreenDocument();
+  try {
+   if (activeDocument) {
+    await activeDocument.exitFullscreen();
+   } else if (immersive()) {
+    shell.classList.remove('xl-immersive');
+   } else if (fullscreenDocument.fullscreenEnabled && fullscreenTarget.requestFullscreen) {
+    // Request from the click itself so the host receives the browser's user activation.
+    await fullscreenTarget.requestFullscreen({navigationUI: 'hide'});
+   } else {
     shell.classList.add('xl-immersive');
    }
+  } catch {
+   if (!activeDocument) shell.classList.add('xl-immersive');
+  } finally {
+   fullscreenPending = false;
+   syncFullscreenButton();
+   focusCanvas();
   }
-  syncFullscreenButton();
-  focusCanvas();
  }
 
  fullscreenButton.onclick = toggleFullscreen;
  document.addEventListener('fullscreenchange', syncFullscreenButton);
- try {
-  if (window.parent && window.parent !== window) {
-   window.parent.document.addEventListener('fullscreenchange', syncFullscreenButton);
-   window.addEventListener('pagehide', () => window.parent.document.removeEventListener('fullscreenchange', syncFullscreenButton), {once: true});
-  }
- } catch {}
+ if (fullscreenDocument !== document) {
+  fullscreenDocument.addEventListener('fullscreenchange', syncFullscreenButton);
+  window.addEventListener('pagehide', () => fullscreenDocument.removeEventListener('fullscreenchange', syncFullscreenButton), {once: true});
+ }
  syncFullscreenButton();
 
  function handleShortcut(event) {
@@ -748,7 +747,6 @@ if (fenrirCity) {
 
  window.addEventListener('keydown', handleShortcut, {capture: true});
  // Key events stay in the document that owns focus, including the host page.
- const frame = window.frameElement;
  if (frame) {
   const host = frame.ownerDocument.defaultView;
   function forwardShortcut(event) {

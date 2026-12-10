@@ -560,6 +560,7 @@
    }
    if (visualViewport?.addEventListener) visualViewport.addEventListener('resize', updateLayout, {passive:true});
    try { skip.focus({preventScroll:true}); } catch { try { skip.focus(); } catch {} }
+   const startedAt = performance.now();
    timer = global.setTimeout(finish, duration);
    if (typeof global.Image === 'function') {
     const loadFrame = (name, alt) => {
@@ -579,11 +580,16 @@
     if (street.complete && street.naturalWidth) showStreet();
     if (!reduced) {
      const sole = loadFrame('intro-sole-approach.webp', '三趾机械足从正上方接近镜头');
-     cutTimer = global.setTimeout(() => {
-      if (finished || !sole.complete || !sole.naturalWidth) return;
+     const showSole = () => {
+      if (finished || soleShot || !sole.naturalWidth || performance.now() - startedAt > duration - 500) return;
       soleShot = true;
       street.remove();
       overlay.appendChild(sole);
+     };
+     cutTimer = global.setTimeout(() => {
+      if (finished) return;
+      if (sole.complete) showSole();
+      else sole.onload = showSole;
      }, 3750);
     }
    }
