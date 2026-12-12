@@ -686,7 +686,9 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    st.pendingStompCheck={at:st.totalClock+.06,x:paw_x,baseKills:st.kills,missileDowns:st.missileDowns||0};
   };
 
+  let nextHudAt=0;
   function updateHudDom(){
+   nextHudAt=st.totalClock+.1;
    if(skillBar)skillBar.hidden=!st.overdrive;
    for(const {button,kind,label,key} of skillButtons){
     const used=!!st[kind+'Used'];
@@ -945,7 +947,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    for(const p of st.popups){p.age+=dt;p.y-=18*dt;}
    st.popups=st.popups.filter(p=>p.age<p.max);
 
-   updateHudDom();
+   if(!quality.compact || st.totalClock>=nextHudAt)updateHudDom();
   };
 
   const baseDrawStains=draw_stains;

@@ -13,6 +13,7 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  }
  let frontFrame = 3;
  const fenrirScene = window.__installFenrirScene({
+  compact: () => quality.compact,
   alarm: hz => window.xlFenrirState?.vehicleCue?.(hz),
   spriteScaled: sprite_scaled,
   textures,

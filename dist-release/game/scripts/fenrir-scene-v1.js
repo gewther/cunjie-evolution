@@ -353,6 +353,7 @@
    const prefs = global.__xlImmersionPrefs;
    if (!status.ready || prefs?.lowEffects || prefs?.reduceMotion || !Number.isFinite(clock)) return;
    ctx.save();
+   const compact = context.compact?.();
    // Each pool is fixed beneath a lamp on the 1:1 near layer.
    if(weather==='mist'){
     ctx.fillStyle='rgba(178,205,218,.17)';
@@ -362,7 +363,7 @@
     const x = lamp - status.cameraX;
     if (x < -35 || x > viewW + 35) continue;
     ctx.fillStyle = '#99edff';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8; i += compact ? 2 : 1) {
      const phase = clock * 4 + i * 13 + lamp;
      ctx.globalAlpha = .085 + .07 * Math.sin(phase);
      ctx.fillRect(x - 10 + 7 * Math.cos(phase), 204 + i * 4, 18 + i, .75);
@@ -370,6 +371,7 @@
    }
    for (const mark of roadMarks) {
     const age = clock - mark.at;
+    if(Math.abs(mark.worldX-status.cameraX-viewW/2)>viewW/2+mark.width+100)continue;
     if(age>=0 && age<MARK_LIFE) drawDamage(ctx,mark,age);
     if (age < 0 || age >= .72 || mark.force < .18) continue;
     const centerX = mark.worldX - status.cameraX;
@@ -386,7 +388,7 @@
      ctx.fillStyle = mist;
      ctx.globalAlpha = power * .48 * (1 - age / .72);
      ctx.fillRect(plumeX - radius, plumeY - radius, radius * 2, radius * 2);
-     for (let i = 0; i < 12; i++) {
+     for (let i = 0; i < 12; i += compact ? 2 : 1) {
       const chip = !wet || i % 3 === 0;
       const seed = Math.sin(i * 37 + mark.worldX + side);
       const t = age / ((chip ? .43 : .31) + seed * .10);

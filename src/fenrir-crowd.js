@@ -5,17 +5,20 @@
  const stats = window.fenrirCrowd = {ready:false, drawn:0, prints:0};
  const atlas = 'tinies_hd_v1';
  const frameSize = 128;
+ const mobile = window.matchMedia?.('(any-pointer: coarse)').matches;
+ const tile = mobile ? 64 : frameSize;
  const outfits = new WeakMap();
  const previous = draw_bug;
  let serial = 0;
  const source = new Image();
  const path = 'assets/tinies/tinies-hd-v1.webp';
  source.onload = () => {
-  if (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE)<2048) return;
+  if (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE)<tile*16) return;
   const sheet = document.createElement('canvas');
-  sheet.width = 2048;
-  sheet.height = 2048;
+  sheet.width = tile*16;
+  sheet.height = tile*13;
   const ctx = sheet.getContext('2d');
+  ctx.scale(tile/frameSize,tile/frameSize);
   // Four coat colours, each in street, dock crew and courier variations.
   const heads = [[60,17],[61,16],[64,16],[69,18],[76,16],[87,18],[84,21],[89,24],
    [87,23],[99,59],[108,95],[37,63],[99,23],[102,21],[26,83],[16,95]];
@@ -64,11 +67,25 @@
    ctx.save();
    ctx.translate(i*128,1536);
    const sx=(i%4)*512+128, sy=Math.floor(i/4)*512;
-   ctx.drawImage(sheet,sx,sy+35,128,93,0,35,128,93);
+   const ratio=tile/frameSize;
+   ctx.drawImage(sheet,sx*ratio,(sy+35)*ratio,tile,93*ratio,0,35,128,93);
    ctx.translate(61,36);
    ctx.rotate(-.34);
-   ctx.drawImage(sheet,sx,sy,128,36,-61,-36,128,36);
+   ctx.drawImage(sheet,sx*ratio,sy*ratio,tile,36*ratio,-61,-36,128,36);
    ctx.restore();
+  }
+  // Draw the ground shade behind the sprite once, avoiding alternating
+  // shadow and character texture binds for every pedestrian.
+  if(mobile){
+   ctx.globalCompositeOperation='destination-over';
+   ctx.fillStyle='rgba(4,12,20,.48)';
+   for(let row=0;row<13;row++){
+    for(let col=0;col<16;col++){
+     ctx.beginPath();
+     ctx.ellipse(col*128+64,row*128+123,26,4,0,0,Math.PI*2);
+     ctx.fill();
+    }
+   }
   }
   const bound=gl?.getParameter(gl.TEXTURE_BINDING_2D);
   try {
@@ -102,7 +119,7 @@
  }
  draw_bug=function(b){
   if(!stats.ready || !b || b.fenrirKind || b.fit?.special) return previous.apply(this,arguments);
-  if(b.xlDeadAge>2.3) return;
+  if(b.xlDeadAge>2.3 || b.x < -18 || b.x > w+18)return;
   let person=outfits.get(b);
   if(!person){
    const n=serial++;
@@ -119,9 +136,9 @@
   try {
    b.draw_under?.();
    alpha=oldAlpha*Math.max(0,1-(b.xlDeadAge||0)/2.3);
-   if(xlFloorGfx.ready()) xlFloorGfx.drawTinyShadow(b.x,y+.5,15,alpha);
+   if(!mobile && xlFloorGfx.ready()) xlFloorGfx.drawTinyShadow(b.x,y+.5,15,alpha);
    hflip=frame===16?b.x>paw_x:b.dir<0;
-   sprite_scaled([atlas,col*128,row*128,128,128],b.x-size/2,y-size*124/128,size,size);
+   sprite_scaled([atlas,col*tile,row*tile,tile,tile],b.x-size/2,y-size*124/128,size,size);
    stats.drawn++;
   } finally { hflip=oldFlip;alpha=oldAlpha; }
  };

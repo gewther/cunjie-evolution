@@ -6,6 +6,7 @@
  const key = 'cunjie-fenrir-render-quality';
  const modes = new Map([
   ['auto', '自动（优先流畅）'],
+  ['fluid', '流畅 · 500 × 300'],
   ['hd', '高清 · 1080p'],
   ['classic', '经典 · 400 × 240'],
  ]);
@@ -22,8 +23,13 @@
  document.title = '芬里尔 · 雨夜猎场';
  oc.setAttribute('aria-label', '芬里尔雨夜猎场游戏画面');
 
+ shell.classList.toggle('fn-compact', selected==='fluid' || (selected==='auto' && matchMedia('(any-pointer: coarse)').matches));
  const style = document.createElement('style');
  style.textContent = `
+#xl-shell.fn-compact #fn-thumb-pad button,
+#xl-shell.fn-compact #fn-dock,
+#xl-shell.fn-compact #xl-toolbar {backdrop-filter:none!important}
+
 .fn-observation {
  --fn-ink:#06111b;
  --fn-panel:#0b1926;
@@ -153,6 +159,7 @@
  select.value = selected;
  select.addEventListener('change', () => {
   quality.setFenrirMode(select.value);
+  shell.classList.toggle('fn-compact', select.value==='fluid' || (select.value==='auto' && matchMedia('(any-pointer: coarse)').matches));
   try { localStorage.setItem(key, select.value); } catch {}
  });
  label.appendChild(select);
