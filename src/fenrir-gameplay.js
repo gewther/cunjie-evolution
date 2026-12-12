@@ -190,15 +190,115 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     roadMaterials.deposit(b.fenrirKind,b.x,b.y-b.z,cameraX(),combat.clock,dead?1:.46);
    }
    if(!robot && dead && b.under_paw?.() && paw_state===3){
-    if(attachments.length>=5)attachments.shift();
-    attachments.push({x:b.x+cameraX(),offset:b.x-paw_x,y:b.y-b.z,at:combat.clock});
+    attachFilm(b.x,b.z,true);
    }
   };
 
+  // Grounded polymer seals accumulate pressure. Store the ground end in street
+  // coordinates and sample the engine's sole registration on every lift.
+  const bond = st.adhesion = {lift:1,slide:1,load:0,active:0,snaps:0};
+  let planted=false;
+  let lastSnap=-1;
+  function attachFilm(x,z,polymer){
+   if(attachments.length>=6)return;
+   const anchor=get_sticker(x,z);
+   if(!anchor)return;
+   const end=get_sticker_pos(anchor);
+   attachments.push({anchor,worldX:end.x+cameraX(),y:floor_y-z,
+    x:end.x,top:floor_y-z,polymer,stretch:0,age:0,broken:false,
+    limit:(polymer?74:42)+attachments.length*6});
+  }
+  function updateFilm(dt){
+   const ground=paw_state===3;
+   if(ground && !planted){
+    for(let i=attachments.length-1;i>=0;i--){
+     if(!attachments[i].polymer || attachments[i].broken)attachments.splice(i,1);
+    }
+    bond.load=0;
+    for(const offset of [-.29,-.08,.20]){
+     attachFilm(paw_x-paw.offset+offset*paw.width,2+attachments.length*2,false);
+    }
+   }
+   planted=ground;
+   if(ground)bond.load=Math.min(1,bond.load+dt*(.65+pressure*3));
+   let tension=0;
+   bond.active=0;
+   for(let i=attachments.length-1;i>=0;i--){
+    const a=attachments[i];
+    if(a.broken){
+     a.age+=dt;
+     if(a.age>.18)attachments.splice(i,1);
+     continue;
+    }
+    const tip=get_sticker_pos(a.anchor);
+    const side=tip.x+cameraX()-a.worldX;
+    // Legacy sticker points sit on the side armour. Only use their lateral
+    // travel, keeping the seam at the lower edge of the metal sole.
+    const lift=ground ? (supports && !paw.steamroller ? Math.max(0,floor_y-pin_min_y) : 0) : Math.max(0,floor_y-paw_y);
+    const seam=Math.min(6,Math.max(0,paw_y-tip.y-a.anchor[2]));
+    if(!ground)a.age+=dt;
+    else a.age=0;
+    a.x=tip.x;
+    a.top=a.y-lift-Math.min(lift,seam);
+    a.stretch=Math.hypot(side/48,lift/(a.limit+20*bond.load));
+    if(a.stretch>=1 || a.age>.85 || paw_state===0){
+     a.broken=true;
+     a.age=0;
+     bond.snaps++;
+     if(combat.clock-lastSnap>.09 && window.__xlImmersionPrefs?.sound!==false){
+      playChime(360+160*bond.load,85,.065,.018,'triangle');
+      lastSnap=combat.clock;
+     }
+     continue;
+    }
+    bond.active++;
+    tension+=(a.polymer?1.4:1)*(.35+.65*bond.load)*(1-.42*a.stretch);
+   }
+   const drag=tension*(district.wet ? .85 : 1);
+   bond.lift=1/(1+drag*.84);
+   bond.slide=1/(1+drag*.32);
+  }
+
+  function drawFilm(){
+   occ.save();
+   occ.lineCap='round';
+   for(const a of attachments){
+    const x=a.worldX-cameraX();
+    const fall=a.broken?Math.min(1,a.age/.18):0;
+    const top=a.top+(a.y-a.top)*fall*fall;
+    const end=a.x+(x-a.x)*fall;
+    if(a.y-top<2 && Math.abs(end-x)<4)continue;
+    const thickness=(a.polymer?3.4:2.7)*(1-.67*Math.min(1,a.stretch));
+    occ.globalAlpha=.88*(1-fall);
+    occ.beginPath();
+    occ.moveTo(x,a.y);
+    occ.quadraticCurveTo(x,(top+a.y)*.5+3,end,top);
+    occ.strokeStyle='#081827';
+    occ.lineWidth=thickness+1;
+    occ.stroke();
+    occ.strokeStyle=a.polymer?'#64d4cd':district.wet?'#a5d4df':'#d2b180';
+    occ.lineWidth=thickness*.54;
+    occ.stroke();
+    if(fullEffects() && !quality.compact){
+     occ.beginPath();
+     occ.ellipse(x,a.y,thickness*2.2,1.1,0,0,Math.PI*2);
+     occ.fillStyle='#10232d';
+     occ.fill();
+     occ.beginPath();
+     occ.moveTo(x-thickness*1.7,a.y);
+     occ.quadraticCurveTo(x,a.y-2,x,Math.max(top,a.y-8));
+     occ.quadraticCurveTo(x,a.y-2,x+thickness*1.7,a.y);
+     occ.fill();
+    }
+   }
+   occ.restore();
+  }
   function resetMechanical(){
    director.reset();
    roadMaterials.clear();
    attachments.length=0;
+   planted=false;
+   Object.assign(bond,{lift:1,slide:1,load:0,active:0,snaps:0});
    coreSoundAt=combat.clock;
    lastFootState=0;
    paintCombatInset(!fullEffects(),combat.clock);
@@ -781,7 +881,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    roadMaterials.decay(combat.clock);
    if(lastFootState===3 && paw_state<3 && window.__xlImmersionPrefs?.sound!==false)playGrindScrape();
    lastFootState=paw_state;
-   while(attachments.length && combat.clock-attachments[0].at>1.65)attachments.shift();
+   updateFilm(dt);
    if(combat.clock>=coreSoundAt && window.__xlImmersionPrefs?.sound!==false){
     coreSoundAt=combat.clock+1.7;
     playChime(st.overdrive?65:district.id==='port'?83:49,district.id==='port'?76:43,.48,st.overdrive?.044:.021,'sine');
@@ -989,15 +1089,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    const road=floor_y-1;
    paintCombatInset(!full,now);
    occ.save();
-   for(const a of attachments){
-    const age=now-a.at, y=Math.min(a.y,paw_y-2)-2;
-    if(age>1.2 || a.y-y>48)continue;
-    const x=a.x-cameraX();
-    occ.strokeStyle='#18262d';
-    occ.lineWidth=(1-age/1.3)*2.8;
-    occ.beginPath();occ.moveTo(x,a.y);
-    occ.quadraticCurveTo((x+paw_x+a.offset)*.5,a.y-4,paw_x+a.offset,y);occ.stroke();
-   }
+   drawFilm();
    for(const crack of combat.cracks){
     const x=crack.worldX-cameraX(), reach=crack.width*(.34+crack.force*.3);
     if(x+reach<0||x-reach>w)continue;

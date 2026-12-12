@@ -46,6 +46,9 @@ function installFenrirRuntime(html, runtime, anchor) {
  // Keep weather overrides local to the Fenrir iframe.
  html=html.replaceAll('(fState&&fState.rainMul)||1','(fState?.rainMul??1)');
  const patches = [
+  ['paw_y_diff = paw_y_velo * delta;', 'if(paw_y_velo<0 && !attached_strands) paw_y_velo *= window.xlFenrirState?.adhesion?.lift ?? 1;\n paw_y_diff = paw_y_velo * delta;'],
+  ['paw_x_diff = x_velo * delta;', 'paw_x_diff = x_velo * delta * (attached_strands ? 1 : window.xlFenrirState?.adhesion?.slide ?? 1);'],
+  ['const nextX = freeTouch.stepX(delta, prevX,', 'const nextX = freeTouch.stepX(delta * (window.xlFenrirState?.adhesion?.slide ?? 1), prevX,'],
   ['wet:true,warm:Math.random()>.55', 'wet:window.fenrirZone?.wet!==false,warm:Math.random()>.55'],
   ['wet:freeIsFenrir,warm:', 'wet:freeIsFenrir&&window.fenrirZone?.wet!==false,warm:'],
   ['l1Freq=1550+rainMul*180;', 'l1Freq=rainMul ? 1550+rainMul*180 : 320;'],
