@@ -109,11 +109,11 @@
   entry.id = 'fn-entry';
   const card = document.createElement('div');
   const title = document.createElement('h1');
-  title.textContent = '雨夜猎场';
+  title.textContent = window.fenrirZone.name + (window.fenrirZone.endless ? ' · 自由探索' : ' · 三波猎场');
   const enter = document.createElement('button');
   enter.id = 'fn-enter-button';
   enter.type = 'button';
-  enter.textContent = '进入猎场';
+  enter.textContent = window.fenrirZone.drag ? '上拖抬脚 · 松手落脚 ｜ 开始' : '进入街区';
   // The playfield handles drag gestures and cancels touchend.
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
    enter.addEventListener(type, event => event.stopPropagation(), {passive: true});

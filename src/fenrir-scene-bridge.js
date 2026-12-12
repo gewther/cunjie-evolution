@@ -1,8 +1,19 @@
 /* Runs in the legacy engine scope, just before its first animation frame. */
 if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  const maxTextureSize = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : Infinity;
+ const district = window.fenrirZone;
+ const paint = window.__xlSceneLighting?.getSceneLightingProfile('fenrir');
+ if (paint) {
+  if (district.id==='port') {
+   paint.bounce = [.12,.07,.025];
+   paint.shadowDirection = 1;
+  }
+  if(district.finish==='amber') paint.ambient=[1,.82,.61];
+  if(district.finish==='ice') paint.ambient=[.59,.89,1];
+ }
  let frontFrame = 3;
  const fenrirScene = window.__installFenrirScene({
+  alarm: hz => window.xlFenrirState?.vehicleCue?.(hz),
   spriteScaled: sprite_scaled,
   textures,
   w,
@@ -95,7 +106,7 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
  draw_back_paw = withRigidAtlas(draw_back_paw, true);
 
  // Hold the first simulation frame under a skippable 30 m scale establishing shot.
- if (typeof fenrirScene.showEstablishingShot === 'function') {
+ if (district.id==='city' && district.weather==='rain' && typeof fenrirScene.showEstablishingShot === 'function') {
   const wasPaused = pause;
   pause = true;
   if (!fenrirScene.showEstablishingShot(() => { pause = wasPaused; })) pause = wasPaused;

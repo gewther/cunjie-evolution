@@ -692,7 +692,7 @@ async function main() {
  const spray = [];
  let plumes = 0;
  const street = {
-  save(){}, restore(){}, fillRect(){}, beginPath(){}, fill(){},
+  save(){}, restore(){}, fillRect(){}, beginPath(){}, fill(){}, moveTo(){}, lineTo(){}, stroke(){},
   createRadialGradient(){ plumes++; return {addColorStop(){}}; },
   ellipse(x, y){ spray.push([x, y]); }
  };

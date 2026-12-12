@@ -1,4 +1,4 @@
-/* Project Cunjie v6.1 — Fenrir Blue-Hour Hunt Mode ("蓝调雨夜猎场").
+/* Project Cunjie v6.1 — Fenrir Blue-Hour Hunt Mode ("蓝调三波猎场").
  * Strictly activates ONLY when fenrirCity === true; standard Free Mode and other custom PNGs are untouched.
  */
 if(typeof fenrirCity!=='undefined'&&fenrirCity){
@@ -59,8 +59,12 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    overdrive:'核心过载',emp:'电磁压制',salvo:'导弹齐射',salvoMulti:'齐射战果',heavy:'强化重踏',cooling:'核心冷却',finish:'废墟结算'
   };
 
+  const district=window.fenrirZone || {name:'工业城',wet:true,weather:'rain'};
+  const rainLevel=base=>district.wet ? (district.weather==='storm'?1.7:base) : 0;
+  const streak=()=>({chain:0,best:0,last:-Infinity,points:0,hits:0,attempts:0,awarded:false});
   const st={
-   mode:'hunt', // 'hunt' | 'endless'
+   ...streak(),
+   mode:district.endless?'endless':'hunt', // 'hunt' | 'endless'
    wave:0,
    waveClock:0,
    totalClock:0,
@@ -68,7 +72,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    thrill:18,
    overdrive:false,
    overdriveLeft:0,
-   rainMul:1.0,
+   rainMul:rainLevel(1),
    grinding:false,
    dragDir:1,
    kills:0,
@@ -402,7 +406,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    overdriveBtn=document.createElement('button');overdriveBtn.id='fn-overdrive-btn';overdriveBtn.type='button';
    overdriveBtn.textContent='⚡ 核心过载 [F]';overdriveBtn.disabled=true;
    overdriveBtn.onclick=()=>activateOverdrive();
-   modeBtn=document.createElement('button');modeBtn.type='button';modeBtn.textContent='模式：雨夜猎场';
+   modeBtn=document.createElement('button');modeBtn.type='button';modeBtn.textContent=st.mode==='hunt'?'模式：三波猎场':'模式：无尽自由';
    modeBtn.onclick=()=>toggleMode();
    tinyBtn=document.createElement('button');tinyBtn.type='button';tinyBtn.textContent='小人短呼：开';
    tinyBtn.onclick=()=>{st.tinyPanicOn=!st.tinyPanicOn;tinyBtn.textContent='小人短呼：'+(st.tinyPanicOn?'开':'关');if(!st.tinyPanicOn)st.tinyBubbles.length=0;};
@@ -527,15 +531,17 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   function finishHunt(){
    if(st.finished)return;
    st.finished=true;
+   try{window.parent.fenrirCleared=true;}catch{}
+   try{localStorage.setItem('fenrir-v2-clear','1');}catch{}
    combat.stop();
    resetMechanical();
-   const score=st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
+   const score=st.points+st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
    const rank=(st.kills>=42&&st.runnerEscapes<=2&&(st.intercepts>=1||st.evacClears>=1))?'S':(st.kills>=22&&st.runnerEscapes<=5)?'A':'B';
    const quote=pick('finish');
    speak('finish',5,quote);
    if(resultEl&&resultTitle&&resultStats&&resultQuote){
-    resultTitle.textContent=`蓝调雨夜猎场 · 评级 ${rank}`;
-    resultStats.textContent=`总击倒 ${st.kills} · 截击领跑 ${st.intercepts} · 端掉撤离点 ${st.evacClears} · 漏网 ${st.escapes} · 单脚最高 ${st.maxSingleStomp} · 评分 ${Math.max(0,score)}`;
+    resultTitle.textContent=`${district.name} · 评级 ${rank} · 已解锁旧厂废区`;
+    resultStats.textContent=`总击倒 ${st.kills} · 截击领跑 ${st.intercepts} · 端掉撤离点 ${st.evacClears} · 漏网 ${st.escapes} · 单脚最高 ${st.maxSingleStomp} · 命中 ${st.hits}/${st.attempts} · 最佳 ${st.best} 连 · 评分 ${Math.max(0,score)}`;
     resultQuote.textContent=`「${quote}」`;
     resultEl.hidden=false;
    }
@@ -547,13 +553,13 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    combat.stop();
    resetMechanical();
    st.thrill=18;st.pendingStompCheck=null;st.stompOutcome=null;
-   st.rainMul=1.0;st.grinding=false;
+   Object.assign(st,streak());st.rainMul=rainLevel(1);st.grinding=false;
    st.kills=0;st.escapes=0;st.runnerEscapes=0;st.intercepts=0;st.evacClears=0;st.maxSingleStomp=0;
    st.hoverTime=0;st.grindClock=0;st.runnerTimer=3.0;st.evacZone=null;st.evacCooldown=5.0;
    st.tinyBubbles.length=0;st.popups.length=0;
    st.trackedAlive.clear();
    if(resultEl)resultEl.hidden=true;
-   if(modeBtn)modeBtn.textContent=st.mode==='hunt'?'模式：雨夜猎场':'模式：无尽自由';
+   if(modeBtn)modeBtn.textContent=st.mode==='hunt'?'模式：三波猎场':'模式：无尽自由';
    st.entered=true;
    speak('enter',3);
    updateHudDom();
@@ -593,10 +599,27 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    return false;
   }
 
+  st.vehicleCue=hz=>{
+   if(fullEffects() && window.__xlImmersionPrefs?.sound!==false) playChime(hz,hz*1.38,.22,.038);
+  };
   st.recordStomp=function(hit){
    if(!canAct())return;
    st.stompOutcome={hit};
-   if(hit&&!st.overdrive)speak('multi',2);
+   st.attempts++;
+   if(!hit){st.chain=0;return;}
+   st.hits++;
+   st.chain=st.totalClock-st.last<=3 ? st.chain+1 : 1;
+   st.last=st.totalClock;
+   st.best=Math.max(st.best,st.chain);
+   const gain=50+Math.min(9,st.chain-1)*15;
+   st.points+=gain;
+   addPopup('+'+gain+'  ×'+st.chain,paw_x,floor_y-62,'#ffdd96');
+   if(!st.awarded && st.chain>=3){
+    st.awarded=true;
+    addThrill(12);
+    addPopup('三连达成 · 充能奖励',w/2,78,'#9efde6');
+   }
+   if(!st.overdrive)speak('multi',2);
   };
 
   // Landing shockwave stagger + multi-kill / evac wipe check
@@ -625,6 +648,10 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     for(const b of bugs){
      if(!b||!b.alive||!b.alive()||b.knocked)continue;
      const dx=b.x-paw_x,adx=Math.abs(dx);
+     if(adx>outer && adx<outer+44 && !b.fenrirRunner && !combat.isSuppressed(b)){
+      b.agitated=true;
+      b.dir=Math.sign(dx);
+     }
      if(adx>=inner&&adx<=outer){
       const dir=dx>=0?1:-1;
       if(st.overdrive)stagger(b,dir,force);
@@ -672,18 +699,18 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    const timeEl=document.getElementById('xl-time');
    const countEl=document.getElementById('xl-count');
    const goalEl=document.getElementById('xl-goal');
-   if(nameEl)nameEl.textContent=st.mode==='hunt'?`芬里尔 · W${wCfg.id} ${wCfg.name}`:'芬里尔 · 蓝调雨夜自由';
-   if(modeEl)modeEl.textContent=st.overdrive?'⚡ 核心过载':(st.mode==='hunt'?'雨夜猎场':'无尽自由');
+   if(nameEl)nameEl.textContent=st.mode==='hunt'?`${district.name} · W${wCfg.id} ${district.wet?wCfg.name:['初次接触','路口截击','封锁收网'][st.wave]}`:district.name+' · 自由探索';
+   if(modeEl)modeEl.textContent=st.overdrive?'⚡ 核心过载':(st.mode==='hunt'?'三波猎场':'无尽自由');
    if(timeEl){
     const sec=st.mode==='hunt'?Math.max(0,Math.ceil(wCfg.dur-st.waveClock)):Math.floor(st.totalClock);
     const mm=String(Math.floor(sec/60)).padStart(2,'0'),ss=String(sec%60).padStart(2,'0');
     timeEl.textContent=st.mode==='hunt'?`剩余 ${mm}:${ss}`:`${mm}:${ss}`;
    }
-   if(countEl)countEl.textContent=`击倒 ${st.kills} · 截击 ${st.intercepts} · 漏网 ${st.escapes}`;
+   if(countEl)countEl.textContent=`击倒 ${st.kills} · ${st.points} 分 · ×${st.chain}`;
    if(goalEl){
     goalEl.hidden=false;
     goalEl.textContent=st.overdrive?`过载剩余 ${st.overdriveLeft.toFixed(1)}s`
-     :combat.cooldown>0?`核心泄压 ${combat.cooldown.toFixed(1)}s`:wCfg.sub;
+     :combat.cooldown>0?`核心泄压 ${combat.cooldown.toFixed(1)}s`:!st.awarded?'3 秒内连续命中三次 · 充能 +12':st.mode==='endless'?'最佳连击 ×'+st.best:wCfg.sub;
    }
    if(thrillFill&&thrillPct){
     const pct=st.overdrive?Math.round((st.overdriveLeft/7)*100):Math.round(st.thrill);
@@ -719,16 +746,17 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    if(st.finished)return;
 
    st.totalClock+=dt;
+   if(st.totalClock-st.last>3)st.chain=0;
    if(!st.entered){st.entered=true;speak('enter',3);}
 
    // Wave progression in Hunt mode
    if(st.mode==='hunt'){
     st.waveClock+=dt;
     const wCfg=WAVES[st.wave];
-    st.rainMul=wCfg.rain;
+    st.rainMul=rainLevel(wCfg.rain);
     if(st.waveClock>=wCfg.dur){
      if(st.wave<WAVES.length-1){
-      st.wave++;st.waveClock=0;
+      st.wave++;st.waveClock=0;addThrill(8);
       addPopup(`第 ${st.wave+1} 波 · ${WAVES[st.wave].name}`,w/2,86,'#ffd166');
       playChime(320,580,.28,.11,'triangle');
       speak(st.wave===1?'wave2':'wave3',3);
@@ -739,7 +767,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
      }
     }
    }else{
-    st.rainMul=1.25;
+    st.rainMul=rainLevel(1.25);
    }
 
    if(st.overdrive)fatigue=0;
@@ -753,7 +781,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    while(attachments.length && combat.clock-attachments[0].at>1.65)attachments.shift();
    if(combat.clock>=coreSoundAt && window.__xlImmersionPrefs?.sound!==false){
     coreSoundAt=combat.clock+1.7;
-    playChime(st.overdrive?65:49,43,.48,st.overdrive?.044:.021,'sine');
+    playChime(st.overdrive?65:district.id==='port'?83:49,district.id==='port'?76:43,.48,st.overdrive?.044:.021,'sine');
    }
 
    // Hover lock-on & tease charging
@@ -796,7 +824,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     playGrindScrape();
     if(st.grindClock>=.75){
      st.grindClock=0;
-     addPopup('湿路拖碾',paw_x,floor_y-28,'#7cf6ff');
+     addPopup(district.wet?'湿路拖碾':'路面刮擦',paw_x,floor_y-28,'#7cf6ff');
      speak('grind',2);
     }
    }else{

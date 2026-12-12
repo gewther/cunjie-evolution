@@ -48,12 +48,16 @@ const sourceFunction = [
  ""
 ].join('\n');
 host = host.slice(0, start) + sourceFunction + host.slice(end);
+const launch = fs.readFileSync(path.join(root, 'src', 'fenrir-launch.js'), 'utf8').replace(/\r\n/g, '\n');
+host = host.replace(/\/\* FN_LAUNCH_START \*\/[\s\S]*?\/\* FN_LAUNCH_END \*\//, 'boot();');
+if (!host.includes('boot();')) throw new Error('No host boot hook');
+host = host.replace('boot();', () => '/* FN_LAUNCH_START */\n' + launch + '\nboot().then(setupFenrirLaunch);\n/* FN_LAUNCH_END */');
 new vm.Script(host, {filename: 'impact-host-3.js'});
 
 const sceneOut = path.join(gameDir, 'scripts', 'fenrir-scene-v1.js');
 const assetDir = path.join(gameDir, 'assets', 'fenrir');
 fs.mkdirSync(assetDir, {recursive: true});
-for (const name of ['city-far.svg', 'city-mid.svg', 'city-near.svg', 'city-mid-rain.webp', 'fenrir-toes-lift.webp', 'intro-rain-street.webp', 'intro-sole-approach.webp']) {
+for (const name of ['ruins-mid.webp','port-far.webp','port-mid.webp','port-near.webp','city-far.svg', 'city-mid.svg', 'city-near.svg', 'city-mid-rain.webp', 'fenrir-toes-lift.webp', 'intro-rain-street.webp', 'intro-sole-approach.webp']) {
  fs.copyFileSync(path.join(root, 'assets', 'fenrir', name), path.join(assetDir, name));
 }
 fs.writeFileSync(sceneOut, source);

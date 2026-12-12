@@ -43,7 +43,13 @@ function installFenrirRuntime(html, runtime, anchor) {
                 }
             }
             window.xlFenrirState?.recordStomp?.(fenrirStompHit);`);
+ // Keep weather overrides local to the Fenrir iframe.
+ html=html.replaceAll('(fState&&fState.rainMul)||1','(fState?.rainMul??1)');
  const patches = [
+  ['wet:true,warm:Math.random()>.55', 'wet:window.fenrirZone?.wet!==false,warm:Math.random()>.55'],
+  ['wet:freeIsFenrir,warm:', 'wet:freeIsFenrir&&window.fenrirZone?.wet!==false,warm:'],
+  ['l1Freq=1550+rainMul*180;', 'l1Freq=rainMul ? 1550+rainMul*180 : 320;'],
+  ['thunderTimer-=step*(0.8+rainMul*0.45);','if (!rainMul){l1Gain=.008;l2Gain=.017;}else thunderTimer-=step*(0.8+rainMul*0.45);'],
   ['function atlasFrame(sprite, sx, sy, sw, sh) {', 'function atlasFrame(sprite, sx, sy, sw, sh) {\n  if (!isBackFoot && sprite[0] === "fenrirToeLift") return sy ? sy / 256 + 2 : 0;'],
   // The shared impact renderer otherwise widens the atlas quad at contact.
   ['const squash=freeContact.squash()*(freeIsFenrir?.72:1),extra=', 'const squash=freeIsFenrir ? 0 : freeContact.squash(),extra='],
