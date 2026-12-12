@@ -548,6 +548,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   }
 
   function resetRun(nextMode){
+   st.clearTreads?.();
    st.mode=nextMode==='endless'?'endless':'hunt';
    st.wave=0;st.waveClock=0;st.totalClock=0;st.finished=false;
    combat.stop();

@@ -292,7 +292,7 @@
      const alpha = (1 - t) ** 2 * gain * (0.12 + mark.force * 0.20);
      floorGraphics.drawImpactRing(x, mark.y, radius, Math.max(2, radius * 0.085), alpha);
     }
-    status.lastRoadMark = {x, worldX: mark.worldX, y: mark.y};
+    status.lastRoadMark = {...mark,x};
    }
   }
 

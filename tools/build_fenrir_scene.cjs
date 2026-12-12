@@ -14,7 +14,8 @@ const controls = fs.readFileSync(path.join(root, 'src', 'fenrir-controls.js'), '
 const bridge = fs.readFileSync(path.join(root, 'src', 'fenrir-scene-bridge.js'), 'utf8').replace(/\r\n/g, '\n');
 const presentation = fs.readFileSync(path.join(root, 'src', 'fenrir-presentation.js'), 'utf8').replace(/\r\n/g, '\n');
 const renderQuality = fs.readFileSync(path.join(root, 'src', 'render-quality.js'), 'utf8').replace(/\r\n/g, '\n');
-const integration = spatialBridge + controls + bridge + presentation;
+const crowd = fs.readFileSync(path.join(root, 'src', 'fenrir-crowd.js'), 'utf8').replace(/\r\n/g, '\n');
+const integration = crowd + spatialBridge + controls + bridge + presentation;
 new vm.Script(renderQuality, {filename: 'render-quality.js'});
 new vm.Script(source, {filename: 'fenrir-scene-v1.js'});
 new vm.Script(integration, {filename: 'fenrir iframe integration'});
