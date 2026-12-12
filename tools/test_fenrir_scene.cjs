@@ -689,6 +689,29 @@ async function main() {
  wapi.recordLanding({kind: 'landing', x: 200, at: 1, force: 0.9});
  weighted.draw();
  wapi.drawRoadContact(wetFx, 1.2);
+ const spray = [];
+ let plumes = 0;
+ const street = {
+  save(){}, restore(){}, fillRect(){}, beginPath(){}, fill(){},
+  createRadialGradient(){ plumes++; return {addColorStop(){}}; },
+  ellipse(x, y){ spray.push([x, y]); }
+ };
+ wapi.drawStreetFx(street, 1.2);
+ assert.equal(plumes, 2);
+ assert.equal(spray.length, 16);
+ const firstDrop = spray[0][0];
+ wstatus.cameraX += 14;
+ wapi.drawStreetFx(street, 1.2);
+ assert(Math.abs(spray[16][0] - firstDrop + 14) < 1e-6);
+ wstatus.cameraX -= 14;
+ weighted.window.__xlImmersionPrefs = {lowEffects:true};
+ wapi.drawStreetFx(street, 1.2);
+ weighted.window.__xlImmersionPrefs = {reduceMotion:true};
+ wapi.drawStreetFx(street, 1.2);
+ weighted.window.__xlImmersionPrefs = {};
+ wapi.drawStreetFx(street, 1.8);
+ assert.equal(plumes, 4, 'disabled and expired effects must skip dust');
+ assert.equal(spray.length, 32);
  assert.equal(rings.length, 2, 'a firm landing creates a delayed secondary water front');
  assert.equal(wstatus.weight.roadMarks, 1);
  rings.length = 0;

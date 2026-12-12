@@ -271,6 +271,64 @@
   }
 
 
+  // Replay bounded, world-space fragments from the same contact as the water rings.
+  function drawStreetFx(ctx, clock) {
+   const prefs = global.__xlImmersionPrefs;
+   if (!status.ready || prefs?.lowEffects || prefs?.reduceMotion || !Number.isFinite(clock)) return;
+   ctx.save();
+   // Each pool is fixed beneath a lamp on the 1:1 near layer.
+   for (const lamp of [360, 960, 1160, 1560, 2160]) {
+    const x = lamp - status.cameraX;
+    if (x < -35 || x > viewW + 35) continue;
+    ctx.fillStyle = '#99edff';
+    for (let i = 0; i < 8; i++) {
+     const phase = clock * 4 + i * 13 + lamp;
+     ctx.globalAlpha = .085 + .07 * Math.sin(phase);
+     ctx.fillRect(x - 10 + 7 * Math.cos(phase), 204 + i * 4, 18 + i, .75);
+    }
+   }
+   for (const mark of roadMarks) {
+    const age = clock - mark.at;
+    if (age < 0 || age >= .72 || mark.force < .18) continue;
+    const centerX = mark.worldX - status.cameraX;
+    const power = .35 + mark.force * .65;
+    if (centerX < -mark.width - 90 || centerX > viewW + mark.width + 90) continue;
+    for (const side of [-1, 1]) {
+     const edge = centerX + side * mark.width * (.30 + .10 * mark.force);
+     const plumeX = edge + side * age * 57 * power;
+     const plumeY = mark.y - age * 14;
+     const radius = 6 + age * 39 * power;
+     const mist = ctx.createRadialGradient(plumeX, plumeY, 0, plumeX, plumeY, radius);
+     mist.addColorStop(0, '#bcbbb1');
+     mist.addColorStop(1, 'rgba(155,173,185,0)');
+     ctx.fillStyle = mist;
+     ctx.globalAlpha = power * .48 * (1 - age / .72);
+     ctx.fillRect(plumeX - radius, plumeY - radius, radius * 2, radius * 2);
+     for (let i = 0; i < 12; i++) {
+      const chip = i % 3 === 0;
+      const seed = Math.sin(i * 37 + mark.worldX + side);
+      const t = age / ((chip ? .43 : .31) + seed * .10);
+      if (t >= 1) continue;
+      const x = edge + side * t * (36 + 21 * seed) * power;
+      const y = mark.y - 4 * t * (1-t) * (chip ? 10 : 21) * (1.3 - seed * .6) * power;
+      ctx.globalAlpha = (1 - t*t) * power;
+      if (chip) {
+       ctx.fillStyle = '#101b29';
+       ctx.fillRect(x, y, 3 + seed, 2);
+       ctx.fillStyle = '#869ca9';
+       ctx.fillRect(x, y, 2, .65);
+      } else {
+       ctx.fillStyle = '#bfeeff';
+       ctx.beginPath();
+       ctx.ellipse(x, y, .65, 1.8, side * (.7-t)*2, 0, Math.PI*2);
+       ctx.fill();
+      }
+     }
+    }
+   }
+   ctx.restore();
+  }
+
   function showEstablishingShot(onFinish) {
    const doc = global.document;
    if (!doc || !doc.body || typeof doc.createElement !== 'function' || typeof global.setTimeout !== 'function') return false;
@@ -596,6 +654,6 @@
    return true;
   }
 
-  return {drawSprite, wrapFrontFoot, recordLanding, drawRoadContact, showEstablishingShot};
+  return {drawSprite, wrapFrontFoot, recordLanding, drawRoadContact, drawStreetFx, showEstablishingShot};
  };
 })(window);
