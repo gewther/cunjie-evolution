@@ -557,6 +557,77 @@ if (fenrirCity) {
   }, {capture: true});
  }
  closeDrawerButton.addEventListener('click', focusCanvas);
+ // Exclusive canvas ownership. The engine still integrates speed, fatigue and contact.
+ let direct = !!window.fenrirZone?.drag;
+ let owner = null;
+ const control = document.createElement('button');
+ control.id='fn-direct';
+ function labelControl(){control.textContent=direct?'操作 · 单指':'操作 · 经典';}
+ labelControl();
+ control.setAttribute('aria-pressed',String(direct));
+ dock.append(control);
+ function endDrag(e, drop=false) {
+  if(owner===null || (e && e.pointerId!==owner))return;
+  const id=owner;
+  owner=null;
+  mp=false;
+  mr=false;
+  if(!drop) mx=paw_x;
+  my=(drop ? floor_y+20 : paw_y)/2;
+  paw_dest_y=my*2;
+  if(oc.hasPointerCapture?.(id))oc.releasePointerCapture(id);
+ }
+ control.onclick=()=>{
+  endDrag();
+  realmTouchDisown();
+  direct=!direct;
+  labelControl();
+  control.setAttribute('aria-pressed',String(direct));
+  if(direct) setPilot(false,true);
+ };
+ function track(e) {
+  const [x,y]=canvas_coords(e);
+  mx=clamp(x,0,w-1);
+  my=(y>h*.81 ? h*1.65 : clamp(y/.81,paw_min_y,floor_y))/2;
+  paw_follows_mouse=true;
+  moncanvas=true;
+  mp=true;
+ }
+ function handleDrag(e){
+  if(!direct || e.target!==oc || !active || pause || tr || hunt.finished)return;
+  if(e.type==='pointerdown'){
+   if(owner!==null || e.button!==0)return;
+   setPilot(false,true);
+   focusCanvas();
+   realmTouchDisown();
+   touchmode=false;
+   touchid=null;
+   owner=e.pointerId;
+   try{oc.setPointerCapture(owner);}catch{}
+  }
+  if(e.pointerId!==owner)return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  track(e);
+ }
+ for(const type of ['pointerdown','pointermove'])window.addEventListener(type,handleDrag,true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture']){
+  window.addEventListener(type,e=>endDrag(e,type==='pointerup' && active && !pause && !tr && !hunt.finished),true);
+ }
+ for(const type of ['blur','pagehide','resize','orientationchange'])window.addEventListener(type,()=>endDrag());
+ for(const type of ['visibilitychange','fullscreenchange'])document.addEventListener(type,()=>endDrag());
+ // Keep legacy touch and compatibility mouse events out of direct gestures.
+ for(const type of ['touchstart','touchmove','touchend','touchcancel','mousemove','mousedown','mouseup']){
+  window.addEventListener(type,e=>{
+   if(!direct || e.target!==oc || !active)return;
+   if(e.cancelable)e.preventDefault();
+   e.stopImmediatePropagation();
+  },{capture:true,passive:false});
+ }
+ window.addEventListener('pointerdown',e=>{
+  if(e.target!==oc && e.target.closest?.('button') && e.isPrimary)endDrag();
+ },true);
+ window.addEventListener('keydown',()=>endDrag(),true);
  oc.addEventListener('pointerdown', () => {
   setPilot(false, true);
   focusCanvas();
