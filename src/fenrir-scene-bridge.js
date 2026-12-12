@@ -114,6 +114,22 @@ if (typeof window.__installFenrirScene === 'function' && fenrirCity) {
   return drawFloor.apply(this, arguments);
  };
 
+ // Use the display canvas after both WebGL and Canvas2D have presented the frame.
+ if (typeof draw === 'function' && typeof occ !== 'undefined') {
+  const drawCity = draw;
+  draw = function() {
+   const result = drawCity.apply(this, arguments);
+   if (active && !pause && !tr && freeImpactFxEnabled()) {
+    const display = typeof quality !== 'undefined' && quality;
+    occ.save();
+    occ.setTransform(display?.displayScaleX || sc, 0, 0, display?.displayScaleY || sc, 0, 0);
+    fenrirScene.drawStreetFx(occ, freeContact.clock);
+    occ.restore();
+   }
+   return result;
+  };
+ }
+
  const setImpactOffset = set_yoff;
  set_yoff = function(offset) {
   const prefs = window.__xlImmersionPrefs;
