@@ -1,0 +1,980 @@
+import {stampControls} from './stamps.js';
+import {courier} from './courier.js';
+import {episode} from './episode.js';
+import {face,stops} from './nightShift.js';
+import {actorView} from './actorView.js';
+import {photoMode} from './photo.js';
+import {mischief} from './mischief.js';
+import {linkage,legView} from './linkage.js';
+import {finish} from './finish.js';
+import {graphics,footShadows} from './graphics.js';
+import {plumes} from './plume.js';
+import {foley,listener} from './foley.js';
+import {scuffs,sweepSole} from './scuff.js';
+import {hunt} from './hunt.js';
+import {dialogue} from './radio.js';
+import {bodyRig,installPanel} from './body.js';
+import {createMotion} from './motion.js';
+import { navigation } from './navigation.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { buildRainyCityScene } from './environment.js';
+
+const shortStory=new URLSearchParams(location.search).get('story')==='lights';
+let story=null;
+const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
+
+// Camera scale presets calibrated to real world coordinates (Fenrir faces +Z, 0..30.02m tall)
+const CAMERA_PRESETS = {
+  leftLeg:{side:1},rightLeg:{side:-1},
+  wide: {
+    pos: new THREE.Vector3(11.2, 11.0, 45.0),
+    target: new THREE.Vector3(0.0, 14.0, 0.0),
+    fov: 45,
+    label: '30m 全景',
+  },
+  eye: {
+    pos: new THREE.Vector3(-10.6, 1.70, 27.4),
+    target: new THREE.Vector3(-0.2, 13.4, 0.2),
+    fov: 58,
+    label: '1.7m 人眼仰视',
+  },
+  low: {
+    pos: new THREE.Vector3(-7.0, 0.30, 27.6),
+    target: new THREE.Vector3(-0.8, 10.6, 0.4),
+    fov: 64,
+    label: '0.3m 贴地机位',
+  },
+  sole: {
+    pos: new THREE.Vector3(0, .42, 11.8),
+    target: new THREE.Vector3(0, 6.8, 2.3),
+    fov: 62,
+    label: '足底特写',
+  },
+};
+
+const canvas = document.getElementById('sceneCanvas');
+const telemetryEl = document.getElementById('telemetryReadout');
+const loadOverlay = document.getElementById('loadOverlay');
+const loadProgress = document.getElementById('loadProgress');
+const loadText = document.getElementById('loadText');
+const scalePinsEl = document.getElementById('scalePins');
+const scrubRange = document.getElementById('scrubRange');
+const scrubFill = document.getElementById('scrubFill');
+const pauseBtn = document.getElementById('pauseBtn');
+const pauseGlyph = document.getElementById('pauseGlyph');
+const speedBtn = document.getElementById('speedBtn');
+const toggleScaleBtn = document.getElementById('toggleScaleBtn');
+const toggleRainBtn = document.getElementById('toggleRainBtn');
+const toggleReflectBtn = document.getElementById('toggleReflectBtn');
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+}); } catch (error) {
+  loadText.textContent = "无法启动 WebGL 2，请使用支持硬件加速的浏览器打开。";
+  throw error;
+}
+const mobile = matchMedia('(pointer: coarse)').matches;
+renderer.setDrawingBufferSize(innerWidth,innerHeight,1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.14;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const unit = new THREE.Group();
+const ankles=[],footPoints=[];
+scene.add(unit);
+let motion,rig,patrolling=false,updateLinkage;
+let size={height:30,scale:1,foot:1};
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.08, 600);
+
+const closeup=legView();
+let legCamera=0;
+function legPose(side){
+  return closeup(unit,ankles[side>0?0:1],side,size,camera.aspect);
+}
+function getPresetPose(key) {
+  const base = CAMERA_PRESETS[key];
+  if(base.side)return legPose(base.side);
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const pos = base.pos.clone();
+  const target = base.target.clone();
+  let fov = base.fov;
+  if (key === 'wide' && aspect < 0.82) {
+    // Pull wide hero camera slightly further back on narrow portrait phones so 30m silhouette clears top & dock HUD
+    const zoomOut = THREE.MathUtils.clamp(0.66 / aspect, 1.10, 1.38);
+    pos.sub(target).multiplyScalar(zoomOut).add(target);
+    pos.y = Math.max(2.0, pos.y - 1.2);
+    fov = 48;
+  }
+  const ratio=size.height/30;
+  if(key==='sole'){
+    pos.multiplyScalar(size.scale);
+    target.multiplyScalar(size.scale);
+  }else{
+    pos.multiplyScalar(ratio);
+    target.multiplyScalar(ratio);
+    if(key!=='wide')pos.y=base.pos.y;
+    if(key==='wide' && ratio>1){
+      // Keep the camera on the street when the standard offset would cross a facade.
+      pos.x=Math.min(12,pos.x);
+    }
+  }
+  if(key==="sole") pos.applyQuaternion(unit.quaternion);
+  pos.add(unit.position);
+  if(key==="sole") target.applyQuaternion(unit.quaternion);
+  target.add(unit.position);
+  return { pos, target, fov };
+}
+
+const initWide = getPresetPose('wide');
+camera.fov = initWide.fov;
+camera.position.copy(initWide.pos);
+camera.updateProjectionMatrix();
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(initWide.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.minPolarAngle = 0.08;
+controls.maxPolarAngle = Math.PI * 0.88; // Allow genuine upward look from 0.3m & 1.7m street level
+controls.minDistance = 4.2;
+controls.maxDistance = 95.0;
+controls.update();
+
+const env = buildRainyCityScene(scene, renderer);
+const contacts=footShadows(scene,env.wear.heightAt);
+
+// Setup 2D floating scale callout elements
+const pinNodes = env.scaleAnchors.map((anchor) => {
+  const el = document.createElement('div');
+  el.className = `scale-pin${anchor.isMecha ? ' is-mecha' : ''}`;
+  el.innerHTML = `<span class="pin-pip"></span><span>${anchor.label}</span><strong>${anchor.value}</strong>`;
+  scalePinsEl.appendChild(el);
+  return { anchor, el };
+});
+
+// State
+const state = {
+  unit,
+  mixer: null,
+  actions: {},
+  activeName: 'Idle_Breathing',
+  paused: false,
+  speed: 1.0,
+  scrubbing: false,
+  prevStompNorm: 0,
+  shakePower: 0,shakeAge:0,
+  shakeOffset: new THREE.Vector3(),
+  camLerp: {
+    active: false,
+    progress: 0,
+    duration: 0.72,
+    startPos: new THREE.Vector3(),
+    endPos: new THREE.Vector3(),
+    startTarget: new THREE.Vector3(),
+    endTarget: new THREE.Vector3(),
+    startFov: 44,
+    endFov: 44,
+  },
+  cars:env.traffic.flow.cars,
+  surface:env.wear.heightAt,
+  showScale: true,
+  showRain: true,
+  showReflect: true,
+};
+
+let soleCamera=false,framedWide=true;
+const soleAim=new THREE.Vector3();
+controls.addEventListener('start', () => {
+  soleCamera=false;legCamera=0;framedWide=false;
+  state.camLerp.active = false;
+});
+
+function setActiveButton(selector, attrName, activeValue) {
+  document.querySelectorAll(selector).forEach((btn) => {
+    const match = btn.getAttribute(attrName) === activeValue;
+    btn.classList.toggle('is-active', match);
+    btn.setAttribute('aria-pressed', String(match));
+  });
+}
+
+const radio=dialogue();
+const photos=photoMode(canvas,camera,unit);
+const hero=shortStory?null:courier(scene,env.wear.heightAt);
+state.hero=hero;
+const ward=document.getElementById('ward');
+const nav = navigation({camera, controls, canvas, state, transitionToPreset});
+function transitionToPreset(key) {
+  const preset = CAMERA_PRESETS[key];
+  if(!preset||(preset.side&&ankles.length<2))return;
+  nav.leave();
+  legCamera=preset.side||0;
+  soleCamera=key==='sole';framedWide=key==='wide';
+  setActiveButton('.cam-btn', 'data-cam', key);
+
+  const pose = getPresetPose(key);
+  const l = state.camLerp;
+  l.active = true;
+  l.progress = 0;
+  l.startPos.copy(camera.position);
+  l.endPos.copy(pose.pos);
+  l.startTarget.copy(controls.target);
+  l.endTarget.copy(pose.target);
+  l.startFov = camera.fov;
+  l.endFov = pose.fov;
+
+  if(soleCamera){
+    patrol(false);
+    command('heavy');
+  }
+}
+
+function playAnimation(name, fadeSec = 0.36) {
+  if (!state.actions[name]) return;
+  motion?.cancel();
+  hunting(false);
+  patrol(false);
+  const next = state.actions[name];
+  const prev = state.actions[state.activeName];
+  if (prev && prev !== next) {
+    next.reset();
+    next.setEffectiveTimeScale(1);
+    next.setEffectiveWeight(1);
+    next.play();
+    prev.crossFadeTo(next, fadeSec, true);
+  } else {
+    next.play();
+  }
+  state.activeName = name;
+  state.scrubbing = false;
+  state.prevStompNorm = 0;
+  setActiveButton('.anim-btn', 'data-anim', name);
+}
+
+const marks=document.getElementById('marks');
+const incident=document.getElementById('incidents');
+const crowd=env.pedestrians;
+const repair=document.getElementById('repair');
+const damageStats=document.getElementById('damageStats');
+function showStats(){
+  const {steps,deaths,escaped}=crowd.stats;
+  const {depth,damaged,shattered}=env.wear;
+  damageStats.textContent='最深压痕 '+Math.round(depth*100)+' cm'+(state.plaza?'':' · 受损 '+damaged+' 栋 · 破窗 '+shattered+' 栋');
+  repair.textContent=state.plaza?'修复广场':'修复街区';
+  repair.disabled=!depth&&!damaged;
+  incident.textContent='落脚 '+steps+' · 死亡 '+deaths+' · 脱险 '+escaped+' 次';
+}
+function toggleMarks(on){
+  crowd.stains.visible=on;
+  marks.textContent=on?'血迹 · 开':'血迹 · 关';
+  marks.setAttribute('aria-pressed',String(on));
+}
+try{toggleMarks(localStorage.getItem('fenrir.marks')!=='off');}catch{toggleMarks(true);}
+marks.onclick=()=>{
+  toggleMarks(!crowd.stains.visible);
+  try{localStorage.setItem('fenrir.marks',crowd.stains.visible?'on':'off');}catch{}
+};
+document.getElementById('views').addEventListener('click',showStats);
+showStats();
+const fx=scuffs(scene,env.wear.heightAt);
+const mist=plumes(scene,mobile);
+repair.onclick=()=>{
+  env.wear.reset();fx.clear();mist.clear();showStats();
+  renderer.shadowMap.needsUpdate=true;
+};
+const sound=foley(document.getElementById("foley"));
+function scrape(foot,from,to,first,stroke,g){
+  const k=size.scale*size.foot;
+  const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
+  const wet=state.night&&(env.rainGroup.visible||env.pooled(to.x,to.z));
+  const hits=sweepSole(from,to,toe,stroke,g,size,crowd,fx,wet);
+  if(hits)showStats();
+  const reverse=stroke.kind==='roll'&&g>=.55&&!stroke.second;
+  if(first||reverse){
+    if(reverse)stroke.second=true;
+    sound(listener(camera,to),stroke.power*(reverse?.66:1),{slide:true,wet,pull:stroke.kind==='pull'});
+  }
+  if(first&&wet)radio.grind();
+  if(from.distanceTo(to)>.004*k){
+    state.shakePower=Math.max(state.shakePower,.09*stroke.power*listener(camera,to).vibration);
+  }
+}
+function impact(foot,power){
+  const point=foot.getWorldPosition(new THREE.Vector3());
+  const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
+  const hits=crowd.strike(point,toe,size.scale,size.foot,size.toe||1,false,power);
+  const yaw=Math.atan2(toe.x-point.x,toe.z-point.z);
+  const length=size.scale*size.foot;
+  point.x+=1.5*length*Math.sin(yaw);
+  point.z+=1.5*length*Math.cos(yaw);
+  hero?.impact(point,power,size.scale);
+  const splash=crowd.peace&&env.rainGroup.visible;
+  const wet=state.night&&(env.rainGroup.visible||env.pooled(point.x,point.z));
+  const broken=!splash&&env.wear.hit(point,power,yaw,length);
+  showStats();
+  env.triggerStompWave(point.x,point.z,power*Math.min(5,size.scale*size.foot));
+  radio.step(power,env.pedestrians.near(point.x,point.z,17*size.scale),hits);
+  const spatial=listener(camera,point);
+  state.shakeAge=0;
+  state.shakePower=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
+  sound(spatial,power,{wet,broken,plaza:state.plaza});
+  const spray=wet&&env.pooled(point.x,point.z);
+  if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
+  if(power>=.5)fx.hit(point,power*length,wet,splash);
+  return {hits};
+}
+const marker=new THREE.Mesh(new THREE.RingGeometry(.83,1.01,32),
+  new THREE.MeshBasicMaterial({color:0xff5013,toneMapped:false}));
+marker.rotation.x=-Math.PI/2;
+marker.visible=false;
+scene.add(marker);
+let brain=null;
+const funBtn=document.getElementById('fun');
+function makeBrain(playful){
+  if(crowd.peace)return mischief(crowd.people,temper.value,()=>env.rainGroup.visible,line=>radio.quip(line));
+  return hunt(crowd.people,playful,temper.value);
+}
+function togglePeace(){
+  hunting(false);patrol(false);motion?.cancel();prepare();
+  lastCommand='';repeats=0;
+  crowd.peace=!crowd.peace;
+  radio.peace(crowd.peace);
+  funBtn.setAttribute('aria-pressed',String(crowd.peace));
+  funBtn.textContent=crowd.peace?'免伤':'玩心';
+  teaseBtn.textContent=crowd.peace?'逗趣':'戏弄';
+  statusEl.hidden=!crowd.peace;
+  if(crowd.peace)hunting(true);
+};
+funBtn.onclick=togglePeace;
+const callBtn=document.getElementById('callUnit');
+callBtn.onclick=()=>{
+  if(!nav.pedestrian||!motion||state.paused||brain?.calling||motion.responding)return;
+  if(!crowd.peace)togglePeace();
+  if(!brain){motion.cancel();hunting(true);}
+  nav.follow();
+  hero?.signal();
+  brain.call(hero?.root??camera);
+};
+const huntBtn=document.getElementById('hunt'),statusEl=document.getElementById('huntStatus');
+const teaseBtn=document.getElementById('tease');
+let lastBeat='',lastIntent='',supportTime=0;
+const temper=document.getElementById('temper');
+try{
+  const t=localStorage.getItem('fenrir.temper');
+  if(['bold','calm','wry'].includes(t))temper.value=t;
+}catch{}
+temper.onchange=()=>{
+  try{localStorage.setItem('fenrir.temper',temper.value);}catch{}
+  if(brain&&!brain.playful)hunting(true);
+};
+document.getElementById('sprint').addEventListener('click',()=>{
+  hunting(false);patrol(false);prepare();
+});
+document.getElementById('drive').addEventListener('click',()=>hunting(false));
+function hunting(enabled,playful=false){
+  if(brain&&motion?.busy)motion.cancel();
+  lastIntent='';
+  if(enabled)nav.stopRun();
+  lastBeat='';
+  teaseBtn.setAttribute('aria-pressed',String(enabled&&playful));
+  teaseBtn.textContent=crowd.peace?'逗趣':enabled&&playful?'停止':'戏弄';
+  if(enabled){prepare();patrol(false);soleCamera=false;}
+  if(enabled&&!playful)radio.intent(temper.value,'接管');
+  else if(Boolean(brain)!==enabled)radio.control(enabled);
+  brain=enabled?makeBrain(playful):null;
+  huntBtn.setAttribute('aria-pressed',String(enabled&&!playful));
+  huntBtn.textContent=enabled&&!playful?'停止':'接管';
+  statusEl.hidden=!enabled&&!crowd.peace;
+  if(crowd.peace&&!enabled)statusEl.textContent='玩心 · 免伤 · 手动';
+  marker.visible=false;
+}
+huntBtn.onclick=()=>hunting(!brain||brain.playful);
+teaseBtn.onclick=()=>{
+  if(crowd.peace){
+    if(!brain)hunting(true);
+    else motion?.cancel();
+  }else hunting(!brain?.playful,true);
+};
+const autoBtn=document.getElementById('patrol');
+function patrol(on){
+  if(on&&brain)hunting(false);
+  if(on!==patrolling)radio.control(on);
+  patrolling=on;
+  autoBtn.setAttribute('aria-pressed',String(on));
+  autoBtn.textContent=on?'停巡':'巡行';
+}
+function prepare(){
+  if(state.activeName!=='Idle_Breathing')playAnimation('Idle_Breathing',.15);
+  if(state.paused)pauseBtn.click();
+}
+autoBtn.onclick=()=>{
+  const enabled=!patrolling;
+  if(enabled)prepare();
+  patrol(enabled);
+};
+let lastCommand='',lastAt=0,repeats=0;
+function command(kind){
+  if(crowd.peace){
+    const now=performance.now();
+    repeats=kind===lastCommand&&now-lastAt<4000?repeats+1:1;
+    lastCommand=kind;lastAt=now;
+    if(repeats===3)radio.quip('第三遍了，驾驶员。要不你把这个键拆下来随身带着？');
+    if(repeats===6)radio.quip('要签名就直说，不用一直按门铃。');
+  }
+  hunting(false);
+  prepare();
+  motion?.command(kind,stamps.level);
+}
+document.getElementById('flair').onclick=()=>{
+  if(!motion||shortStory)return;
+  hunting(false);patrol(false);prepare();
+  motion.show();
+};
+function onShow(label){
+  radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，七号！往上看，再往上！'})[label]);
+};
+const stamps=stampControls(document.querySelector('.hud-dock'),command);
+window.addEventListener('keydown',e=>{
+  if(photos.reviewing||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  if(!e.target.matches('input,select,textarea,[contenteditable]')&&stamps.key(e.code)){
+    e.preventDefault();return;
+  }
+  if(nav.pedestrian&&e.code==='KeyP'&&!e.repeat&&!e.target.matches('input,select')){
+    document.getElementById('shutter').click();
+  }
+  if(e.code==='Space' && !e.target.matches('input,button,select,a,textarea,[contenteditable]')){
+    e.preventDefault();
+    command('heavy');
+  }
+});
+// Wire UI Buttons
+document.querySelectorAll('.anim-btn').forEach((btn) => {
+  btn.addEventListener('click', () => playAnimation(btn.getAttribute('data-anim')));
+});
+
+document.querySelectorAll('.cam-btn').forEach((btn) => {
+  btn.addEventListener('click', () => transitionToPreset(btn.getAttribute('data-cam')));
+});
+
+pauseBtn.addEventListener('click', () => {
+  state.paused = !state.paused;
+  pauseBtn.classList.toggle('is-active', state.paused);
+  pauseBtn.setAttribute('aria-pressed', String(state.paused));
+  pauseGlyph.textContent = state.paused ? '▶' : '❚❚';
+});
+
+speedBtn.addEventListener('click', () => {
+  state.speed = state.speed === 1.0 ? 0.5 : 1.0;
+  speedBtn.textContent = `${state.speed.toFixed(1)}x`;
+  speedBtn.classList.toggle('is-active', state.speed < 1.0);
+});
+
+toggleScaleBtn.addEventListener('click', () => {
+  state.showScale = !state.showScale;
+  env.scaleGroup.visible = state.showScale&&!state.plaza;
+  scalePinsEl.classList.toggle('is-hidden', !state.showScale);
+  toggleScaleBtn.classList.toggle('is-active', state.showScale);
+  toggleScaleBtn.setAttribute('aria-pressed', String(state.showScale));
+});
+
+toggleRainBtn.addEventListener('click', () => {
+  state.showRain = !state.showRain;
+  env.rainGroup.visible = state.showRain;
+  toggleRainBtn.classList.toggle('is-active', state.showRain);
+  toggleRainBtn.setAttribute('aria-pressed', String(state.showRain));
+});
+
+toggleReflectBtn.addEventListener('click', () => {
+  state.showReflect = !state.showReflect;
+  env.setReflectionEnabled(state.showReflect&&state.night&&quality.level>0);
+  toggleReflectBtn.classList.toggle('is-active', state.showReflect);
+  toggleReflectBtn.setAttribute('aria-pressed', String(state.showReflect));
+});
+
+const armor=finish();
+const quality=graphics(renderer,env,mobile,level=>{
+  armor.detail(level);
+  toggleReflectBtn.disabled=level===0;
+  env.setReflectionEnabled(level>0&&state.showReflect&&state.night);
+});
+if(mobile){
+  state.showReflect=false;
+  toggleReflectBtn.classList.remove('is-active');
+  toggleReflectBtn.setAttribute('aria-pressed','false');
+  env.setReflectionEnabled(false);
+}
+document.getElementById('restart').onclick=()=>location.reload();
+const place=document.getElementById('place');
+function setMap(map){
+  fx.clear();mist.clear();state.shakePower=0;
+  place.value=map;
+  document.getElementById('curb').hidden=map==='day';
+  crowd.clearReactions();
+  nav.resetActor();
+  state.plaza=map==='day';
+  state.night=map==='night';
+  const day=!state.night;
+  if(brain?.playful)hunting(false);
+  else if(brain)brain=makeBrain(false);
+  env.daylight(state.plaza,day);
+  showStats();
+  env.scaleGroup.visible=state.showScale&&!state.plaza;
+  env.rainGroup.visible=state.showRain&&!day;
+  env.setReflectionEnabled(state.showReflect&&!day&&quality.level>0);
+  renderer.shadowMap.needsUpdate=true;
+  scene.fog.density=(day?.0058:.0086)/Math.max(1,size.height/30);
+
+  document.getElementById('viewportShell').classList.toggle('day',day);
+  if(motion){
+    motion.cancel();
+    unit.position.set(0,0,0);unit.rotation.set(0,0,0);
+    motion.cancel();
+    transitionToPreset('wide');
+  }
+}
+let map='avenue';
+try{map=localStorage.getItem('fenrir.map');}catch{}
+setMap(shortStory?'night':['night','day','avenue'].includes(map)?map:'avenue');
+place.onchange=()=>{
+  setMap(place.value);
+  try{localStorage.setItem('fenrir.map',place.value);}catch{}
+};
+scrubRange.addEventListener('pointerdown', () => {
+  state.scrubbing = true;
+});
+
+scrubRange.addEventListener('input', () => {
+  const act = state.actions[state.activeName];
+  if (!act || !state.mixer) return;
+  for (const [k, a] of Object.entries(state.actions)) {
+    a.enabled = true;
+    a.setEffectiveWeight(k === state.activeName ? 1 : 0);
+  }
+  const norm = parseFloat(scrubRange.value);
+  const dur = act.getClip().duration || 1;
+  act.time = norm * dur;
+  motion?.restore();
+  rig?.restore();
+  state.mixer.update(0);
+  scrubFill.style.width = `${(norm * 100).toFixed(1)}%`;
+});
+
+scrubRange.addEventListener('pointerup', () => {
+  state.scrubbing = false;
+});
+
+scrubRange.addEventListener('pointercancel', () => {
+  state.scrubbing = false;
+});
+
+scrubRange.addEventListener('change', () => {
+  state.scrubbing = false;
+});
+
+// Load fenrir_v3_rigged_web.glb with local Draco WASM decoder
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('./vendor/three/draco/gltf/');
+const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
+
+// The courier is optional for loading the city. Keep eye-level controls
+// available even if its separate asset fails to decode.
+const directHero=new URLSearchParams(location.search).get('view')==='hero';
+if(hero)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+  hero.bind(gltf.scene);
+  nav.ready();
+}).catch(error=>{
+  console.warn('Courier unavailable; using eye view',error);
+  if(!nav.pedestrian)document.getElementById('walk').textContent='行人';
+});
+gltfLoader.load(
+  MODEL_URL,
+  (gltf) => {
+    const model = gltf.scene;
+    model.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        // Crucial for large animated SkinnedMesh limbs lifting overhead in low closeups
+        if (obj.isSkinnedMesh) obj.frustumCulled = false;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          armor.add(m);
+        }
+      }
+    });
+    armor.detail(quality.level);
+    unit.add(model);
+    if(shortStory){
+      unit.position.set(2,0,stops[0].park);
+      unit.rotation.y=face(stops[0]);
+    }
+    for(const name of ['FootL','FootR']){
+      const foot=unit.getObjectByName(name);
+      if(foot){ankles.push(foot);footPoints.push(new THREE.Vector3());}
+    }
+    unit.add(env.reactorLight);
+    rig=bodyRig(unit);
+
+    const mixer = new THREE.AnimationMixer(model);
+    state.mixer = mixer;
+    for (const clip of gltf.animations) {
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      state.actions[clip.name] = action;
+    }
+
+    if (state.actions.Idle_Breathing) {
+      state.actions.Idle_Breathing.play();
+    } else if (gltf.animations[0]) {
+      const fallbackName = gltf.animations[0].name;
+      state.actions[fallbackName].play();
+      state.activeName = fallbackName;
+    }
+
+    const panel=document.getElementById('bodyPanel');
+    function frameEditor(){
+      const w=innerWidth,h=innerHeight;
+      if(panel.hidden || nav.pedestrian) camera.clearViewOffset();
+      else if(w<=650 && w<=h)camera.setViewOffset(w,h,0,h*.14,w,h);
+      else if(h<=540 && w>h)camera.setViewOffset(w,h,panel.offsetWidth/2,0,w,h);
+      else camera.clearViewOffset();
+    }
+    new MutationObserver(frameEditor).observe(panel,{attributes:true,attributeFilter:['hidden']});
+    window.addEventListener('resize',frameEditor);
+    installPanel(values=>{
+      const previousHeight=size.height;
+      motion?.cancel();
+      rig.resize(shortStory?null:values,dimensions=>{
+        size=dimensions;
+        state.height=size.height;
+        motion=createMotion(unit,impact,dimensions,scrape,env.wear.heightAt);
+      });
+      env.reactorLight.position.y=19.6+size.rise;
+      const ratio=size.height/30;
+      controls.maxDistance=Math.max(95,120*ratio);
+      controls.minDistance=Math.min(4.2,4.2*size.scale);
+      scene.fog.density=(state.night?.0086:.0058)/Math.max(1,ratio);
+      const pin=pinNodes.find(p=>p.anchor.isMecha);
+      pin.anchor.pos.y=size.height-.2*ratio;
+      pin.el.lastElementChild.textContent=size.height.toFixed(1)+'m';
+      if(!nav.pedestrian && size.height!==previousHeight){
+        const pose=getPresetPose('wide');
+        soleCamera=false;legCamera=0;framedWide=true;
+        state.camLerp.active=false;
+        camera.position.copy(pose.pos);
+        camera.fov=pose.fov;
+        camera.updateProjectionMatrix();
+        controls.target.copy(pose.target);
+        setActiveButton('.cam-btn','data-cam','wide');
+      }
+    });
+    // Optional detail streams separately so the player can move immediately.
+    gltfLoader.loadAsync('./assets/linkage.glb')
+      .then(extra=>{updateLinkage=linkage(unit,model,extra.scene);})
+      .catch(err=>console.warn('Lower limb details unavailable',err));
+    loadProgress.style.width = '100%';
+    loadText.textContent = '30M 骨骼模型就绪';
+    if(shortStory){
+      crowd.peace=true;radio.peace(true);
+      story=episode({scene,env,unit,camera,nav,state,sound,canvas});
+    }else if(directHero)nav.startActor();
+    else if(state.night)radio.enter();
+    requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
+  },
+  (xhr) => {
+    if (xhr.total > 0) {
+      const pct = Math.min(96, Math.max(10, Math.round((xhr.loaded / xhr.total) * 100)));
+      loadProgress.style.width = `${pct}%`;
+      loadText.textContent = `加载 30M 机甲资产 ${pct}% (${(xhr.loaded / 1048576).toFixed(2)} MB)`;
+    }
+  },
+  (err) => {
+    console.error('[FenrirViewer] GLB Load Failed:', err);
+    loadText.textContent = `模型加载失败: ${err?.message || err}`;
+  },
+);
+
+// Responsive resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  quality.resize();
+  if(framedWide&&!nav.pedestrian){
+    const pose=getPresetPose('wide');
+    state.camLerp.active=false;
+    camera.position.copy(pose.pos);controls.target.copy(pose.target);
+    camera.fov=pose.fov;camera.updateProjectionMatrix();
+  }
+});
+
+// Helper vector for 2D projection
+const projVec = new THREE.Vector3();
+
+function updateScalePins() {
+  if (!state.showScale||nav.pedestrian||!bodyPanel.hidden) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (const { anchor, el } of pinNodes) {
+    if(state.plaza&&!anchor.isMecha&&anchor.id!=='ped'){el.style.opacity='0';continue;}
+    projVec.copy(anchor.pos);
+    if(anchor.isMecha)projVec.applyQuaternion(unit.quaternion).add(unit.position);
+    projVec.project(camera);
+    if (projVec.z > 1 || projVec.z < -1) {
+      el.style.opacity = '0';
+      continue;
+    }
+    const sx = (projVec.x * 0.5 + 0.5) * w;
+    const sy = (-projVec.y * 0.5 + 0.5) * h;
+    if (sx < 14 || sx > w - 118 || sy < 62 || sy > h - 102) {
+      el.style.opacity = '0';
+      continue;
+    }
+    el.style.opacity = '1';
+    el.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 12).toFixed(1)}px, 0)`;
+  }
+}
+
+// Render loop via THREE.Timer (r187)
+const timer = new THREE.Timer();
+timer.connect(document);
+
+const bodyPanel=document.getElementById('bodyPanel');
+const shell=document.getElementById('viewportShell');
+const menuPanel=document.getElementById('panel');
+const drawActor=actorView(renderer,shell);
+let hudTime=1,lastBusy=false;
+renderer.setAnimationLoop(() => {
+  if(document.hidden)return;
+  timer.update();
+  if(photos.reviewing)return;
+  const raw=timer.getDelta();
+  if(drawActor(Math.min(raw,.1)))return;
+  quality.frame(raw,!!motion&&!state.paused);
+  const dt = Math.min(Math.max(raw, 0), 0.1);
+  hudTime+=dt;
+  const refresh=hudTime>=1/24;
+  if(refresh)hudTime=0;
+
+  // Subtract previous frame shake so OrbitControls state stays pure
+  if (state.shakeOffset.lengthSq() > 0) {
+    camera.position.sub(state.shakeOffset);
+    controls.target.sub(state.shakeOffset);
+    state.shakeOffset.set(0, 0, 0);
+  }
+
+  // Camera preset transition
+  if (state.camLerp.active) {
+    const l = state.camLerp;
+    l.progress = Math.min(1, l.progress + dt / l.duration);
+    const ease = 1 - Math.pow(1 - l.progress, 3);
+    camera.position.lerpVectors(l.startPos, l.endPos, ease);
+    controls.target.lerpVectors(l.startTarget, l.endTarget, ease);
+    const nextFov = THREE.MathUtils.lerp(l.startFov, l.endFov, ease);
+    if (Math.abs(camera.fov - nextFov) > 0.01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
+    if (l.progress >= 1) l.active = false;
+  }
+
+  story?.advance(state.paused?0:dt);
+  if (!nav.update(dt,brain?.calling||motion?.responding)) controls.update();
+  if (camera.position.y < 0.22) camera.position.y = 0.22;
+
+  motion?.restore();
+  rig?.restore();
+  const input=nav.input;
+  if(Math.hypot(input.turn,input.forward)>.12 && !state.paused){
+    if(state.activeName!=='Idle_Breathing')prepare();
+    if(brain)hunting(false);
+    if(patrolling)patrol(false);
+  }
+  // Advance rigged GLB animations
+  const act = state.actions[state.activeName];
+  if (state.mixer && act && !state.paused && !state.scrubbing) {
+    state.mixer.update(dt * state.speed);
+    const dur = act.getClip().duration || 1;
+    const norm = (act.time % dur) / dur;
+    if(refresh&&!lastBusy&&!shell.classList.contains('driving')){
+      scrubRange.value=norm.toFixed(3);
+      scrubFill.style.width=(norm*100).toFixed(1)+'%';
+    }
+
+    // Trigger rainy puddle shockwave & micro ground thud at Stomp frame ~70 (norm ~ 0.76)
+    if (state.activeName === 'Step_Stomp_SoleReveal') {
+      if (state.prevStompNorm < 0.76 && norm >= 0.76) {
+        impact(unit.getObjectByName("FootR"),1);
+
+      }
+      state.prevStompNorm = norm;
+    }
+  }
+
+  rig?.apply();
+  if(motion){
+    const old=unit.position.clone();
+    if(!nav.pedestrian&&brain?.calling)brain.dismiss();
+    input.brain=story?.brain??brain;
+    input.plaza=state.plaza;
+    input.onShow=onShow;
+    input.scripted=!!shortStory;
+    input.observer=nav.pedestrian?hero?.position:null;
+    motion.update(state.paused||state.scrubbing?0:dt*state.speed,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
+    if(refresh)stamps.show(motion.stroke);
+    if(nav.pedestrian){
+      if(refresh)photos.cue(motion.photoPose);
+      const busy=brain?.calling||motion.responding;
+      const label=busy?(motion.responding?'回应中':'已呼叫'):'呼叫';
+      if(callBtn.textContent!==label)callBtn.textContent=label;
+      if(callBtn.disabled!==(busy||state.paused))callBtn.disabled=busy||state.paused;
+    }
+    if(brain?.done){
+      hunting(false);
+      radio.intent(temper.value,'完成');
+    }
+    if(crowd.peace){
+      const text='玩心 · 免伤 · '+(brain?.status||(patrolling?'巡行':'手动'));
+      if(statusEl.textContent!==text)statusEl.textContent=text;
+    }else if(brain){
+      const beat=motion.sceneBeat;
+      if(beat!==lastBeat){radio.scene(beat);lastBeat=beat;}
+      if(!brain.playful&&lastIntent!==brain.status){
+        lastIntent=brain.status;
+        radio.intent(brain.temper,lastIntent);
+      }
+      const target=brain.marked;
+      marker.visible=!target?.locked&&!!target&&!target.dead;
+      if(marker.visible){marker.position.copy(target.root.position);marker.position.y=.055;}
+      const label=(brain.playful?'戏弄':temper.selectedOptions[0].textContent)+' · '+(beat||(motion.grinding?'碾压':motion.raisedFoot?'重踏':brain.status))+'  /  剩余 '+(crowd.people.length-crowd.stats.deaths);
+      if(statusEl.textContent!==label)statusEl.textContent=label;
+    }
+    if(lastBusy!==motion.busy){lastBusy=motion.busy;shell.classList.toggle('moving',lastBusy);}
+    if(!nav.pedestrian){
+      const shift=old.sub(unit.position).negate();
+      camera.position.add(shift);
+      controls.target.add(shift);
+      if(state.camLerp.active){
+        const l=state.camLerp;
+        for(const v of [l.startPos,l.endPos,l.startTarget,l.endTarget])v.add(shift);
+      }
+    }
+  }
+  // Keep the ground-level preset aimed at the loaded foot. Manual orbit takes priority.
+  if(nav.pedestrian){soleCamera=false;legCamera=0;}
+  if(legCamera){
+    const pose=legPose(legCamera);
+    const l=state.camLerp;
+    if(l.active){
+      l.endPos.copy(pose.pos);
+      l.endTarget.copy(pose.target);
+    }else{
+      const follow=1-Math.exp(-dt*15);
+      camera.position.lerp(pose.pos,follow);
+      controls.target.lerp(pose.target,follow);
+      camera.lookAt(controls.target);
+    }
+  }
+  if(soleCamera && motion?.raisedFoot && !state.camLerp.active){
+    motion.raisedFoot.getWorldPosition(soleAim);
+    soleAim.add(new THREE.Vector3(0,.24,1.55*size.foot).multiplyScalar(size.scale).applyQuaternion(unit.quaternion));
+    controls.target.lerp(soleAim,1-Math.exp(-dt*12));
+    camera.lookAt(controls.target);
+  }
+  ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
+  if(hero){
+    nav.settle(state.paused||state.scrubbing?0:dt*state.speed,ankles,footPoints,size);
+    const hidden=!nav.pedestrian||!hero.shield;
+    if(ward.hidden!==hidden)ward.hidden=hidden;
+  }
+  // Camera impact thud decay
+  if (state.shakePower > 0.002) {
+    // A short vertical jolt followed by a damped, lower-frequency sway.
+    const s=state.shakePower,t=state.shakeAge;
+    state.shakeOffset.set(
+      Math.sin(32*t)*s*.23,
+      -Math.cos(47*t)*s*.58,
+      Math.sin(24*t)*s*.16
+    );
+    camera.position.add(state.shakeOffset);
+    controls.target.add(state.shakeOffset);
+    if(!state.paused&&!state.scrubbing){
+      state.shakeAge+=dt*state.speed;
+      state.shakePower*=Math.exp(-6.8*dt*state.speed);
+    }
+  } else {
+    state.shakePower = 0;
+  }
+
+  // Subtle chest core pulse
+  env.reactorLight.intensity = armor.update(state.paused?0:dt*state.speed,env.rainGroup.visible,motion?.running);
+
+  contacts(ankles,footPoints,size,!state.night);
+  // Sample the planted sole between impacts, without replaying step effects.
+  if(!state.paused&&!state.scrubbing&&motion?.running){
+    supportTime+=dt*state.speed;
+    if(supportTime>=.1){
+      supportTime%=.1;
+      const foot=motion.supportFoot;
+      const ankle=foot.getWorldPosition(new THREE.Vector3());
+      const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
+      if(crowd.strike(ankle,toe,size.scale,size.foot,size.toe||1,true,.56))showStats();
+    }
+  }else supportTime=0;
+  if(!state.paused){
+    const flow=state.plaza?null:env.traffic.flow;
+    env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
+    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible);
+    if(pleading)radio.appeal();
+    if(!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
+      radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);
+    }
+    if(!menuPanel.hidden && incident.dataset.escaped!==String(crowd.stats.escaped)){incident.dataset.escaped=String(crowd.stats.escaped);showStats();}
+    const raised=motion?.raisedFoot;
+    const foot=raised && footPoints[ankles.indexOf(raised)];
+    radio.tick(dt,foot && foot.y>10*size.scale,foot && env.pedestrians.near(foot.x,foot.z,12*size.scale),state.showRain&&state.night);
+  }
+  if(!state.paused&&!state.scrubbing){
+    fx.update(dt*state.speed);
+    env.wear.update(dt*state.speed);
+  }
+  const effectDt=state.paused||state.scrubbing?0:dt*state.speed;
+  mist.update(effectDt,camera);
+  env.updateAtmosphere(effectDt, controls.target);
+  if(refresh){camera.updateMatrixWorld();updateScalePins();}
+
+  // Live metric altitude telemetry
+  const eyeH = Math.max(0.05, camera.position.y).toFixed(2);
+  if(refresh&&!mobile){
+    const label='EYE '+eyeH+'m · '+size.height+'m UNIT';
+    if(telemetryEl.textContent!==label)telemetryEl.textContent=label;
+  }
+
+  if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian);
+  updateLinkage?.(camera,quality.level,!!legCamera);
+  story?.render(effectDt);
+  renderer.render(scene, camera);
+  story?.capture();
+  if(photos.pending)photos.capture(motion?.photoPose);
+});
+
+// Expose verification hooks cleanly for debugging & automated checks
+Object.assign(window, {
+  renderer,
+  scene,
+  camera,
+  controls,
+  __FENRIR_VIEWER__: {
+    state,
+    playAnimation,
+    transitionToPreset,
+  },
+});

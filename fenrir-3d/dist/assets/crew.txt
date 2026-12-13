@@ -1,0 +1,5 @@
+Cesium Man by Cesium — CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan
+https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb
+2026-12-13 CST. Adapted mesh and skin weights to Fenrir pedestrian joints and coordinates. Original maps, logo and clips omitted. New industrial suit shader in src/crew.js. No endorsement implied.
