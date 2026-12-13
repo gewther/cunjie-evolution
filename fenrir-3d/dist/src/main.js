@@ -306,7 +306,7 @@ function scrape(foot,from,to,first,stroke,g){
     state.shakePower=Math.max(state.shakePower,.09*stroke.power*listener(camera,to).vibration);
   }
 }
-function impact(foot,power){
+function impact(foot,power,event){
   const point=foot.getWorldPosition(new THREE.Vector3());
   const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
   const hits=crowd.strike(point,toe,size.scale,size.foot,size.toe||1,false,power);
@@ -318,13 +318,17 @@ function impact(foot,power){
   const splash=crowd.peace&&env.rainGroup.visible;
   const wet=state.night&&(env.rainGroup.visible||env.pooled(point.x,point.z));
   const broken=!splash&&env.wear.hit(point,power,yaw,length);
+  // Each pad deforms its own patch. Mix one sound and recoil for a paired landing.
+  const pair=event==='leap'&&foot.name==='FootL';
   showStats();
   env.triggerStompWave(point.x,point.z,power*Math.min(5,size.scale*size.foot));
-  radio.step(power,env.pedestrians.near(point.x,point.z,17*size.scale),hits);
+  if(!pair)radio.step(power,env.pedestrians.near(point.x,point.z,17*size.scale),hits);
   const spatial=listener(camera,point);
   state.shakeAge=0;
-  state.shakePower=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
-  sound(spatial,power,{wet,broken,plaza:state.plaza});
+  const recoil=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
+  state.shakePower=event==='leap'?Math.max(state.shakePower,recoil):recoil;
+  if(!pair)sound(spatial,power,{wet,broken,plaza:state.plaza,landing:event==='leap'});
+  if(event==='brake')mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   const spray=wet&&env.pooled(point.x,point.z);
   if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   if(power>=.5)fx.hit(point,power*length,wet,splash);
@@ -430,7 +434,7 @@ function command(kind){
   }
   hunting(false);
   prepare();
-  motion?.command(kind,stamps.level);
+  motion?.command(kind,stamps.level,nav.input);
 }
 document.getElementById('flair').onclick=()=>{
   if(!motion||shortStory)return;
@@ -826,6 +830,7 @@ renderer.setAnimationLoop(() => {
     input.brain=story?.brain??brain;
     input.plaza=state.plaza;
     input.onShow=onShow;
+    input.onReaction=radio.reaction;
     input.scripted=!!shortStory;
     input.observer=nav.pedestrian?hero?.position:null;
     motion.update(state.paused||state.scrubbing?0:dt*state.speed,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);

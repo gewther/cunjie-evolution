@@ -127,7 +127,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     el('drive').setAttribute('aria-pressed',String(on));
     if(on){
       transitionToPreset('wide');
-      tip('WASD 移动 · Shift 跑 · 空格踩踏 · G 横碾 · B 后拖');
+      tip(matchMedia('(pointer: coarse)').matches?'推杆时点跃步可侧跳，松杆后点跃步原地跳':'WASD 移动 · Shift 跑 · J 跃步 · 空格踩踏 · G 横碾 · B 后拖');
     }
   }
   el('drive').onclick=()=>drive(!driving);

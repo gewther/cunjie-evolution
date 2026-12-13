@@ -7,9 +7,20 @@ const names=['冲天欢呼','左右热身','歪头打量','招手致意'];
 export function flair({head,chest,spine,tails,legs,root}){
   const current=new Float64Array(21),goal=current.slice();
   let clock=0,delay=1.6,near=false,index=1,manual=0,act=-1,time=0,side=1;
+  // Short physical memories, in simulation seconds. A new movement always
+  // wins over a follow-through and never has to wait for a performance.
+  let reaction=-1,rest=0,lastLeap=-20,lastPose=-20;
+  function finish(p){
+    if(p.kind==='leap'){
+      reaction=clock-lastLeap<4.5?0:4;
+      lastLeap=clock;
+    }else if(p.brake)reaction=5;
+    else reaction=-1;
+    rest=0;
+  }
   let request=-1,turn=0,pace=0;
   function reset(){
-    current.fill(0);turn=pace=time=0;near=false;delay=1.6;act=request=-1;
+    reaction=-1;lastLeap=lastPose=-20;rest=0;current.fill(0);turn=pace=time=0;near=false;delay=1.6;act=request=-1;
   }
   function show(){
     request=manual++%names.length;
@@ -28,11 +39,20 @@ export function flair({head,chest,spine,tails,legs,root}){
     if(dt>0){
       clock+=dt;
       if(range>30)near=false;
-      if(!idle)act=-1;
+      if(!idle){act=reaction=-1;rest=0;}
       else{
+        rest+=dt;
         delay-=dt;
         const greet=!near&&range<25&&visible;
-        if(request>=0||greet||act<0&&delay<=0){
+        if(reaction>=0&&rest>=.18&&request<0&&!greet){
+          if(clock-lastPose>3.2||reaction===0){
+            act=reaction;time=0;side=-side;lastPose=clock;
+            input.onReaction?.(act===0?'combo':act===4?'salute':'brake');
+          }
+          reaction=-1;
+        }
+        if(request>=0||greet||(act<0&&delay<=0&&reaction<0)){
+          reaction=-1;
           act=request>=0?request:greet?3:index;
           if(request>=0)input.onShow?.(names[act]);
           // Skip the last pose, vary the next choice with elapsed simulation time.
@@ -77,6 +97,20 @@ export function flair({head,chest,spine,tails,legs,root}){
         goal[6]=.33*late;goal[7]=s*.12*late;
         goal[a]=goal[b]=.58*late;goal[a+1]-=.55*late;goal[b+1]-=.55*late;
         flick=.55*late;
+      }else if(act===4){
+        // Raise the right hand to the temple, snap it out, lift the chin.
+        const snap=pulse(t,.58,.79,1.05,1.45);
+        goal[11]=-.64*hit-.64*snap;goal[12]-=2.29*hit-.85*snap;
+        goal[13]=-.65*hit-.24*snap;goal[20]=.14*hit-.27*snap;
+        goal[0]-=.2*late;goal[2]=-.14*late;goal[4]+=.2*late;
+        goal[8]=.34*late;goal[9]-=.52*late;flick=hit;
+      }else if(act===5){
+        // A single shoulder shake after braking.
+        const shrug=pulse(t,0,.22,.28,.82);
+        goal[5]=s*.18*(shrug-pulse(t,.38,.64,.73,1.12));
+        goal[6]=.16*shrug-.11*late;goal[0]=.18*shrug;
+        goal[a]=.51*shrug;goal[b]=-.61*shrug;
+        goal[b+1]-=1.18*shrug;goal[b+2]=-.34*s*shrug;flick=shrug;
       }else if(act===3){
         const wag=Math.sin(10.8*(t-.5))*pulse(t,.43,.65,1.66,1.96);
         goal[a]=-1.29*hit;goal[a+1]-=1.47*hit;goal[a+2]=s*.56*hit;
@@ -110,5 +144,5 @@ export function flair({head,chest,spine,tails,legs,root}){
     });
     tails.forEach((bone,i)=>bone.rotateZ(c[14+i]));
   }
-  return {update,reset,show};
+  return {update,reset,show,finish};
 }
