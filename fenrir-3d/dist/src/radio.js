@@ -58,6 +58,19 @@ export function dialogue(){
       if(walk)conversation++;
       panel.hidden=false;lastCrossing=walk;until=clock+2.6;chatterAt=clock+4;
     },
+    reaction(key){
+      if(!enabled||clock<until||clock<(cooldown.get('moves')||0))return;
+      const lines={
+        salute:['看见没？两只脚一起，稳稳的。','落地满分！……给九分也行。'],
+        combo:['一跳，二跳！第三跳你来数。','还想看？那就别眨眼！'],
+        brake:['稳住！嘿，正好停在这儿。','这次刹得漂亮吧？']
+      }[key];
+      const line=previous.get(key)===lines[0]?lines[1]:lines[0];
+      previous.set(key,line);cooldown.set('moves',clock+5);
+      panel.dataset.source='mind';panel.querySelector('b').textContent='芬里尔';
+      panel.querySelector('span').textContent=line;
+      quiet=clock;until=clock+2.5;panel.hidden=false;
+    },
     quip(line){
       if(!enabled||!peace)return;
       panel.dataset.source='mind';

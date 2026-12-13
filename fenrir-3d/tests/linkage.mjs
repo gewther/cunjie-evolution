@@ -106,6 +106,9 @@ for(const [name,values] of Object.entries(profiles)){
   motion.command('double');
   for(let i=0;i<190;i++)tick(0,0);
   assert(!motion.busy);
+  motion.command("leap",2,{turn:-1});
+  for(let i=0;i<100;i++)tick(0,0);
+  assert(!motion.busy);
   motion.cancel();rig.restore();
   unit.rotation.y=0;unit.position.set(0,0,0);
   console.log(name,'anchors and travel PASS');

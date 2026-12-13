@@ -744,3 +744,12 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 @media(max-width:380px) and (orientation:portrait){
   #viewportShell:is(.walking,.driving).extra-actions #stick{bottom:calc(316px + var(--safe-bottom))}
 }
+
+/* Keep the jump under the right thumb in pilot mode. */
+#viewportShell:not(.driving) #leap {display:none}
+#leap {color:#98fff3;border-color:#4ebdaa;background:#0b3437}
+#leap.executing {color:white;background:#16776c;box-shadow:inset 0 -3px #5bf9d7}
+@media(max-width:420px){
+  .driving .hud-dock>.maneuvers button:not(#pauseBtn){min-width:0;padding:0 2px}
+  .driving .hud-dock>.maneuvers {gap:2px}
+}

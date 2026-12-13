@@ -9,7 +9,7 @@ export const full=levels[2];
 export function stampControls(container,command){
   const buttons=container.querySelectorAll('[data-force]');
   const quick=container.querySelectorAll('[data-motion="heavy"]');
-  const actions=container.querySelectorAll('.stamp-row [data-motion]');
+  const actions=container.querySelectorAll('[data-motion]');
   let level=2,active=null;
   function choose(n){
     level=n;
@@ -28,6 +28,7 @@ export function stampControls(container,command){
     },
     key(code){
       if(/^Digit[123]$/.test(code))choose(Number(code[5])-1);
+      else if(code==='KeyJ')command('leap');
       else if(code==='KeyG')command('roll');
       else if(code==='KeyB')command('pull');
       else return false;

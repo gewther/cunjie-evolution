@@ -93,7 +93,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   const bones=[spine,pelvis,chest,head,...tails,...legs.flatMap(l=>[l.hip,l.knee,l.foot,l.toes,l.arm,l.forearm])];
   const saved=bones.map(b=>[b,new V(),new Q()]);
   let posed=false,phase=null,next=0,queued=[],patrolZ=17;
-  let velocity=new V(),spin=0,drive=0,effort=0;
+  let velocity=new V(),spin=0,drive=0,effort=0,runIn=false,runTime=.46;
   const stride=Math.min(5.2,4.48*scale*(shape.leg||1));
   const period=1;
   function restore(){
@@ -153,11 +153,33 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       Math.sign(leg.home.x)*Math.abs(turn)*.62*scale*(shape.foot||1));
     const signed=delta.dot(forward(endYaw))/stride;
     // Change cadence, keeping the same world-space footholds.
-    const sprint=kind==='walk'&&run&&signed>.53&&Math.abs(turn)<.72;
-    phase={stamp,stroke:pending?.stroke,scripted:input.scripted,sprint,aimAt,kind,leg,sign:next?-1:1,from,yaw,dest,origin:leg.pos.clone(),orientation:leg.orientation.clone(),
+    const corner=manual&&run&&signed>.53&&Math.abs(turn)>=.72;
+    const sprint=kind==='walk'&&run&&signed>.53&&(Math.abs(turn)<.72||corner);
+    const brake=runIn&&kind==='close'&&!input.scripted;
+    runIn=sprint;
+    phase={stamp,brake,runTime,stroke:pending?.stroke,scripted:input.scripted,sprint,aimAt,kind,leg,sign:next?-1:1,from,yaw,dest,origin:leg.pos.clone(),orientation:leg.orientation.clone(),
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
-      duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:sprint?.46:period*(1-.38*agility*pivot)};
+      duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
+    if(sprint)runTime=phase.duration;
+    if(kind==='leap'){
+      // Freeze the direction on button-down, even if the preceding run
+      // still has to finish its planted step before takeoff.
+      const {turn:x,forward:z}=pending.vector;
+      const reach=Math.min(6,4.8*scale)/Math.max(1,Math.hypot(x,z));
+      const offset=new V(x,0,z).multiplyScalar(reach).applyAxisAngle(up,yaw);
+      for(const k of ['x','z']){
+        const limit=input.plaza?32:k==='x'?8:22;
+        // If arriving from an AI-only lane, never teleport back into bounds.
+        offset[k]=clamp(from[k]+offset[k],Math.min(-limit,from[k]),Math.max(limit,from[k]))-from[k];
+      }
+      phase.offset=offset;
+      phase.bank=offset.dot(lateral.clone().applyAxisAngle(up,yaw))/Math.max(.01,reach);
+      phase.anchors=legs.map(l=>({pos:l.pos.clone(),rotation:l.orientation.clone()}));
+      phase.flight=1.08*Math.sqrt(scale);
+      phase.touch=.42+phase.flight;
+      phase.duration=phase.touch+.57;
+    }
     if(gesture){phase.gesture=gesture;phase.duration=gesture.duration;}
     if(aimAt&&tease){
       aimAt.locked=true;
@@ -273,6 +295,52 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     fitReach();
     for(const l of legs)plant(l,l.contact,root);
   }
+  // Keep the world root at street level for cameras. The pelvis follows
+  // a ballistic arc while each ankle independently folds under the chassis.
+  function leap(p){
+    const t=p.time,land=p.touch,air=clamp((t-.42)/p.flight,0,1);
+    const wind=ease(t/.245)*(1-ease((t-.245)/.175));
+    const tuck=wave(air)**2;
+    const push=ease((t-.215)/.24)*(1-ease((air-.28)/.59));
+    const sink=ease((t-land)/.16)*(1-ease((t-land-.16)/.41));
+    const rise=4.905*p.flight*p.flight*air*(1-air)/scale;
+    const axis=lateral.clone().applyQuaternion(root.quaternion);
+    root.position.copy(p.from).addScaledVector(p.offset,air);
+    pelvis.position.y+=rise-1.73*wind-2.14*sink;
+    pelvis.position.x+=p.bank*(.58*wind-.41*sink);
+    pelvis.rotateZ(-.085*p.bank*tuck);
+    chest.rotateX(.34*wind-.14*push+.15*tuck+.39*sink);
+    chest.rotateZ(-p.bank*(.16*push-.09*sink));
+    head.rotateX(-.19*wind+.32*tuck-.21*sink);
+    head.rotateY(p.bank*.48*ease(t/.2)*(1-ease((air-.66)/.34)));
+    tail.rotateX(-.74*wind-.34*tuck-.85*sink);
+    tail.rotateZ(-.32*p.bank*push);
+    for(let i=1;i<tails.length;i++){
+      const lag=t-i*.063;
+      tails[i].rotateX(-.075*ease(lag/.26)*(1-ease((lag-.43)/.46)));
+      tails[i].rotateZ(-.11*p.bank*ease(lag/.41)*(1-ease((lag-.58)/.54)));
+    }
+    for(let i=0;i<2;i++){
+      const l=legs[i],side=i?-1:1,lead=l===p.leg;
+      l.pos.copy(p.anchors[i].pos).addScaledVector(p.offset,air);
+      l.orientation.copy(p.anchors[i].rotation);
+      const flex=(lead?-.24:.4)*tuck;
+      l.orientation.premultiply(new Q().setFromAxisAngle(axis,flex));
+      pitchBone(l.toes,axis,-.12*tuck);
+      l.pos.y+=scale*(rise+(lead?3.4:2.1)*tuck);
+      l.pos.addScaledVector(forward(p.yaw),scale*(lead?2.54:-1.97)*tuck);
+      pitchBone(l.arm,axis,.92*wind-(lead?.49:1.64)*push-.73*sink);
+      l.arm.rotateZ(-side*(.65*tuck+.38*sink));
+      pitchBone(l.forearm,axis,-.6*wind-.82*push-.55*sink);
+    }
+    fitReach();
+    for(const l of legs)plant(l,l.contact,root,l===p.leg?.11*tuck:-.11*tuck);
+    if(!p.hit&&t>=land-1e-9){
+      p.hit=true;
+      // Two actual footprints, one coordinated landing. Share the energy.
+      for(const l of legs)impact(l.foot,.72,'leap');
+    }
+  }
   function pose(p,t){
     const {leg,sign,kind,stamp}=p;
     const heavy=kind==='heavy',squat=kind==='squat',walking=!heavy&&!squat;
@@ -370,6 +438,27 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         pelvis.position.y+=.22*weight;
         tail.rotateX(-.23*weight);
       }
+      if(p.brake){
+        // Spread the arms, bend the support knee and let the torso catch up.
+        const stop=ease(t/.32)*(1-ease((t-.46)/.54));
+        pelvis.position.y-=1.04*stop;
+        pelvis.position.z-=.48*stop;
+        chest.rotateX(-.32*stop+.16*wave(t)**2);
+        tail.rotateX(-.52*stop);
+        for(const l of legs){
+          l.arm.rotateZ((l===legs[0]?-1:1)*.49*stop);
+          pitchBone(l.forearm,axis,-.5*stop);
+        }
+      }
+      if(p.sprint&&!p.scripted){
+        // Load the outside leg, banking into the turn before toe-off.
+        const lean=clamp(p.omega*2.4,-1,1)*weight;
+        pelvis.position.x+=.56*lean;
+        pelvis.position.y-=.39*Math.abs(lean);
+        chest.rotateZ(-.11*lean);
+        head.rotateZ(.14*lean);
+        tail.rotateZ(-.22*lean);
+      }
       const intensity=Math.max(p.oldEffort,p.amount);
       pelvis.position.x-=sign*.42*weight*intensity;
       pelvis.position.y-=load*(.7-.34*weight);
@@ -412,7 +501,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     fitReach();
     for(const l of legs)plant(l,l.contact,root,heavy&&l===leg?sign*.23*raised:0);
     if(!p.hit&&!squat&&t>=contact-1e-9){
-      const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:.14+.13*step)?.hits;
+      const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':undefined)?.hits;
       if(p.tease)release(p);
       if(heavy&&!p.gesture&&!p.tease&&(p.stroke||(stamp===full&&typeof count==='number'&&count>0))){
         p.grind=true;
@@ -459,6 +548,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       // A long frame can cross contact, change direction or start recovery.
       // Resolve each boundary on the ground before consuming leftover time.
       let until=p.duration;
+      if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='heavy'&&!p.gesture&&!p.tease){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
@@ -476,10 +566,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         if(!p.hit)p.aimAt.root.position.copy(p.tease.land);
         t=s<1.21?.54*s/1.21:s<6.01?.54+.14*(s-1.21)/4.8:Math.min(1,.68+(s-6.01)/2.24);
       }
-      const acc=.5*t*t;
-      root.position.copy(p.from).addScaledVector(p.initial,t-acc).addScaledVector(p.delta,acc);
-      root.rotation.y=p.yaw+p.spin*(t-acc)+p.omega*acc;
-      if(p.gesture&&p.gesture.act!=='splash')perform(p,t);
+      // Incoming velocity was measured per sprint stride. Brake over that
+      // stride's actual duration, leaving a short stationary recoil.
+      const travel=p.brake?Math.min(1,p.time/p.runTime):t;
+      const acc=.5*travel*travel;
+      root.position.copy(p.from).addScaledVector(p.initial,travel-acc).addScaledVector(p.delta,acc);
+      root.rotation.y=p.yaw+p.spin*(travel-acc)+p.omega*acc;
+      if(p.kind==='leap')leap(p);
+      else if(p.gesture&&p.gesture.act!=='splash')perform(p,t);
       else pose(p,t);
       style.update(slice,input,p,idleWeight);
       if(p.time<p.duration-1e-9){
@@ -487,6 +581,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         restore();posed=true;
         continue;
       }
+      if(!p.scripted&&!input.brain)style.finish(p);
       if(p.tease?.brain.playful)p.tease.brain.done=true;
       phase=null;
       if(dt>1e-9){
@@ -496,11 +591,18 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }while(phase&&dt>1e-9);
   }
   return {restore,update,show:style.show,
-    get stroke(){return phase?.stroke??null;},
+    get stroke(){return phase?.kind==='leap'?'leap':phase?.stroke??null;},
+    get airborne(){return phase?.kind==='leap'&&phase.time>.42&&!phase.hit;},
+    get braking(){return !!phase?.brake;},
     get photoPose(){
       if(!phase?.gesture?.personal)return null;
       return {act:phase.gesture.act,t:phase.time/phase.duration};
-    },get responding(){return !!phase?.gesture?.personal;},get supportFoot(){return legs[phase?.leg===legs[0]?1:0].foot;},get running(){return !!phase?.sprint;},get grinding(){return !!phase?.grind&&phase.progress<1;},get raisedFoot(){return phase?.kind==='heavy'?phase.leg.foot:null;},command(kind,level=2){
+    },get responding(){return !!phase?.gesture?.personal;},get supportFoot(){return legs[phase?.leg===legs[0]?1:0].foot;},get running(){return !!phase?.sprint;},get grinding(){return !!phase?.grind&&phase.progress<1;},get raisedFoot(){return phase?.kind==='heavy'?phase.leg.foot:null;},command(kind,level=2,input={}){
+      if(kind==='leap'){
+        const vector={turn:input.turn??0,forward:input.forward??0};
+        queued=[{kind,vector}];
+        return;
+      }
       const stroke=kind==='roll'||kind==='pull'?kind:null;
       const move={kind:stroke||kind==='double'?'heavy':kind,stroke,stamp:levels[level]??full};
       queued=kind==='double'?[move,move]:[move];
@@ -512,7 +614,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     },
     cancel(){
       if(phase?.tease&&!phase.hit)release(phase);
-      style.reset();restore();phase=null;queued=[];velocity=new V();spin=drive=effort=0;
+      style.reset();restore();phase=null;queued=[];velocity=new V();spin=drive=effort=0;runIn=false;
       for(const l of legs){l.pos.copy(home(l,root.position,root.rotation.y));l.orientation.copy(facing(root.rotation.y+l.toeIn));}
     },get busy(){return !!phase||queued.length>0||effort>0;}};
 }

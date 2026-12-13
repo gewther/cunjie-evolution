@@ -106,3 +106,6 @@ assert.deepEqual(calls,[['roll',0],['pull',1],['roll',2],['heavy',2]]);
 controls.show('pull');assert(strokes[1].classList.executing);
 controls.show(null);assert(!strokes[1].classList.executing);
 console.log('force buttons, quick labels and shortcuts passed');
+
+assert(controls.key('KeyJ'));
+assert.deepEqual(calls.at(-1),['leap',2]);
