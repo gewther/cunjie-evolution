@@ -1,3 +1,4 @@
+import {pulseField} from './pulse.js';
 import {stampControls} from './stamps.js';
 import {courier} from './courier.js';
 import {episode} from './episode.js';
@@ -90,7 +91,7 @@ const scene = new THREE.Scene();
 const unit = new THREE.Group();
 const ankles=[],footPoints=[];
 scene.add(unit);
-let motion,rig,patrolling=false,updateLinkage;
+let motion,rig,field,patrolling=false,updateLinkage;
 let size={height:30,scale:1,foot:1};
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.08, 600);
 
@@ -126,7 +127,7 @@ function getPresetPose(key) {
       pos.x=Math.min(12,pos.x);
     }
   }
-  if(key==="sole") pos.applyQuaternion(unit.quaternion);
+  if(key==='sole'||(key==='wide'&&field?.active))pos.applyQuaternion(unit.quaternion);
   pos.add(unit.position);
   if(key==="sole") target.applyQuaternion(unit.quaternion);
   target.add(unit.position);
@@ -425,6 +426,7 @@ autoBtn.onclick=()=>{
 };
 let lastCommand='',lastAt=0,repeats=0;
 function command(kind){
+  if(field.active&&(kind!=='leap'||state.paused||motion.buffered!==null))return;
   if(crowd.peace){
     const now=performance.now();
     repeats=kind===lastCommand&&now-lastAt<4000?repeats+1:1;
@@ -444,10 +446,79 @@ document.getElementById('flair').onclick=()=>{
 function onShow(label){
   radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，七号！往上看，再往上！'})[label]);
 };
+field=pulseField(scene,unit,(id,point,chain)=>{
+  sound(listener(camera,point),id===2?1:.78,{note:id});
+  state.shakeAge=0;
+  state.shakePower=Math.max(state.shakePower,id===2?.16:.042);
+  if(id===2)radio.quip(chain>=3?'嘿，三颗全亮！跟上我的拍子了嘛。':'好，再来一圈。这回换只手起。');
+});
+const pulseButtons=[...document.querySelectorAll('[data-cast]')];
+const hint=document.getElementById('pulseHint'),points=document.getElementById('pulsePoints');
+const streak=document.getElementById('pulseStreak'),clockBar=document.getElementById('pulseClock');
+let priorPeace=false,priorDrive=false;
+function refreshPulse(){
+  if(!field.active)return;
+  const label=state.paused?'已暂停':motion.buffered!==null?'已衔接':field.hint;
+  resetPulse.disabled=state.paused||motion.airborne;
+  if(hint.textContent!==label)hint.textContent=label;
+  const score='第 '+field.wave+' 组 · '+field.score;
+  if(points.textContent!==score)points.textContent=score;
+  const count=field.chain?'×'+field.chain:'';
+  if(streak.textContent!==count)streak.textContent=count;
+  clockBar.style.transform='scaleX('+field.remaining+')';
+  pulseButtons.forEach((b,i)=>{
+    b.disabled=state.paused||!field.ready(i)||motion.buffered!==null||motion.casting===i;
+    b.classList.toggle('linking',!b.disabled&&motion.linking);
+    b.classList.toggle('casting',motion.casting===i);
+    b.classList.toggle('buffered',motion.buffered===i);
+  });
+}
+function combat(on){
+  if(!motion||shortStory||on===field.active)return;
+  if(on){
+    priorPeace=crowd.peace;priorDrive=nav.driving;
+    hunting(false);patrol(false);motion.cancel();prepare();
+    if(!document.getElementById('extras').hidden)document.getElementById('more').click();
+    crowd.peace=true;radio.peace(true);
+    shell.classList.add('combat');
+    field.begin(size);
+    nav.pilot(true);
+    refreshPulse();
+  }else{
+    field.end();motion.cancel();
+    crowd.peace=priorPeace;radio.peace(priorPeace);
+    shell.classList.remove('combat');
+    nav.pilot(priorDrive);
+    hunting(false);
+  }
+}
+function cast(i){
+  if(!field.ready(i)||state.paused||motion.casting===i)return;
+  if(motion.cast(i))refreshPulse();
+}
+pulseButtons.forEach((b,i)=>b.onclick=()=>cast(i));
+document.getElementById('startPulse').onclick=()=>combat(true);
+document.getElementById('stopPulse').onclick=()=>combat(false);
+const resetPulse=document.getElementById('resetPulse');
+resetPulse.onclick=()=>{
+  if(!field.active||state.paused||motion.airborne)return;
+  motion.cancel();field.reframe();refreshPulse();transitionToPreset('wide');
+};
 const stamps=stampControls(document.querySelector('.hud-dock'),command);
 window.addEventListener('keydown',e=>{
   if(photos.reviewing||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
-  if(!e.target.matches('input,select,textarea,[contenteditable]')&&stamps.key(e.code)){
+  if(shell.classList.contains('viewActor')||shell.classList.contains('tuning')||
+      e.target.matches('input,select,textarea,[contenteditable]'))return;
+  if(e.code==='KeyK'){
+    e.preventDefault();combat(!field.active);return;
+  }
+  if(field.active){
+    const index=['KeyZ','KeyX','KeyC'].indexOf(e.code);
+    if(index>=0){e.preventDefault();cast(index);}
+    if(e.code==='KeyJ'){e.preventDefault();command('leap');}
+    return;
+  }
+  if(stamps.key(e.code)){
     e.preventDefault();return;
   }
   if(nav.pedestrian&&e.code==='KeyP'&&!e.repeat&&!e.target.matches('input,select')){
@@ -539,6 +610,7 @@ function setMap(map){
   if(motion){
     motion.cancel();
     unit.position.set(0,0,0);unit.rotation.set(0,0,0);
+    if(field.active)field.begin(size);
     motion.cancel();
     transitionToPreset('wide');
   }
@@ -690,7 +762,8 @@ gltfLoader.load(
     if(shortStory){
       crowd.peace=true;radio.peace(true);
       story=episode({scene,env,unit,camera,nav,state,sound,canvas});
-    }else if(directHero)nav.startActor();
+    }else if(new URLSearchParams(location.search).get('combat')==='1')combat(true);
+    else if(directHero)nav.startActor();
     else if(state.night)radio.enter();
     requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
   },
@@ -833,8 +906,14 @@ renderer.setAnimationLoop(() => {
     input.onReaction=radio.reaction;
     input.scripted=!!shortStory;
     input.observer=nav.pedestrian?hero?.position:null;
-    motion.update(state.paused||state.scrubbing?0:dt*state.speed,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
-    if(refresh)stamps.show(motion.stroke);
+    const step=state.paused||state.scrubbing?0:dt*state.speed;
+    if(field.active){
+      field.advance(step);
+      input.onPulse=field.sample;
+    }
+    motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
+    if(field.active)field.follow();
+    if(refresh){stamps.show(motion.stroke);refreshPulse();}
     if(nav.pedestrian){
       if(refresh)photos.cue(motion.photoPose);
       const busy=brain?.calling||motion.responding;
