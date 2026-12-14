@@ -1,3 +1,4 @@
+import {skyPose} from './skyEcho.js';
 import {corona} from './corona.js';
 import {pulseField} from './pulse.js';
 import {stampControls} from './stamps.js';
@@ -107,6 +108,7 @@ function getPresetPose(key) {
   const base = CAMERA_PRESETS[key];
   if(base.side)return legPose(base.side);
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  if(key==='wide'&&field?.far)return skyPose(unit,aspect,size);
   const pos = base.pos.clone();
   const target = base.target.clone();
   let fov = base.fov;
@@ -240,6 +242,12 @@ function transitionToPreset(key) {
   l.endTarget.copy(pose.target);
   l.startFov = camera.fov;
   l.endFov = pose.fov;
+  // Cut across opposite viewpoints instead of travelling through the rig.
+  if(key==='wide'&&l.startPos.clone().sub(unit.position).dot(l.endPos.clone().sub(unit.position))<0){
+    camera.position.copy(pose.pos);controls.target.copy(pose.target);
+    camera.fov=pose.fov;camera.updateProjectionMatrix();
+    l.active=false;
+  }
 
   if(soleCamera){
     patrol(false);
@@ -280,7 +288,7 @@ function showStats(){
   damageStats.textContent='最深压痕 '+Math.round(depth*100)+' cm'+(state.plaza?'':' · 受损 '+damaged+' 栋 · 破窗 '+shattered+' 栋');
   repair.textContent=state.plaza?'修复广场':'修复街区';
   repair.disabled=!depth&&!damaged;
-  incident.textContent='落脚 '+steps+' · 死亡 '+deaths+' · 脱险 '+escaped+' 次';
+  incident.textContent='行人 '+(crowd.people.length-deaths)+' / '+crowd.people.length+' · 落脚 '+steps+' · 死亡 '+deaths+' · 脱险 '+escaped+' 次';
 }
 function toggleMarks(on){
   crowd.stains.visible=on;
@@ -456,12 +464,15 @@ document.getElementById('flair').onclick=()=>{
 function onShow(label){
   radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，七号！往上看，再往上！'})[label]);
 };
-field=pulseField(scene,unit,(id,point,chain)=>{
+field=pulseField(scene,unit,(id,point,chain,bonus)=>{
+  if(field.far)crowd.watch(point);
   if(field.drive.active)sunKit.flare();
-  sound(listener(camera,point),id===2?1:.78,{note:id});
+  const spatial=listener(camera,point);
+  sound(field.far?{...spatial,gain:.6,delay:0}:spatial,id===2?1:.78,{note:id,bonus});
   state.shakeAge=0;
   state.shakePower=Math.max(state.shakePower,id===2?.16:.042);
-  if(id===2&&field.drive.ready)radio.quip('充满啦！点一下过载，看我把太阳拽下来！');
+  if(id===2&&bonus)radio.quip(field.drive.ready?'听到第二声了吗？日冕也准备好啦！':'我唱第一声，你接第二声。配合得不错嘛！');
+  else if(id===2&&field.drive.ready)radio.quip('充满啦！点一下过载，看我把太阳拽下来！');
   else if(id===2)radio.quip(chain>=3?'嘿，三颗全亮！跟上我的拍子了嘛。':'好，再来一圈。这回换只手起。');
 });
 const pulseButtons=[...document.querySelectorAll('[data-cast]')];
@@ -502,22 +513,35 @@ function solarHud(){
 function refreshPulse(){
   if(!field.active)return;
   solarHud();
-  const label=state.paused?'已暂停':motion.buffered!==null?'已衔接':field.drive.ready?'日冕就绪':field.hint;
+  const label=state.paused?'已暂停':field.far?field.hint:motion.buffered!==null?'已衔接':field.drive.ready?'日冕就绪':field.hint;
   resetPulse.disabled=state.paused||motion.airborne;
   if(hint.textContent!==label)hint.textContent=label;
-  const score='第 '+field.wave+' 组 · '+field.score;
+  const score=(field.far?'远场 ':'第 ')+field.wave+' 组 · '+field.score;
   if(points.textContent!==score)points.textContent=score;
   const count=field.chain?'×'+field.chain:'';
   if(streak.textContent!==count)streak.textContent=count;
   clockBar.style.transform='scaleX('+field.remaining+')';
   pulseButtons.forEach((b,i)=>{
-    b.disabled=state.paused||!field.ready(i)||motion.buffered!==null||motion.casting===i;
+    const replay=field.repeatable===i;
+    b.disabled=state.paused||(!replay&&(!field.ready(i)||motion.buffered!==null||motion.casting===i));
+    b.classList.toggle('repeatable',replay);
     b.classList.toggle('linking',!b.disabled&&motion.linking);
     b.classList.toggle('casting',motion.casting===i);
     b.classList.toggle('buffered',motion.buffered===i);
   });
 }
-function combat(on){
+const rangeSwitch=document.getElementById('rangeSwitch');
+function setField(far){
+  shell.classList.toggle('farEcho',far);
+  rangeSwitch.textContent=(far?'切换近场':'切换远场')+' · 重新计分';
+  field.begin(size,far);
+}
+rangeSwitch.onclick=()=>{
+  if(!field.active||motion.airborne)return;
+  motion.cancel();setField(!field.far);
+  transitionToPreset('wide');refreshPulse();
+};
+function combat(on,far=false){
   if(!motion||shortStory||on===field.active)return;
   if(on){
     preview(false);
@@ -526,24 +550,27 @@ function combat(on){
     if(!document.getElementById('extras').hidden)document.getElementById('more').click();
     crowd.peace=true;radio.peace(true);
     shell.classList.add('combat');
-    field.begin(size);
+    setField(far);
     nav.pilot(true);
     refreshPulse();
   }else{
     field.end();motion.cancel();
     crowd.peace=priorPeace;radio.peace(priorPeace);
-    shell.classList.remove('combat');
+    shell.classList.remove('combat','farEcho');
     nav.pilot(priorDrive);
     if(!priorDrive&&framedWide)transitionToPreset('wide');
     hunting(false);
   }
 }
 function cast(i){
-  if(!field.ready(i)||state.paused||motion.casting===i)return;
+  if(state.paused)return;
+  if(field.repeat(i)){refreshPulse();return;}
+  if(!field.ready(i)||motion.casting===i)return;
   if(motion.cast(i))refreshPulse();
 }
 pulseButtons.forEach((b,i)=>b.onclick=()=>cast(i));
 document.getElementById('startPulse').onclick=()=>combat(true);
+document.getElementById('startEcho').onclick=()=>combat(true,true);
 document.getElementById('stopPulse').onclick=()=>combat(false);
 const resetPulse=document.getElementById('resetPulse');
 resetPulse.onclick=()=>{
@@ -555,6 +582,9 @@ window.addEventListener('keydown',e=>{
   if(photos.reviewing||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   if(shell.classList.contains('viewActor')||shell.classList.contains('tuning')||
       e.target.matches('input,select,textarea,[contenteditable]'))return;
+  if(e.code==='KeyL'&&!field.active){
+    e.preventDefault();combat(true,true);return;
+  }
   if(e.code==='KeyK'){
     e.preventDefault();combat(!field.active);return;
   }
@@ -657,7 +687,7 @@ function setMap(map){
   if(motion){
     motion.cancel();
     unit.position.set(0,0,0);unit.rotation.set(0,0,0);
-    if(field.active)field.begin(size);
+    if(field.active)field.begin(size,field.far);
     motion.cancel();
     transitionToPreset('wide');
   }
@@ -810,7 +840,7 @@ gltfLoader.load(
     if(shortStory){
       crowd.peace=true;radio.peace(true);
       story=episode({scene,env,unit,camera,nav,state,sound,canvas});
-    }else if(new URLSearchParams(location.search).get('combat')==='1')combat(true);
+    }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);
     else if(state.night)radio.enter();
@@ -957,9 +987,12 @@ renderer.setAnimationLoop(() => {
     input.observer=nav.pedestrian?hero?.position:null;
     const step=state.paused||state.scrubbing?0:dt*state.speed;
     if(field.active){
+      const previous=field.wave;
       field.advance(step);
+      if(field.far&&previous!==field.wave&&framedWide)transitionToPreset('wide');
       input.onPulse=field.sample;
       input.overdrive=field.drive.active;
+      input.far=field.far;
     }
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
     if(field.active)field.follow();
@@ -1067,7 +1100,7 @@ renderer.setAnimationLoop(() => {
   if(!state.paused){
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
-    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible);
+    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera);
     if(pleading)radio.appeal();
     if(!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);

@@ -1,8 +1,8 @@
 import * as T from 'three';
 
-import {crossings} from './traffic.js';
+import {footpaths,streetStart} from './footpaths.js';
 import {considerAppeal,appealPose,resetAppeal} from './appeal.js';
-import {dress} from './crew.js';
+import {pedestrianDetail} from './pedestrianDetail.js';
 const palette=[0xe79d32,0x237d87,0xae4553,0x687284,0x3760a3,0xcab799];
 const navy=0x172437;
 function joint(parent,x,y,z){
@@ -13,22 +13,20 @@ function joint(parent,x,y,z){
 
 // Logical joints live outside the scene. Each shape shares one draw call across the street.
 export function crowd(group,compact,solo=false){
-  const count=solo?1:compact?10:18;
+  const count=solo?1:compact?24:48;
   const lists={round:[],box:[],coat:[],canopy:[],shade:[]};
-  let accessory=false;
+  let accessory=false,owner=0;
   function part(kind,parent,color,x,y,z,w,h,d){
     const obj=joint(parent,x,y,z);
     obj.scale.set(w,h,d);
-    lists[kind].push({obj,color,accessory});
+    lists[kind].push({obj,color:new T.Color(color),accessory,owner});
     return obj;
   }
   const anchor=new T.Vector3();
   const people=Array.from({length:count},(_,i)=>{
-    const root=new T.Object3D(), side=i%2?1:-1;
-    const cross=[2,3,6,7].includes(i);
-    const lane=side*(13.18+Math.floor(i/2)%2*1.58);
-    const x=cross?side*6:lane,z=cross?crossings[i<6?0:1]+side*.72:((i*17+48)%60)-30;
-    const dir=i%4<2?-1:1;
+    owner=i;
+    const root=new T.Object3D();
+    const {x,z,cross,dir,stripe}=streetStart(i);
     root.position.set(x,0,z);
     root.rotation.y=cross?dir*Math.PI/2:dir<0?Math.PI:0;
     root.scale.setScalar(i===0?1:.94+((i*7)%13)*.01);
@@ -75,7 +73,7 @@ export function crowd(group,compact,solo=false){
     }
     const shade=part('shade',root,0x000000,0,.019,0,.61,.012,.87);
     accessory=false;
-    return {variant:i,cooldown:0,encounters:0,appeal:null,gear,press,shade,dead:false,age:0,root,hip,body,head,limbs,umbrella,cross,dir,phase:i,panic:0,delay:0,look:0,pace:1.12+i%5*.087};
+    return {variant:i,stripe,trips:0,glance:0,cooldown:0,encounters:0,appeal:null,gear,press,shade,dead:false,age:0,root,hip,body,head,limbs,umbrella,cross,dir,phase:i,panic:0,delay:0,look:0,pace:1.12+i%5*.087};
   });
   const shapes={round:new T.SphereGeometry(.5,8,6),box:new T.BoxGeometry(),
     coat:new T.CylinderGeometry(.44,.5,1,10),canopy:new T.CylinderGeometry(.105,.5,1,12),
@@ -86,21 +84,32 @@ export function crowd(group,compact,solo=false){
     const mesh=new T.InstancedMesh(shapes[key],mat,list.length);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled=false;
-    list.forEach(({color},i)=>mesh.setColorAt(i,new T.Color(color)));
+    list.forEach(({color},i)=>mesh.setColorAt(i,color));
     group.add(mesh);
-    return {mesh,list};
+    return {mesh,list,slots:list.slice()};
   });
+  const paths=footpaths(people),detail=pedestrianDetail(group,people,compact,solo);
   if(typeof window!=='undefined'){
     fetch(new URL('../assets/crew.bin',import.meta.url)).then(r=>r.arrayBuffer()).then(data=>{
-      dress(group,people,data);
-      for(const draw of draws){
-        draw.list=draw.list.filter(item=>item.accessory);
-        draw.mesh.count=draw.list.length;
-        draw.list.forEach(({color},i)=>draw.mesh.setColorAt(i,new T.Color(color)));
-        draw.mesh.instanceColor.needsUpdate=true;
-      }
-      update(0,new T.Vector3());
+      detail.load(data);
+      detail.select(0);
+      draw();
     }).catch(error=>console.warn('Using fallback crowd',error));
+  }
+  function draw(){
+    for(const {mesh,list,slots} of draws){
+      let n=0,changed=false;
+      for(const item of list){
+        if(!item.accessory&&people[item.owner].detail)continue;
+        if(slots[n]!==item){
+          mesh.setColorAt(n,item.color);slots[n]=item;changed=true;
+        }
+        mesh.setMatrixAt(n++,item.obj.matrixWorld);
+      }
+      mesh.count=n;
+      if(changed)mesh.instanceColor.needsUpdate=true;
+      mesh.instanceMatrix.needsUpdate=true;
+    }
   }
   const stats={steps:0,deaths:0,escaped:0};
   const stains=new T.InstancedMesh(new T.CircleGeometry(1,10),new T.MeshBasicMaterial({
@@ -209,10 +218,22 @@ export function crowd(group,compact,solo=false){
       const delta=p.cross?v.x-x:v.z-z;
       p.dir=delta>=0?1:-1;
       p.panic=Math.max(p.panic,1.4+2*(1-dist/radius));
-      p.delay=.17;
+      p.delay=.09+(p.variant%5)*.02;
     }
   }
-  function update(dt,unit,feet=[],scale=1,flow=null,rain=true){
+  // Stagger a short glance towards the light show. Never stop a crossing
+  // or interrupt an existing reaction to perform a spectator animation.
+  function watch(point){
+    if(!peace)return;
+    for(const p of people){
+      if(p.dead||p.locked||p.panic||p.cross||p.glance>0||p.variant%4===1)continue;
+      p.glance=1.8+(p.variant%6)*.08;
+      p.skyX=point.x;p.skyZ=point.z;
+    }
+  }
+  function update(dt,unit,feet=[],scale=1,flow=null,rain=true,camera=null){
+    detail.select(dt,camera);
+    if(!solo)paths.plan();
     stains.count=0;
     let started=false;
     let available=3;
@@ -239,7 +260,7 @@ export function crowd(group,compact,solo=false){
         root.updateMatrixWorld(true);
         continue;
       }
-      const v=root.position,key=cross?'x':'z', limit=cross?14.5:32;
+      const v=root.position,key=cross?'x':'z';
       const dx=unit.x-v.x,dz=unit.z-v.z, distance=Math.hypot(dx,dz);
       if(p.panic>0&&p.panic<=dt)stats.escaped++;
       p.panic=Math.max(0,p.panic-dt);p.delay=Math.max(0,p.delay-dt);
@@ -272,21 +293,24 @@ export function crowd(group,compact,solo=false){
       }
       p.greeting=peace&&!p.panic?Math.max(0,(p.greeting||0)-dt):0;
       const reply=T.MathUtils.smoothstep(p.greeting,0,.32)*(1-T.MathUtils.smoothstep(p.greeting,1.9,2.42));
-      const run=p.panic>0, watch=!run&&(distance<19||reply>0);
+      const run=p.panic>0;
+      p.glance=peace&&!run&&!p.cross&&!reply?Math.max(0,p.glance-dt):0;
+      const sky=T.MathUtils.smoothstep(p.glance,0,.36)*(1-T.MathUtils.smoothstep(p.glance,1.46,1.8));
+      const watch=!run&&(distance<19||reply>0||sky>0);
       p.look=T.MathUtils.damp(p.look,watch?1:0,5,dt);
       let speed=reacting||solo||reply>0||p.delay>0?0:run?4.25:p.pace*(1-.38*p.look);
+      if(!solo)speed*=p.clearance*(1-.8*sky);
       if(flow&&cross)speed=flow.crossingSpeed(p,speed,dt);
       p.waiting=!!flow&&cross&&!speed&&!reply&&!p.delay&&Math.abs(v.x)>11.8;
       p.still=T.MathUtils.damp(p.still||0,speed===0?1:0,12,dt);
-      v[key]+=speed*dt*p.dir;
-      if(Math.abs(v[key])>=limit){p.dir=-Math.sign(v[key]);v[key]=Math.sign(v[key])*(limit-.001);}
+      if(!solo)paths.walk(p,dt,speed);
       const target=reacting||solo||reply>0?Math.atan2(dx,dz):cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0;
       const yaw=root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-11*dt));
-      const gaze=Math.atan2(dx,dz)-root.rotation.y;
+      const gaze=(sky?Math.atan2(p.skyX-v.x,p.skyZ-v.z):Math.atan2(dx,dz))-root.rotation.y;
       head.rotation.y=T.MathUtils.clamp(Math.atan2(Math.sin(gaze),Math.cos(gaze)),-1.12,1.12)*p.look;
-      head.rotation.x=-.6*p.look;
-      p.phase+=dt*(run?12.6:5.6*speed);
+      head.rotation.x=-.6*p.look-.53*sky;
+      p.phase+=dt*speed*(run?2.96:5.6);
       const wave=Math.sin(p.phase)*(1-p.still), flinch=p.delay/.17;
       let support=0;
       body.rotation.x=(run?.31:.055)+.34*flinch;
@@ -301,6 +325,10 @@ export function crowd(group,compact,solo=false){
         support=Math.max(support,.414*Math.cos(a)+.458*Math.cos(b)+.048*Math.sin(b)+.132*Math.abs(Math.sin(b)));
         arm.rotation.x=umbrella&&rain&&s===1?.16:-swing*(run?.78:.37);
         elbow.rotation.x=umbrella&&rain&&s===1?-1.47:run?-1.24:-.28;
+        if(s===-1&&sky){
+          arm.rotation.x-=sky*1.06;
+          elbow.rotation.x-=sky*(1.63+.14*Math.sin(p.phase));
+        }
         if(s===-1&&reply){
           arm.rotation.x-=reply*1.4;
           elbow.rotation.x-=reply*(1.18+.37*Math.sin(12*p.greeting));
@@ -314,15 +342,12 @@ export function crowd(group,compact,solo=false){
     const live=people.find(p=>!p.dead);
     if(live){anchor.copy(live.root.position);anchor.y=2.19;}
     else anchor.set(0,-10000,0);
-    for(const {mesh,list} of draws){
-      list.forEach(({obj},i)=>mesh.setMatrixAt(i,obj.matrixWorld));
-      mesh.instanceMatrix.needsUpdate=true;
-    }
+    draw();
     return started;
   }
   function clearReactions(){
     for(const p of people){if(p.appeal)resetAppeal(p);p.cooldown=0;}
   }
   update(0,new T.Vector3());
-  return {clearReactions,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
+  return {clearReactions,map:paths.map,setDetail:detail.setLevel,watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
 }

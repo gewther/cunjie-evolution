@@ -133,5 +133,63 @@ for(const hz of [10,30,60,120])for(const spec of Object.values(profiles)){
   assert.equal(d.energy,25);
   field.reframe();assert(!d.ready&&d.energy===0&&field.score===0);
   field.end();
+  // Long phrases use the same real skeleton and freeze while the game is paused.
+  field.begin(size,true);input.far=true;
+  const relay=scene.getObjectByName('SkyEcho');
+  assert(!relay.visible&&field.far);
+  const {skyPose}=await import(asset('src/skyEcho.js'));
+  const crystals=layer.children.slice(0,3);
+  for(const aspect of [.41,.65,1,2.3]){
+    const {pos,target,fov}=skyPose(unit,aspect,size);
+    const camera=new T.PerspectiveCamera(fov,aspect,.08,600);
+    camera.position.copy(pos);camera.lookAt(target);camera.updateMatrixWorld();
+    for(const g of crystals){
+      const v=g.position.clone().project(camera);
+      assert(Math.abs(v.x)<.8&&v.y>0&&v.y<.75&&v.z<1,'crystal outside camera');
+    }
+  }
+  const priorHits=hits.length,priorSteps=steps.length;
+  assert(motion.cast(0));advance(.76);
+  assert(relay.visible&&field.repeatable===0&&!field.score&&!field.drive.energy);
+  assert(field.repeat(0)&&!field.repeat(0)&&!field.repeat(2));
+  assert(motion.cast(1));
+  const paused=relay.children[1].position.clone();
+  for(let i=0;i<60;i++)tick(0);
+  assert.equal(paused.distanceTo(relay.children[1].position),0);
+  advance(.58);
+  assert.equal(field.score,180);assert.equal(field.drive.energy,25);
+  advance(1.1);
+  assert.equal(field.repeatable,1);assert(!field.ready(2));
+  advance(.65);
+  assert(field.ready(2)&&motion.cast(2));
+  advance(1.12);
+  assert(field.repeat(2));advance(.8);
+  assert.equal(field.score,180+175+430);
+  assert.equal(hits.length,priorHits+3);
+  assert.equal(steps.length,priorSteps);
+  assert(field.drive.ready&&field.drive.activate());
+  advance(1.1);
+  assert(field.wave===2&&motion.cast(0));
+  advance(.65);
+  assert(field.repeatable===0&&field.repeat(0));
+  advance(.62);
+  assert.equal(field.score,785+2*(100+75+80));
+  assert(motion.cast(1));advance(.75);
+  assert(relay.visible);
+  motion.cancel();field.reframe();advance(1);
+  assert(!relay.visible&&!field.score&&!field.drive.energy&&!field.drive.active);
+  unit.rotation.y+=Math.PI;motion.cancel();
+  assert(motion.cast(1));advance(1.7);
+  assert(!field.score&&field.hint.includes('偏离'));
+  field.reframe();
+  assert(motion.cast(1));advance(.88);
+  assert(relay.visible);motion.cancel();field.end();
+  field.begin(size);input.far=false;
+  advance(1.2);
+  assert(!field.far&&!relay.visible&&!field.score&&!field.repeat(1));
+  assert(motion.cast(0));advance(.5);
+  assert.equal(field.score,100);
+  assert.equal(steps.length,priorSteps);
+  field.end();
 }
-console.log('Starstring: 4 simulation rates × 5 rig profiles with GLB idle track passed');
+console.log('Starstring close and far: 4 simulation rates × 5 rig profiles with GLB idle track passed');

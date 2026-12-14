@@ -755,7 +755,8 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 }
 
 /* Starstring replaces the action row while the pilot remains in control. */
-#startPulse {width:100%;margin-bottom:8px;min-height:40px;justify-content:center;color:#bffaff;border-color:#51bdcc88;background:linear-gradient(105deg,#0c3e4f,#272241)}
+.fields {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+#startPulse,#startEcho {width:100%;min-height:40px;justify-content:center;color:#bffaff;border-color:#51bdcc88;background:linear-gradient(105deg,#0c3e4f,#272241)}
 #pulseBar,[data-cast],.combat :is(#fun,#hunt,#more,#sprint,#walk,#drive,#tune,#curb,#showActor,#huntStatus,.scale-pins,[data-motion=heavy],[data-cam=sole]) {display:none!important}
 #viewportShell.combat #pulseBar {display:flex!important;align-items:center;position:relative;padding-bottom:6px;margin-bottom:7px;gap:6px;white-space:nowrap;color:#e5fcff;font-size:12px;font-variant-numeric:tabular-nums}
 #pulseBar button {border:1px solid #95cce345;background:#102132;border-radius:8px;color:#cedfea;min-height:34px;padding:0 9px;touch-action:manipulation}
@@ -799,4 +800,18 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
   #viewportShell.combat .hud-dock{width:calc(100vw - 18px - var(--safe-left) - var(--safe-right));padding:7px}
   #viewportShell.combat .maneuvers button{min-width:0;padding:0 2px}
   #viewportShell.combat .maneuvers{gap:3px}
+}
+#startEcho {background:linear-gradient(110deg,#33214f,#1d2f5b);border-color:#b5a1ff97;color:#f5edff}
+#rangeSwitch {display:none}
+.combat #rangeSwitch {display:flex;width:100%;justify-content:center;margin-bottom:6px;border-color:#7588cc;color:#e6e5ff}
+#viewportShell.farEcho [data-cast].repeatable {
+  opacity:1;box-shadow:0 0 12px var(--tone),inset 0 0 0 2px #fff;
+  background:var(--tone);color:#101833;outline:1px solid var(--tone);outline-offset:2px
+}
+.farEcho #pulseHint {color:#ffdda1;font-weight:600}
+.farEcho .hud-dock {border-color:#ad9afa7d;background:linear-gradient(120deg,#151b30f5,#19162df5)}
+@media(max-width:375px){
+  #viewportShell.farEcho #pulseBar {gap:3px}
+  #viewportShell.farEcho #pulsePoints {font-size:11px}
+  #viewportShell.farEcho #pulseBar button {padding:0 5px}
 }

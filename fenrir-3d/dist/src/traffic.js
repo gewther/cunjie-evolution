@@ -70,7 +70,10 @@ export function traffic(compact){
     if(Math.abs(pos.x)<kerb&&speed>0)speed=Math.max(speed,1.65);
     for(const c of cars){
       const dx=(c.x-pos.x)*p.dir;
-      if(dx>0&&dx<1.85&&occupied(c,pos.z))return 0;
+      // The signal tests the whole stripe. A walker tests their own
+      // lane with less clearance than a stopped car's 4.1 m yielding gap.
+      // Otherwise both wait forever even after the light has changed.
+      if(dx>0&&dx<1.85&&Math.abs(c.z-pos.z)<3.65)return 0;
     }
     return speed;
   }

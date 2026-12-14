@@ -35,11 +35,13 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     if(caller){
       const {distance,angle}=view(caller);
       // Stop short of the viewer. Bound the approach near district edges.
-      if(age<16 && (Math.abs(angle)>.27 || (distance>15*scale && age<11))){
+      if(age<16 && (Math.abs(angle)>.27 || ((distance>15*scale||distance<11*scale) && age<11))){
         age++;
         status=Math.abs(angle)>.45?'转向你':'向你走来';
         return {turn:Math.max(-1,Math.min(1,angle/.54)),
-          forward:Math.abs(angle)>.45?0:clamp((distance-13*scale)/stride)};
+          // A call can arrive just after a new step started. Back up
+          // if that committed step brought the torso too close for a photo.
+          forward:Math.abs(angle)>.45?0:Math.max(-1,Math.min(1,(distance-13*scale)/stride))};
       }
       if(braking)return {turn:0,forward:0};
       const spectator=caller;

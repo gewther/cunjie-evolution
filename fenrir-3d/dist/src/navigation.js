@@ -127,7 +127,8 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     el('drive').setAttribute('aria-pressed',String(on));
     if(on){
       transitionToPreset('wide');
-      if(shell.classList.contains('combat'))tip(matchMedia('(pointer: coarse)').matches?'弧光、飞星后接共鸣 · 按键亮边时接招加分':'Z / X 后接 C · 亮边时接招加分 · K 退出');
+      if(shell.classList.contains('farEcho'))tip(matchMedia('(pointer: coarse)').matches?'光带飞行时再点同一招，接出回响':'Z / X 后接 C · 光带飞行时再按同键触发回响');
+      else if(shell.classList.contains('combat'))tip(matchMedia('(pointer: coarse)').matches?'弧光、飞星后接共鸣 · 按键亮边时接招加分':'Z / X 后接 C · 亮边时接招加分 · K 退出');
       else tip(matchMedia('(pointer: coarse)').matches?'推杆时点跃步可侧跳，松杆后点跃步原地跳':'WASD 移动 · Shift 跑 · J 跃步 · 空格踩踏 · G 横碾 · B 后拖');
     }
   }
