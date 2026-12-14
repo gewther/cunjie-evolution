@@ -23,7 +23,12 @@
       <button id="actorRate" class="pill-btn" title="切换播放速度">1×</button></div>
     </section>
     <div id="underHUD" hidden>
+      <div id="lastSignal" hidden>
+        <div class="vitals"><b>07　/　信使</b><span id="pulseRead"></span></div>
+        <div id="lastWords" aria-live="polite"></div>
+      </div>
       <span id="underLabel"></span>
+      <button type="button" class="pill-btn" id="underAudio">开声音</button>
       <button type="button" class="pill-btn" id="underPause">暂停</button>
       <button type="button" class="pill-btn" id="underExit">退出</button>
     </div>
@@ -115,6 +120,7 @@
           <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
           <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
           <button class="pill-btn" id="underStart" type="button">脚下视角 · 第一人称免伤</button>
+          <button class="pill-btn" id="lastStart" type="button">最后的信号 · 第一人称死亡结局</button>
           <button id="replayArrival" type="button" class="pill-btn">重开并播放「降临」</button>
           <label class="quality">场景<select id="place"><option value="avenue">晴昼大道</option><option value="night">雨夜街区</option><option value="day">晴昼广场</option></select></label>
           <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button>

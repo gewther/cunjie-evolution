@@ -129,6 +129,16 @@ export function foley(btn,reactions){
       src.onended=()=>active.delete(src);
       src.start(t+offset,start,length);
     }
+    if(cue==='heart'){
+      layer('tone',103,53,.19,.19);
+      layer('tone',84,45,.12,.16,.125);
+      return;
+    }
+    if(cue==='signal'){
+      layer('tone',740,740,.065,1.15);
+      layer('bandpass',2450,480,.16,.27);
+      return;
+    }
     if(cue){
       if(!clips[cue])return;
       if(atlas)sample(cue,.77,cue==='lock'?.74:cue==='open'?1:.83);

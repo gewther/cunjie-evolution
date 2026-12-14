@@ -47,7 +47,24 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
   assert(!motion.busy);
   assert.deepEqual(contacts,['under']);
   assert.equal(+canvas.style.opacity,1);
-  motion.underfoot(()=>true);motion.update(3,input,false);motion.cancel();
+  for(let retry=0;retry<2;retry++){
+    const last=motion.underfoot(()=>true,true);
+    for(let i=0;i<18*hz;i++){
+      motion.restore();motion.update(1/hz,input,false);
+      const ankle=last.foot.getWorldPosition(new T.Vector3());
+      frameUnder(last,ankle,scale,0,camera,target,canvas);
+      if(last.elapsed<15.49)assert(!last.contact);
+      if(last.elapsed>15.51)assert(last.contact&&+canvas.style.opacity===0);
+      if(i===11*hz){
+        const a=last.elapsed;
+        motion.restore();motion.update(0,input,false);
+        assert.equal(a,last.elapsed);
+      }
+    }
+    assert(!motion.busy&&last.contact);
+    assert.equal(contacts.length,2+retry);
+  }
+  motion.underfoot(()=>true,true);motion.update(3,input,false);motion.cancel();
   assert(!motion.busy);
 }
 console.log('Immersive view: scale, occlusion, contact, pause, abort and recovery PASS');

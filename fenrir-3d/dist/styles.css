@@ -868,3 +868,13 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #underHUD:not([hidden]){display:flex;align-items:center;gap:8px;position:absolute;z-index:35;bottom:calc(var(--safe-bottom) + 16px);left:50%;transform:translateX(-50%);padding:6px;border-radius:18px;background:#061420e8;white-space:nowrap}
 #underHUD button{min-height:44px}
 #underLabel{min-width:5em;text-align:center;color:#97efff;font-size:14px}
+#panel #lastStart{width:100%;margin-bottom:8px;color:#ffbf9c;border-color:#915549}
+.combat #panel #lastStart{display:none}
+#lastSignal:not([hidden]){position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 29%,rgba(28,4,8,var(--shade,.1)))}
+#underHUD.fatal{transform:none;left:0;right:0;justify-content:center;background:transparent}
+#lastSignal .vitals{position:absolute;top:calc(var(--safe-top) + 20px);left:5%;right:5%;display:flex;justify-content:space-between;color:#ffe1cd;letter-spacing:.12em;text-shadow:0 1px 4px #000;font:600 14px monospace}
+#lastWords{position:absolute;bottom:26%;left:50%;transform:translateX(-50%);color:#fff;text-shadow:0 1px 5px black;font-size:clamp(13px,3vw,18px)}
+#lastSignal.ended #lastWords{bottom:48%;font-size:clamp(21px,5vw,34px);letter-spacing:.12em;color:#ffd0b8}
+#underHUD>*:not(#lastSignal){position:relative}
+#underHUD:not(.fatal) #underAudio{display:none}
+@media(max-width:420px){#underHUD.fatal button{padding:0 9px;font-size:13px}#underHUD.fatal{gap:5px}}
