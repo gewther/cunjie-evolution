@@ -14,7 +14,29 @@ export function listener(camera,p){
   };
 }
 
-export function foley(btn){
+// Seconds in the mono atlas. Gaps isolate adjacent attacks when pitching down.
+const clips={
+  drive:[0,.465],open:[.565,.586],grip:[1.251,.347],lock:[1.6983,.452],
+  rattle:[2.2508,.773],thud:[3.124,.308],chip:[3.532,.214],bell:[3.8461,.985],
+  gasp:[4.932,.249],cry:[5.2817,.175]
+};
+export function foley(btn,reactions){
+  let atlas,loading,people=true,alternate=false,nextVoice=0;
+  const active=new Set();
+  if(reactions)reactions.onclick=()=>{
+    people=!people;
+    reactions.setAttribute('aria-pressed',String(people));
+    reactions.textContent=people?'人声反应 · 开':'人声反应 · 关';
+    if(!people)for(const src of active)if(src.reaction)src.stop();
+  };
+  function load(){
+    if(atlas||loading||!ctx.decodeAudioData)return;
+    loading=fetch(new URL('../assets/foley.mp3',import.meta.url))
+      .then(r=>{if(!r.ok)throw Error('Missing audio');return r.arrayBuffer();})
+      .then(data=>ctx.decodeAudioData(data))
+      .then(buffer=>{atlas=buffer;})
+      .catch(()=>{loading=null;}); // Keep procedural layers if decoding fails.
+  }
   let ctx,noise,enabled=false,street;
   // Fixed-size ambience, created only after the player enables audio in
   // the blackout chapter. Keep the rain when the last machine stops.
@@ -52,12 +74,17 @@ export function foley(btn){
         for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       }
       enabled=!enabled;
-      if(enabled)await ctx.resume();else await ctx.suspend();
+      if(enabled){load();await ctx.resume();}
+      else{
+        for(const src of active)src.stop();
+        active.clear();nextVoice=0;
+        await ctx.suspend();
+      }
       btn.textContent=enabled?'机械音 · 开':'机械音 · 关';
       btn.setAttribute('aria-pressed',String(enabled));
     }catch{enabled=false;btn.textContent='声音不可用';}
   };
-  return function sound(spatial,power,{slide=false,pull=false,landing=false,incoming=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
+  return function sound(spatial,power,{cue,hits=0,slide=false,pull=false,landing=false,incoming=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
     if(!enabled||ctx.state!=='running')return;
     if(streetMask!==undefined){
       if(!street)street=streetSound();
@@ -89,6 +116,24 @@ export function foley(btn){
       gain.gain.linearRampToValueAtTime(volume,start+.009);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
       src.start(start);src.stop(end+.01);
+    }
+    function sample(key,level,rate,offset=0,reaction=false){
+      if(!atlas||active.size>=8)return;
+      const [start,length]=clips[key];
+      const src=ctx.createBufferSource(),amp=ctx.createGain();
+      src.buffer=atlas;src.playbackRate.value=rate;
+      src.reaction=reaction;
+      amp.gain.value=level;
+      src.connect(amp).connect(output);
+      active.add(src);
+      src.onended=()=>active.delete(src);
+      src.start(t+offset,start,length);
+    }
+    if(cue){
+      if(!clips[cue])return;
+      if(atlas)sample(cue,.77,cue==='lock'?.74:cue==='open'?1:.83);
+      else layer('bandpass',cue==='open'?490:1350,270,.16,.24);
+      return;
     }
     if(incoming){
       layer('bandpass',2700,380,.27,1.56);
@@ -136,12 +181,21 @@ export function foley(btn){
       return;
     }
     if(slide){
+      sample('rattle',.48,pull?.72:1.05);
       const span=pull?.7+.78*power:.34+.36*power;
       layer('bandpass',wet?1350:690,pull?128:235,.3,span);
       layer('lowpass',pull?440:260,85,.21,span*.79,.075);
       if(pull)layer('bandpass',wet?1610:770,260,.15,span*.5,span*.42);
       return;
     }
+    if(hits&&people&&t>=nextVoice){
+      nextVoice=t+1.45;
+      alternate=!alternate;
+      sample(alternate?'gasp':'cry',.48,1,.045,true);
+    }
+    if(landing)sample('bell',.32,.61,.08);
+    else if(power>=.5)sample('thud',.75,.88-.14*Math.min(power,1.3));
+    if(broken)sample('chip',.35,1.06,.13);
     if(landing){
       layer('tone',78,26,.27,.81,.055);
       layer('bandpass',460,920,.14,.31,.17);

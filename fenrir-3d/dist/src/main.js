@@ -19,6 +19,7 @@ import {plumes} from './plume.js';
 import {foley,listener} from './foley.js';
 import {scuffs,sweepSole} from './scuff.js';
 import {hunt} from './hunt.js';
+import {voices} from './voices.js';
 import {dialogue} from './radio.js';
 import {bodyRig,installPanel} from './body.js';
 import {createMotion} from './motion.js';
@@ -224,7 +225,9 @@ function setActiveButton(selector, attrName, activeValue) {
   });
 }
 
-const radio=dialogue();
+const voice=voices(document.getElementById('speech'),document.getElementById('temper'));
+const radio=dialogue(voice);
+document.addEventListener('visibilitychange',()=>voice.pause(document.hidden||state.paused));
 const photos=photoMode(canvas,camera,unit);
 const hero=shortStory?null:courier(scene,env.wear.heightAt);
 state.hero=hero;
@@ -318,7 +321,7 @@ repair.onclick=()=>{
   env.wear.reset();fx.clear();mist.clear();showStats();
   renderer.shadowMap.needsUpdate=true;
 };
-const sound=foley(document.getElementById("foley"));
+const sound=foley(document.getElementById("foley"),document.getElementById("crowdSound"));
 function scrape(foot,from,to,first,stroke,g){
   const k=size.scale*size.foot;
   const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
@@ -334,6 +337,9 @@ function scrape(foot,from,to,first,stroke,g){
   if(from.distanceTo(to)>.004*k){
     state.shakePower=Math.max(state.shakePower,.09*stroke.power*listener(camera,to).vibration);
   }
+}
+function mechanism(cue){
+  sound(listener(camera,unit.position),.9,{cue});
 }
 function impact(foot,power,event){
   const point=foot.getWorldPosition(new THREE.Vector3());
@@ -356,7 +362,7 @@ function impact(foot,power,event){
   state.shakeAge=0;
   const recoil=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
   state.shakePower=event==='leap'?Math.max(state.shakePower,recoil):recoil;
-  if(!pair)sound(spatial,power,{wet,broken,plaza:state.plaza,landing:event==='leap'||event==='rage'&&power>1.2});
+  if(!pair)sound(spatial,power,{wet,broken,hits,plaza:state.plaza,landing:event==='leap'||event==='rage'&&power>1.2});
   if(event==='brake')mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   const spray=wet&&env.pooled(point.x,point.z);
   if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
@@ -481,7 +487,7 @@ function command(kind){
       finish:point=>{
         showStats();
         sound(listener(camera,point),.72,{corona:true});
-        radio.quip('咔哒。听见锁扣的声音了吗？');
+        radio.quip('咔哒。听见锁扣的声音了吗？',true);
       }});
     return;
   }
@@ -649,6 +655,7 @@ document.querySelectorAll('.cam-btn').forEach((btn) => {
 
 pauseBtn.addEventListener('click', () => {
   state.paused = !state.paused;
+  voice.pause(state.paused||document.hidden);
   pauseBtn.classList.toggle('is-active', state.paused);
   pauseBtn.setAttribute('aria-pressed', String(state.paused));
   pauseGlyph.textContent = state.paused ? '▶' : '❚❚';
@@ -700,6 +707,7 @@ document.getElementById('replayArrival').onclick=()=>{
   location.search=new URLSearchParams({map:place.value,intro:'drop'}).toString();
 };
 function setMap(map){
+  voice.stop();
   if(motion?.stroke==="devour")motion.cancel();
   fx.clear();mist.clear();state.shakePower=0;
   place.value=map;
@@ -1063,6 +1071,7 @@ renderer.setAnimationLoop(() => {
     input.brain=story?.brain??brain;
     input.plaza=state.plaza;
     input.onShow=onShow;
+    input.onMechanism=mechanism;
     input.onReaction=radio.reaction;
     input.scripted=!!shortStory;
     input.observer=nav.pedestrian?hero?.position:null;

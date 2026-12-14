@@ -62,8 +62,9 @@ for(const hz of [30,60,120]){
   const dt=1/hz;
   let finished=0,miss=0;
   const trigger=()=>gait.command('devour',2,{crowd:group,finish:()=>finished++,notify:()=>miss++});
+  const cues=[];
   const step=t=>{
-    gait.restore();gait.update(t,{turn:0,forward:0},false);
+    gait.restore();gait.update(t,{turn:0,forward:0,onMechanism:k=>cues.push(k)},false);
     group.update(t,unit.position,[],1);
   };
   for(const p of group.people)p.root.position.set(2,0,-10);
@@ -85,6 +86,7 @@ for(const hz of [30,60,120]){
     if(i===3*hz)trigger();
     if(i===Math.floor(4.48*hz))assert(target.root.position.distanceTo(halo.getWorldPosition(new T.Vector3()))<.4);
   }
+  assert.deepEqual(cues,["grip","open","grip","open","lock"]);
   assert(target.consumed&&target.culled&&target.dead&&!target.locked);
   assert(!gait.busy&&!halo.visible&&finished===1);
   assert.equal(group.stats.deaths,1);assert.equal(group.stats.steps,0);

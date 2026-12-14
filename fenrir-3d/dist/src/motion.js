@@ -814,7 +814,18 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         }
       }
       const slice=Math.min(dt,Math.max(0,until-p.time));
+      const before=p.time;
       dt-=slice;p.time+=slice;
+      if(slice>0&&input.onMechanism){
+        const crossed=t=>before<t&&p.time>=t;
+        if(p.tease){
+          if(crossed(1.38))input.onMechanism('grip');
+          if(p.devour&&crossed(3.42))input.onMechanism('open');
+          if(p.devour&&crossed(4.87))input.onMechanism('lock');
+        }else if((p.kind==='leap'||p.kind==='about'||p.kind==='heavy')&&crossed(.09)){
+          input.onMechanism('drive');
+        }
+      }
       const elapsed=p.grind?p.time-clamp(p.time-p.slideStart,0,p.extra):p.time;
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
       if(p.tease&&!p.devour){
