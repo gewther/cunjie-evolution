@@ -725,7 +725,7 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 
 /* Shared force selector for the quick stomp, double and both ground strokes. */
 .stamp-row {
-  display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr)) repeat(2,minmax(0,1.45fr));
+  display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr)) repeat(3,minmax(0,1.45fr));
   align-items:center;gap:4px;margin-bottom:7px;color:#abc3cf;font-size:12px
 }
 .stamp-row span {padding:0 6px}
@@ -735,6 +735,8 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 }
 .stamp-row button[aria-pressed=true] {color:#ffe3ac;border-color:#e9ac52;background:#54361e}
 .stamp-row button[data-motion] {color:#9cefff;border-color:#4992a3;background:#0b2d38}
+.stamp-row button[data-motion="rage"]{color:#ffd7b6;background:#572318;border-color:#f88757;font-weight:700}
+.stamp-row button[data-motion="rage"].executing{color:white;background:#ba391e;border-color:#ffd798}
 .stamp-row button:is(.executing,:active) {background:#177589;color:white;border-color:#acf7ff}
 #extras {max-height:calc(100dvh - 163px - var(--safe-top) - var(--safe-bottom));overflow-y:auto;overscroll-behavior:contain}
 @media(orientation:portrait){

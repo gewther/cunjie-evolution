@@ -355,7 +355,7 @@ function impact(foot,power,event){
   state.shakeAge=0;
   const recoil=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
   state.shakePower=event==='leap'?Math.max(state.shakePower,recoil):recoil;
-  if(!pair)sound(spatial,power,{wet,broken,plaza:state.plaza,landing:event==='leap'});
+  if(!pair)sound(spatial,power,{wet,broken,plaza:state.plaza,landing:event==='leap'||event==='rage'&&power>1.2});
   if(event==='brake')mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   const spray=wet&&env.pooled(point.x,point.z);
   if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
@@ -463,7 +463,8 @@ function command(kind){
   }
   hunting(false);
   prepare();
-  motion?.command(kind,stamps.level,nav.input);
+  if(kind==='rage')patrol(false);
+  motion?.command(kind,stamps.level,kind==='rage'?{people:crowd.peace?[]:crowd.people}:nav.input);
 }
 document.getElementById('flair').onclick=()=>{
   if(!motion||shortStory)return;

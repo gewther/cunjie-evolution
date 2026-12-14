@@ -109,3 +109,53 @@ console.log('force buttons, quick labels and shortcuts passed');
 
 assert(controls.key('KeyJ'));
 assert.deepEqual(calls.at(-1),['leap',2]);
+
+assert(controls.key('KeyF'));
+assert.deepEqual(calls.at(-1),['rage',2]);
+assert(moves.some(b=>b.dataset.motion==='rage'));
+for(const dt of [.21,.1,1/30,1/60,1/120])for(const sign of [-1,1]){
+  const bones=nodes.map(n=>{
+    const b=new T.Bone();
+    b.name=T.PropertyBinding.sanitizeNodeName(n.name);
+    if(n.translation)b.position.fromArray(n.translation);
+    if(n.rotation)b.quaternion.fromArray(n.rotation);
+    return b;
+  });
+  nodes.forEach((n,i)=>n.children?.forEach(j=>bones[i].add(bones[j])));
+  const rig=new T.Group(),hits=[];
+  rig.add(bones.find(b=>b.name==='Root'));
+  rig.rotation.y=sign*1.18;
+  rig.position.set(3,0,-7);
+  const target={root:new T.Object3D()};
+  target.root.position.copy(rig.localToWorld(new T.Vector3(sign*2.65,0,4)));
+  const motion=createMotion(rig,(foot,power,event)=>{
+    if(event!=='rage')return;
+    const at=foot.getWorldPosition(new T.Vector3());
+    if(hits.length===4){hits.push({at,power});return;}
+    assert.equal(foot.name,sign>0?'FootL':'FootR');
+    if(!hits.length){
+      assert(Math.abs(at.distanceTo(target.root.position)-Math.hypot(2.55,1.65))<.02);
+      target.root.position.x+=12;
+    }else assert(at.distanceTo(hits[0].at)<.001);
+    hits.push({at,power});
+    return {hits:1};
+  });
+  const tick=(step,forward=0)=>{motion.restore();motion.update(step,{turn:0,forward},false);};
+  motion.command('rage',0,{people:[target]});
+  let paused=false;
+  for(let t=0;t<5&&motion.busy;t+=dt){
+    tick(dt);
+    if(!paused&&hits.length===1){
+      motion.command('rage');
+      for(let i=0;i<10;i++)tick(0);
+      assert.equal(hits.length,1);paused=true;
+    }
+  }
+  assert(!motion.busy&&paused);
+  assert.deepEqual(hits.map(h=>h.power),[.94,.86,1.08,1.32]);
+  motion.command('rage');tick(1.12);motion.cancel();
+  assert(!motion.busy);tick(.1);
+  assert.equal(hits.length,5);
+  tick(.2,1);assert(motion.busy);
+}
+console.log('Fury: same foot and point, pause, cancel, movement and repeat guard PASS');
