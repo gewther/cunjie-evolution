@@ -1100,10 +1100,11 @@ renderer.setAnimationLoop(() => {
       if(crowd.strike(ankle,toe,size.scale,size.foot,size.toe||1,true,.56))showStats();
     }
   }else supportTime=0;
-  if(!state.paused){
+  if(state.paused)crowd.reframe(camera,env.reflector.visible);
+  else{
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
-    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera);
+    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading)radio.appeal();
     if(!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);

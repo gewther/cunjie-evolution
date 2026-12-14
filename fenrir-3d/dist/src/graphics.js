@@ -23,6 +23,20 @@ export function governor(initial){
 export function graphics(renderer,env,mobile,reflect){
   const ui=document.getElementById('quality'),readout=document.getElementById('perf');
   let level=mobile?1:2,elapsed=0,frames=0,shadowTime=1,choose=governor(level);
+  // The mobile puddle pass draws the whole scene a second time. Reuse its
+  // texture and matching projection between updates, never across a lens cut.
+  const water=mobile&&env.reflector;
+  let mirrorTime=1;
+  if(water){
+    const render=water.onBeforeRender,projection=new T.Matrix4();
+    let previous=null;
+    water.onBeforeRender=function(renderer,scene,camera,...args){
+      if(mirrorTime+1e-7<1/(level===2?30:15)&&previous===camera&&
+         !water.forceUpdate&&projection.equals(camera.projectionMatrix))return;
+      mirrorTime=0;previous=camera;projection.copy(camera.projectionMatrix);
+      render.call(this,renderer,scene,camera,...args);
+    };
+  }
   try{ui.value=localStorage.getItem('fenrir.quality')||'auto';}catch{}
   if(!ui.value)ui.value='auto';
   function resize(){
@@ -37,7 +51,7 @@ export function graphics(renderer,env,mobile,reflect){
     renderer.shadowMap.needsUpdate=true;
     env.setDetail(level);
     reflect(level);
-    shadowTime=1;
+    mirrorTime=shadowTime=1;
   }
   ui.onchange=()=>{
     level=ui.value==='auto'?(mobile?1:2):Number(ui.value);
@@ -46,10 +60,12 @@ export function graphics(renderer,env,mobile,reflect){
   };
   if(ui.value!=='auto')level=Number(ui.value);
   apply();
-  document.addEventListener('visibilitychange',()=>{elapsed=frames=0;shadowTime=1;});
+  document.addEventListener('visibilitychange',()=>{elapsed=frames=0;mirrorTime=shadowTime=1;});
   return {resize,get level(){return level;},frame(dt,ready){
     shadowTime+=dt;
-    if(level>0&&(level===2||shadowTime>=1/24)){
+    if(water)mirrorTime=water.visible?mirrorTime+dt:1;
+    const interval=mobile?1/(level===2?30:20):(level===2?0:1/24);
+    if(level>0&&shadowTime+1e-7>=interval){
       renderer.shadowMap.needsUpdate=true;shadowTime=0;
     }
     if(!ready||dt<=0||dt>.35||document.hidden)return;

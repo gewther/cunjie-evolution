@@ -19,6 +19,8 @@ export function crowd(group,compact,solo=false){
   function part(kind,parent,color,x,y,z,w,h,d){
     const obj=joint(parent,x,y,z);
     obj.scale.set(w,h,d);
+    // Geometry offsets are rigid. Only the contact shadow deforms.
+    if(kind!=='shade'){obj.updateMatrix();obj.matrixAutoUpdate=false;}
     lists[kind].push({obj,color:new T.Color(color),accessory,owner});
     return obj;
   }
@@ -75,7 +77,7 @@ export function crowd(group,compact,solo=false){
     accessory=false;
     return {variant:i,stripe,trips:0,glance:0,cooldown:0,encounters:0,appeal:null,gear,press,shade,dead:false,age:0,root,hip,body,head,limbs,umbrella,cross,dir,phase:i,panic:0,delay:0,look:0,pace:1.12+i%5*.087};
   });
-  const shapes={round:new T.SphereGeometry(.5,8,6),box:new T.BoxGeometry(),
+  const shapes={round:new T.SphereGeometry(.5,compact?6:8,compact?4:6),box:new T.BoxGeometry(),
     coat:new T.CylinderGeometry(.44,.5,1,10),canopy:new T.CylinderGeometry(.105,.5,1,12),
     shade:new T.CylinderGeometry(.5,.5,1,12)};
   const cloth=new T.MeshStandardMaterial({roughness:.78,emissive:0x06090e});
@@ -88,9 +90,12 @@ export function crowd(group,compact,solo=false){
     group.add(mesh);
     return {mesh,list,slots:list.slice()};
   });
+  const view=new T.Matrix4(),lens=new T.Matrix4();
+  let frozen=false,reflected=false;
   const paths=footpaths(people),detail=pedestrianDetail(group,people,compact,solo);
   if(typeof window!=='undefined'){
     fetch(new URL('../assets/crew.bin',import.meta.url)).then(r=>r.arrayBuffer()).then(data=>{
+      frozen=false;
       detail.load(data);
       detail.select(0);
       draw();
@@ -100,7 +105,8 @@ export function crowd(group,compact,solo=false){
     for(const {mesh,list,slots} of draws){
       let n=0,changed=false;
       for(const item of list){
-        if(!item.accessory&&people[item.owner].detail)continue;
+        const owner=people[item.owner];
+        if(owner.culled||(!item.accessory&&owner.detail))continue;
         if(slots[n]!==item){
           mesh.setColorAt(n,item.color);slots[n]=item;changed=true;
         }
@@ -108,7 +114,11 @@ export function crowd(group,compact,solo=false){
       }
       mesh.count=n;
       if(changed)mesh.instanceColor.needsUpdate=true;
-      mesh.instanceMatrix.needsUpdate=true;
+      if(n){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0,n*16);
+        mesh.instanceMatrix.needsUpdate=true;
+      }
     }
   }
   const stats={steps:0,deaths:0,escaped:0};
@@ -231,8 +241,9 @@ export function crowd(group,compact,solo=false){
       p.skyX=point.x;p.skyZ=point.z;
     }
   }
-  function update(dt,unit,feet=[],scale=1,flow=null,rain=true,camera=null){
-    detail.select(dt,camera);
+  function update(dt,unit,feet=[],scale=1,flow=null,rain=true,camera=null,mirror=false){
+    frozen=false;
+    detail.select(dt,camera,mirror);
     if(!solo)paths.plan();
     stains.count=0;
     let started=false;
@@ -336,18 +347,27 @@ export function crowd(group,compact,solo=false){
       }
       hip.position.y=support;
       if(reacting)appealPose(p,p.appeal.age/p.appeal.duration,p.appeal.style);
-      root.updateMatrixWorld(true);
+      if(!p.culled)root.updateMatrixWorld(true);
     }
-    stains.instanceMatrix.needsUpdate=true;
+    if(stains.count)stains.instanceMatrix.needsUpdate=true;
     const live=people.find(p=>!p.dead);
     if(live){anchor.copy(live.root.position);anchor.y=2.19;}
     else anchor.set(0,-10000,0);
     draw();
     return started;
   }
+  function reframe(camera,mirror){
+    camera.updateWorldMatrix(true,false);
+    if(frozen&&mirror===reflected&&view.equals(camera.matrixWorld)&&lens.equals(camera.projectionMatrix))return;
+    view.copy(camera.matrixWorld);lens.copy(camera.projectionMatrix);
+    frozen=true;reflected=mirror;
+    detail.select(.16,camera,mirror);
+    for(const p of people)if(!p.culled)p.root.updateMatrixWorld(true);
+    draw();
+  }
   function clearReactions(){
     for(const p of people){if(p.appeal)resetAppeal(p);p.cooldown=0;}
   }
   update(0,new T.Vector3());
-  return {clearReactions,map:paths.map,setDetail:detail.setLevel,watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
+  return {reframe,clearReactions,map:paths.map,setDetail(level){frozen=false;detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
 }

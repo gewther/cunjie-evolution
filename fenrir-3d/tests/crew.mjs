@@ -52,15 +52,41 @@ for(const compact of [true,false]){
     camera.position.set(0,1.7,z);camera.lookAt(unit);
     batch.setDetail(level);batch.update(.02,unit,[],1,null,false,camera);
     const models=rigs.filter(m=>m.visible),budget=level===0?cap/2:cap;
-    assert.equal(models.length,budget);
-    const close=batch.people.filter(p=>p.detail);
-    assert.equal(close.length,budget);
+    const visible=batch.people.filter(p=>!p.culled);
+    assert(visible.length>0&&visible.length<total);
+    assert(models.length>0&&models.length<=budget);
+    const close=visible.filter(p=>p.detail);
+    assert.equal(close.length,models.length);
     assert(close.every(p=>models.some(m=>m.skeleton.bones[0]===p.hip)));
-    assert.equal(scene.children[2].count,(total-budget)*2);
-    assert.equal(scene.children[4].count,total);
+    assert.equal(scene.children[2].count,(visible.length-close.length)*2);
+    assert.equal(scene.children[4].count,visible.length);
     assert.equal(scene.children.length,initial);
     assert.equal(batch.people.filter(p=>p.umbrella&&p.gear.scale.x>.01).length,0);
     if(previous)assert(previous!==models[0].skeleton.bones[0]);
     previous=models[0].skeleton.bones[0];
   }
+}
+{
+  const scene=new T.Group(),batch=crowd(scene,true);
+  await new Promise(r=>setImmediate(r));
+  const camera=new T.PerspectiveCamera(2,1,.1,600);
+  camera.position.set(0,4,0);
+  const person=batch.people[0];
+  person.root.position.set(0,0,-20);
+  camera.lookAt(0,-2,-20);
+  batch.reframe(camera,false);
+  assert(person.culled);
+  batch.reframe(camera,true);
+  assert(!person.culled);
+  camera.lookAt(0,1,-20);
+  batch.reframe(camera,false);
+  assert(!person.culled);
+  const buffer=scene.children[4].instanceMatrix,version=buffer.version;
+  batch.reframe(camera,false);
+  assert.equal(buffer.version,version);
+  camera.lookAt(0,4,20);
+  const before=person.root.position.clone();
+  batch.update(.02,new T.Vector3(),[],1,null,false,camera);
+  assert(person.culled);
+  assert(before.distanceTo(person.root.position)>0);
 }

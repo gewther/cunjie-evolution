@@ -5,26 +5,32 @@ const V=T.Vector3, Q=T.Quaternion, clamp=T.MathUtils.clamp;
 const smooth=t=>t*t*(3-2*t);
 const up=new V(0,1,0);
 
-// Align a bone in world space, preserving its twist.
+// Scratch vectors never escape these synchronous, non-recursive IK solves.
+const pivotPos=new V(),childDir=new V(),targetDir=new V();
+const delta=new Q(),world=new Q(),parentRotation=new Q();
+const line=new V(),bend=new V(),startPos=new V();
+const pitchAxis=new V(),pitchDelta=new Q();
 function aim(bone,child,to){
-  const origin=bone.getWorldPosition(new V());
-  const delta=new Q().setFromUnitVectors(child.getWorldPosition(new V()).sub(origin).normalize(),to.clone().sub(origin).normalize());
-  const world=bone.getWorldQuaternion(new Q()).premultiply(delta);
-  bone.quaternion.copy(bone.parent.getWorldQuaternion(new Q()).invert().multiply(world));
+  bone.getWorldPosition(pivotPos);
+  child.getWorldPosition(childDir).sub(pivotPos).normalize();
+  delta.setFromUnitVectors(childDir,targetDir.subVectors(to,pivotPos).normalize());
+  bone.getWorldQuaternion(world).premultiply(delta);
+  bone.parent.getWorldQuaternion(parentRotation).invert();
+  bone.quaternion.multiplyQuaternions(parentRotation,world);
 }
 function plant(leg,target,root,kneeBias=0){
   const {hip,knee,foot,a,b,rotation}=leg;
-  const start=hip.getWorldPosition(new V());
-  const line=target.clone().sub(start);
+  hip.getWorldPosition(startPos);
+  line.subVectors(target,startPos);
   const d=clamp(line.length(),Math.abs(a-b)+.001,a+b-.001);
   line.normalize();
   const along=(a*a-b*b+d*d)/(2*d);
-  const bend=new V(kneeBias,0,1).applyQuaternion(root.quaternion);
+  bend.set(kneeBias,0,1).applyQuaternion(root.quaternion);
   bend.addScaledVector(line,-bend.dot(line)).normalize();
-  const joint=start.addScaledVector(line,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
+  const joint=startPos.addScaledVector(line,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
   aim(hip,knee,joint);
   aim(knee,foot,target);
-  foot.quaternion.copy(knee.getWorldQuaternion(new Q()).invert().multiply(leg.contactRotation).multiply(rotation));
+  foot.quaternion.copy(knee.getWorldQuaternion(parentRotation).invert().multiply(leg.contactRotation).multiply(rotation));
 }
 const lateral=new V(1,0,0);
 const wave=t=>Math.sin(Math.PI*t);
@@ -34,8 +40,8 @@ const forward=yaw=>new V(Math.sin(yaw),0,Math.cos(yaw));
 
 // Apply a pitch about the character's transverse axis, independent of bone roll.
 function pitchBone(bone,axis,angle){
-  const local=axis.clone().applyQuaternion(bone.parent.getWorldQuaternion(new Q()).invert());
-  bone.quaternion.premultiply(new Q().setFromAxisAngle(local,angle));
+  pitchAxis.copy(axis).applyQuaternion(bone.parent.getWorldQuaternion(parentRotation).invert());
+  bone.quaternion.premultiply(pitchDelta.setFromAxisAngle(pitchAxis,angle));
 }
 export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   const scale=root.scale.x;
