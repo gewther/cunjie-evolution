@@ -1,3 +1,4 @@
+import {fitJaw} from './jaw.js';
 import {initialMarks} from './spatter.js';
 import {arrival,shouldPlay} from './arrival.js';
 import {initialMap} from './horizon.js';
@@ -824,6 +825,7 @@ gltfLoader.load(
       }
     });
     armor.detail(quality.level);
+    fitJaw(model);
     unit.add(model);
     if(shortStory){
       unit.position.set(2,0,stops[0].park);
