@@ -127,7 +127,8 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     el('drive').setAttribute('aria-pressed',String(on));
     if(on){
       transitionToPreset('wide');
-      tip(matchMedia('(pointer: coarse)').matches?'推杆时点跃步可侧跳，松杆后点跃步原地跳':'WASD 移动 · Shift 跑 · J 跃步 · 空格踩踏 · G 横碾 · B 后拖');
+      if(shell.classList.contains('combat'))tip(matchMedia('(pointer: coarse)').matches?'弧光、飞星后接共鸣 · 按键亮边时接招加分':'Z / X 后接 C · 亮边时接招加分 · K 退出');
+      else tip(matchMedia('(pointer: coarse)').matches?'推杆时点跃步可侧跳，松杆后点跃步原地跳':'WASD 移动 · Shift 跑 · J 跃步 · 空格踩踏 · G 横碾 · B 后拖');
     }
   }
   el('drive').onclick=()=>drive(!driving);
@@ -257,7 +258,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     return true;
   }
   el('photoReview').addEventListener('close',reset);
-  return {update,settle,resetActor(){
+  return {update,settle,pilot:drive,get driving(){return driving;},resetActor(){
     x=0;z=22;actor?.reset();
   },startActor(){mode(true);update(0);},ready(){
     if(active){syncView();focus();}else shell.classList.toggle('hasActor',true);

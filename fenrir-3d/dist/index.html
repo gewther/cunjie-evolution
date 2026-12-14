@@ -173,7 +173,17 @@
     </dialog>
     <!-- Bottom floating dock: Animation state switcher + Camera scale presets -->
     <nav class="hud-dock" aria-label="动作与视角控制">
+      <div id="pulseBar">
+        <strong id="pulsePoints"></strong><b id="pulseStreak"></b>
+        <span id="pulseHint" role="status"></span>
+        <button id="resetPulse" title="在机体前方重新布置晶体，分数归零">重排</button>
+        <button id="stopPulse" title="退出攻击模式 · K">退出</button>
+        <i id="pulseClock"></i>
+      </div>
       <div class="maneuvers">
+        <button class="pill-btn" data-cast="0" title="右手弧光 · Z">弧光<kbd>Z</kbd></button>
+        <button class="pill-btn" data-cast="1" title="左手飞星 · X">飞星<kbd>X</kbd></button>
+        <button class="pill-btn" data-cast="2" title="两颗晶体点亮后双臂共鸣 · C">共鸣<kbd>C</kbd></button>
         <button class="pill-btn" id="fun" aria-pressed="false" title="和平互动 · 再点关闭免伤">玩心</button>
         <button class="pill-btn" id="hunt" aria-pressed="false">接管</button>
         <button class="pill-btn" id="callUnit" title="开启免伤并呼叫芬里尔">呼叫</button>
@@ -188,6 +198,7 @@
           </button>
       </div>
       <div id="extras" hidden>
+        <button id="startPulse" class="pill-btn" title="星弦演练 · K">攻击模式　·　星弦演练  ↗</button>
         <div class="stamp-row" role="group" aria-label="手动踩踏力度与接地动作">
           <span>力度</span>
           <button data-force="0" aria-pressed="false" aria-label="轻踏" title="轻踏 · 1">轻</button>

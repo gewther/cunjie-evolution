@@ -161,6 +161,11 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
+    if(kind==='pulse'){
+      phase.cast=pending.cast;
+      phase.linked=pending.linked;
+      phase.duration=[.83,1.02,1.48][phase.cast];
+    }
     if(sprint)runTime=phase.duration;
     if(kind==='leap'){
       // Freeze the direction on button-down, even if the preceding run
@@ -187,7 +192,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       phase.tease={brain:input.brain,start:aimAt.root.position.clone(),land};
       phase.duration=6.3+1.21+4.8+.32*2.24;
     }
-    if(kind!=='squat')next=1-next;
+    if(kind!=='squat'&&kind!=='pulse')next=1-next;
     velocity=delta;spin=omega;drive=signed;effort=amount;
   }
   // Solve shoulder and elbow against the actual wrist joint of the loaded rig.
@@ -297,6 +302,49 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   }
   // Keep the world root at street level for cameras. The pelvis follows
   // a ballistic arc while each ankle independently folds under the chassis.
+  // Starstring. One planted pose, two independent timings and a longer
+  // two-handed cadence. The mixer supplies the neutral pose every frame.
+  function pulse(p,t,input){
+    const both=p.cast===2,side=p.cast===0?-1:1;
+    const ramp=(a,b)=>smooth(clamp((t-a)/(b-a),0,1));
+    const wind=ramp(0,.28)*(1-ramp(.28,.51));
+    const release=ramp(.27,.51)*(1-ramp(.58,.97));
+    const recoil=ramp(.5,.63)*(1-ramp(.63,1));
+    const twist=both?0:side*(.23*wind-.37*release+.11*recoil);
+    const axis=lateral.clone().applyQuaternion(root.quaternion);
+    pelvis.position.y-=(both?1.37:.62)*wind+.32*release+.21*recoil;
+    pelvis.position.x+=both?0:side*(.43*wind-.31*release);
+    spine.rotateX((both?.18:.08)*wind+.12*release-.11*recoil);
+    chest.rotateY(twist);
+    chest.rotateZ(both?0:side*(.1*wind-.08*release));
+    head.rotateY(-twist*.8);
+    head.rotateX(.09*wind-(both?.26:.11)*release);
+    for(const l of legs){
+      const s=Math.sign(l.home.x);
+      if(both||side===s){
+        // Wind the elbow in, then lead with the wrist. Right: rising arc.
+        // Left: outward flourish. The last chord opens both arms together.
+        const rise=both?1.58:side<0?1.38:1.03;
+        l.arm.rotateZ(-s*((both?.08:.42)*wind+(both?.52:side>0?.46:.12)*release));
+        pitchBone(l.arm,axis,(both?-.61:.34)*wind-rise*release+.18*recoil);
+        pitchBone(l.forearm,axis,-(both?1.58:1.23)*wind-.32*release-.55*recoil);
+      }else{
+        pitchBone(l.arm,axis,-.57*wind+.46*release);
+        pitchBone(l.forearm,axis,-1.08*wind-.86*release);
+      }
+    }
+    tails.forEach((b,i)=>{
+      const wave=ramp(.13+i*.055,.4+i*.055)*(1-ramp(.57+i*.04,1));
+      b.rotateX(-(both?.16:.07)*wave);
+      b.rotateZ((both?.075:side*.135)*wave);
+    });
+    fitReach();
+    for(const l of legs)plant(l,l.contact,root);
+    const fire=!p.hit&&t>=.51-1e-9;
+    if(fire)p.hit=true;
+    const result=input.onPulse?.(p.cast,t,legs[1].hand,legs[0].hand,fire,p.linked);
+    if(fire)p.connected=!!result;
+  }
   function leap(p){
     const t=p.time,land=p.touch,air=clamp((t-.42)/p.flight,0,1);
     const wind=ease(t/.245)*(1-ease((t-.245)/.175));
@@ -549,6 +597,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       // Resolve each boundary on the ground before consuming leftover time.
       let until=p.duration;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
+      if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
       if(p.kind==='heavy'&&!p.gesture&&!p.tease){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
@@ -572,7 +621,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const acc=.5*travel*travel;
       root.position.copy(p.from).addScaledVector(p.initial,travel-acc).addScaledVector(p.delta,acc);
       root.rotation.y=p.yaw+p.spin*(travel-acc)+p.omega*acc;
-      if(p.kind==='leap')leap(p);
+      if(p.kind==='pulse')pulse(p,t,input);
+      else if(p.kind==='leap')leap(p);
       else if(p.gesture&&p.gesture.act!=='splash')perform(p,t);
       else pose(p,t);
       style.update(slice,input,p,idleWeight);
@@ -591,6 +641,15 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }while(phase&&dt>1e-9);
   }
   return {restore,update,show:style.show,
+    get linking(){return !!phase?.connected&&phase.cast!==2;},
+    get casting(){return phase?.cast??null;},
+    get buffered(){return queued[0]?.cast??null;},
+    cast(id){
+      // Only one follow-up may be buffered. Never replace a queued jump.
+      if(![0,1,2].includes(id)||queued.length)return false;
+      queued.push({kind:'pulse',cast:id,linked:!!phase?.connected});
+      return true;
+    },
     get stroke(){return phase?.kind==='leap'?'leap':phase?.stroke??null;},
     get airborne(){return phase?.kind==='leap'&&phase.time>.42&&!phase.hit;},
     get braking(){return !!phase?.brake;},
