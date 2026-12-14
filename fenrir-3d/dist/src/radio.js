@@ -1,6 +1,6 @@
 import lines from './corpus.js';
 
-export function dialogue(){
+export function dialogue(voice){
   const panel=document.getElementById('radio'),btn=document.getElementById('captions');
   let peace=false;
   let enabled=true,returning=false,clock=0,until=0,quiet=0,high=false,steps=0,last=-10,entered=false;
@@ -13,7 +13,7 @@ export function dialogue(){
   function sync(){
     btn.textContent=enabled?'语言包 · 开':'语言包 · 关';
     btn.setAttribute('aria-pressed',String(enabled));
-    if(!enabled)panel.hidden=true;
+    if(!enabled){panel.hidden=true;voice.stop();}
   }
   sync();
   btn.onclick=()=>{
@@ -33,12 +33,13 @@ export function dialogue(){
     panel.dataset.source=group;
     panel.querySelector('b').textContent=group==='people'?'街道 · 行人':'芬里尔';
     panel.querySelector('span').textContent=line;
+    voice.speak(line,panel.dataset.source==='people');
     until=clock+Math.max(2.3,1.1+line.length*.102);
     quiet=clock;panel.hidden=false;
   }
   return {
     peace(on){
-      peace=on;panel.hidden=true;until=clock;high=false;
+      voice.stop();peace=on;panel.hidden=true;until=clock;high=false;
     },
     street(viewer,people,flow,rain){
       if(!enabled||clock<until+.35||clock<chatterAt)return;
@@ -54,7 +55,9 @@ export function dialogue(){
       const go=['绿了，走吧。别光顾着抬头。','灯变了，跟上！'];
       panel.dataset.source='people';
       panel.querySelector('b').textContent='路口 · 行人';
-      panel.querySelector('span').textContent=(walk?go:wait)[conversation%2];
+      const line=(walk?go:wait)[conversation%2];
+      panel.querySelector('span').textContent=line;
+      voice.speak(line,true);
       if(walk)conversation++;
       panel.hidden=false;lastCrossing=walk;until=clock+2.6;chatterAt=clock+4;
     },
@@ -69,13 +72,15 @@ export function dialogue(){
       previous.set(key,line);cooldown.set('moves',clock+5);
       panel.dataset.source='mind';panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
+      voice.speak(line,panel.dataset.source==='people');
       quiet=clock;until=clock+2.5;panel.hidden=false;
     },
-    quip(line){
-      if(!enabled||!peace)return;
+    quip(line,manual=false){
+      if(!enabled||(!peace&&!manual))return;
       panel.dataset.source='mind';
       panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
+      voice.speak(line,panel.dataset.source==='people');
       until=clock+3.1;panel.hidden=false;
     },
     intent(temper,status){
@@ -88,6 +93,7 @@ export function dialogue(){
       panel.dataset.source='hunt';
       panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
+      voice.speak(line,panel.dataset.source==='people');
       until=clock+2.1;
       panel.hidden=false;
     },

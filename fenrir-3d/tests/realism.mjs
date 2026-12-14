@@ -91,3 +91,40 @@ assert(volumes[8]>0&&volumes.slice(9).every(v=>v===0));
 for(const ferry of ['horn','bell','click','static','radio','hum'])play(near,1,{ferry});
 assert.equal(starts.length,30);
 console.log('Rain, circuit ambience, pause and last ferry cues PASS');
+
+const {voices}=await import(asset('src/voices.js'));
+const spoken=[];
+globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+let cancelled=0;
+const synth={getVoices:()=>[{lang:'zh-CN',localService:false},{lang:'zh-CN',localService:true},{lang:'zh-TW',localService:true}],
+  speak:u=>spoken.push(u),cancel:()=>cancelled++};
+const toggle={setAttribute(){}},temper={value:'calm'};
+const v=voices(toggle,temper,synth);
+v.speak('静音');assert.equal(spoken.length,0);
+toggle.onclick();assert(spoken[0].voice.localService);
+v.speak('走吧',true);assert.equal(spoken[1].voice.lang,'zh-TW');
+v.pause(true);v.speak('暂停');assert.equal(spoken.length,2);
+v.pause(false);temper.value='bold';v.speak('出发');
+assert(spoken[2].rate>spoken[0].rate);
+toggle.onclick();assert.equal(cancelled,3);
+synth.getVoices=()=>[];toggle.onclick();assert.equal(spoken.length,3);
+console.log('Local voices, personality, pause, mute and fallback PASS');
+
+const played=[];
+let loads=0;
+globalThis.fetch=async()=>{loads++;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};};
+globalThis.AudioContext=class extends AudioContext{
+  decodeAudioData(){return {duration:5.55};}
+  createBufferSource=()=>({...node(),playbackRate:{},start(...args){if(args.length===3)played.push(args);}});
+};
+const people={setAttribute(){}},mix=foley(btn,people);
+await btn.onclick();await new Promise(resolve=>setImmediate(resolve));
+for(const cue of ['grip','open','lock','drive'])mix(near,1,{cue});
+assert.deepEqual(played.map(s=>s[1]),[1.251,.565,1.6983,0]);
+mix(near,.3,{hits:1});mix(near,.3,{hits:2});
+assert.equal(played.length,5);
+await btn.onclick();await btn.onclick();people.onclick();
+mix(near,.3,{hits:1});assert.equal(played.length,5);
+for(let i=0;i<20;i++)mix(near,1,{cue:'drive'});
+assert.equal(played.length,13);assert.equal(loads,1);
+console.log('One atlas load, distinct events, voice cooldown, reaction mute and source cap PASS');
