@@ -57,7 +57,7 @@ export function foley(btn){
       btn.setAttribute('aria-pressed',String(enabled));
     }catch{enabled=false;btn.textContent='声音不可用';}
   };
-  return function sound(spatial,power,{slide=false,pull=false,landing=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
+  return function sound(spatial,power,{slide=false,pull=false,landing=false,incoming=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
     if(!enabled||ctx.state!=='running')return;
     if(streetMask!==undefined){
       if(!street)street=streetSound();
@@ -89,6 +89,12 @@ export function foley(btn){
       gain.gain.linearRampToValueAtTime(volume,start+.009);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
       src.start(start);src.stop(end+.01);
+    }
+    if(incoming){
+      layer('bandpass',2700,380,.27,1.56);
+      layer('tone',470,89,.14,1.5);
+      layer('lowpass',1170,90,.43,.71,.84);
+      return;
     }
     if(ferry){
       if(ferry==='horn'){

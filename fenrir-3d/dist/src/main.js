@@ -1,3 +1,4 @@
+import {arrival,shouldPlay} from './arrival.js';
 import {initialMap} from './horizon.js';
 import {skyPose} from './skyEcho.js';
 import {corona} from './corona.js';
@@ -667,6 +668,9 @@ if(mobile){
 }
 document.getElementById('restart').onclick=()=>location.reload();
 const place=document.getElementById('place');
+document.getElementById('replayArrival').onclick=()=>{
+  location.search=new URLSearchParams({map:place.value,intro:'drop'}).toString();
+};
 function setMap(map){
   fx.clear();mist.clear();state.shakePower=0;
   place.value=map;
@@ -740,6 +744,31 @@ dracoLoader.setDecoderPath('./vendor/three/draco/gltf/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(dracoLoader);
 
+let opening=null;
+function beginOpening(){
+  let seen=false;
+  try{seen=sessionStorage.getItem('fenrir.arrived')==='1';}catch{}
+  if(!shouldPlay(query,matchMedia('(prefers-reduced-motion: reduce)').matches,seen))return false;
+  const wet=env.rainGroup.visible;
+  opening=arrival({scene,unit,camera,controls,shell,motion,rig,size,
+    wide:()=>getPresetPose('wide'),
+    cue:()=>sound(listener(camera,unit.position),.91,{incoming:true}),
+    land(){
+      // Visual prologue only. Neither scoring nor street damage depends on
+      // watching the film. Read the feet after the contact pose is solved.
+      for(const foot of ankles){
+        const p=foot.getWorldPosition(new THREE.Vector3());
+        p.y=.04;p.z+=1.5*size.scale*size.foot;
+        mist.emit(p,0,size.scale*size.foot,1.25,wet,quality.level,state.plaza);
+        fx.hit(p,size.scale,wet);
+      }
+      sound(listener(camera,unit.position),1.25,{wet,landing:true,plaza:state.plaza});
+      renderer.shadowMap.needsUpdate=true;
+    }
+  });
+  try{sessionStorage.setItem('fenrir.arrived','1');}catch{}
+  return true;
+}
 // The courier is optional for loading the city. Keep eye-level controls
 // available even if its separate asset fails to decode.
 const directHero=new URLSearchParams(location.search).get('view')==='hero';
@@ -846,7 +875,7 @@ gltfLoader.load(
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);
-    else if(state.night)radio.enter();
+    else if(!beginOpening() && state.night)radio.enter();
     requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
   },
   (xhr) => {
@@ -917,8 +946,28 @@ renderer.setAnimationLoop(() => {
   if(photos.reviewing)return;
   const raw=timer.getDelta();
   if(drawActor(Math.min(raw,.1)))return;
-  quality.frame(raw,!!motion&&!state.paused);
+  quality.frame(raw,!!motion&&!opening&&!state.paused);
   const dt = Math.min(Math.max(raw, 0), 0.1);
+  if(opening){
+    if(opening(dt)){
+      const wet=env.rainGroup.visible;
+      env.reactorLight.intensity=armor.update(dt,wet,false,0,state.night);
+      if(unit.position.y<1){
+        ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
+        contacts(ankles,footPoints,size,!state.night);
+      }
+      // Keep traffic and bystanders moving without treating the drop as AI input.
+      env.traffic.update(dt,crowd.people,[],null,size.scale);
+      crowd.update(dt,unit.position,[],size.scale,state.plaza?null:env.traffic.flow,wet,camera,env.reflector.visible);
+      fx.update(dt);mist.update(dt,camera);env.updateAtmosphere(dt,controls.target);
+      if(!state.plaza)env.sightline(camera.position,controls.target,true);
+      updateLinkage?.(camera,quality.level,false);
+      renderer.render(scene,camera);
+      return;
+    }
+    opening=null;renderer.shadowMap.needsUpdate=true;
+    if(state.night)radio.enter();
+  }
   hudTime+=dt;
   const refresh=hudTime>=1/24;
   if(refresh)hudTime=0;

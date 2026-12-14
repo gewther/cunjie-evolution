@@ -682,7 +682,40 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
     }while(phase&&dt>1e-9);
   }
-  return {restore,update,show:style.show,
+  // Entry is sampled independently of the action queue. Only temporary IK
+  // contacts move, leaving the standing anchors untouched even on a skip.
+  function arrive({tuck,brace,kneel,step,look,settle}){
+    for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
+    posed=true;
+    const leg=shape.leg||1;
+    pelvis.position.y-=leg*(1.55*brace+5.75*kneel+.35*step);
+    pelvis.position.z+=leg*(-.8*brace-1.15*kneel);
+    pelvis.position.x-=.64*kneel;
+    pelvis.rotateZ(.18*kneel);
+    spine.rotateX(.21*tuck+.31*kneel);
+    chest.rotateX(.18*brace+.22*kneel);
+    chest.rotateY(-.26*kneel+.12*tuck);
+    head.rotateX(.27*tuck-.14*kneel-.36*look+.13*settle);
+    head.rotateY(.27*look);
+    tail.rotateX(.54*brace+.54*tuck+.62*kneel);
+    for(let j=1;j<tails.length;j++)tails[j].rotateZ(.09*kneel+.05*tuck);
+    for(let i=0;i<2;i++){
+      const l=legs[i],s=i?-1:1;
+      l.contact.copy(l.home).add(root.position);
+      l.contact.y+=scale*((i?3.45:1.55)*tuck+(i?1.5*step:0));
+      l.contact.z+=scale*leg*(i?-8.5*brace:2.35*tuck);
+      l.contactRotation.copy(l.orientation);
+      l.contactRotation.premultiply(tilt.setFromAxisAngle(lateral,(i?.36:-.16)*tuck+.12*i*step));
+      pitchBone(l.arm,lateral,-.95*tuck+(i?-.38:.69)*kneel);
+      l.arm.rotateZ(-s*(.72*tuck+.36*brace));
+      pitchBone(l.forearm,lateral,-.58*tuck-(i?.16:.85)*kneel);
+      const offset=l.hip.getWorldPosition(pivotPos).sub(l.contact);
+      const reach=Math.sqrt(Math.max(0,(l.a+l.b-.005*scale)**2-offset.x**2-offset.z**2));
+      pelvis.position.y-=Math.max(0,offset.y-reach)/scale;
+    }
+    for(const l of legs)plant(l,l.contact,root,Math.sign(l.home.x)*.19*kneel);
+  }
+  return {restore,update,arrive,show:style.show,
     get linking(){return !!phase?.connected&&phase.cast!==2;},
     get casting(){return phase?.cast??null;},
     get buffered(){return queued[0]?.cast??null;},

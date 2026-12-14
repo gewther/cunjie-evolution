@@ -24,6 +24,10 @@
     </section>
     <canvas id="sceneCanvas" aria-label="芬里尔 · 30 米机甲街区"></canvas>
 
+    <section hidden id="arrival" aria-label="芬里尔降临">
+      <div id="arrivalTitle" aria-hidden="true"><b>寸界</b><span>FENRIR</span></div>
+      <div id="arrivalTools"><button type="button" class="pill-btn" id="skipArrival">跳过开场 ›</button></div>
+    </section>
     <!-- Atmospheric scan vignette & 2D projected metric scale pins -->
     <div class="vignette-overlay" aria-hidden="true"></div>
     <div id="scalePins" class="scale-pins" aria-hidden="true"></div>
@@ -105,6 +109,7 @@
         <section id="panel" hidden>
           <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
           <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
+          <button id="replayArrival" type="button" class="pill-btn">重开并播放「降临」</button>
           <label class="quality">场景<select id="place"><option value="avenue">晴昼大道</option><option value="night">雨夜街区</option><option value="day">晴昼广场</option></select></label>
           <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button></div>
           <label class="quality">芬里尔性格<select id="temper"><option value="bold">狂飙</option><option value="calm">冷静</option><option value="wry">戏谑</option></select></label>
