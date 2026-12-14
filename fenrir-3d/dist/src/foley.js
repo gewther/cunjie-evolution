@@ -30,7 +30,7 @@ export function foley(btn){
       btn.setAttribute('aria-pressed',String(enabled));
     }catch{enabled=false;btn.textContent='声音不可用';}
   };
-  return function sound(spatial,power,{slide=false,pull=false,landing=false,wet=false,broken=false,plaza=false,note}={}){
+  return function sound(spatial,power,{slide=false,pull=false,landing=false,wet=false,broken=false,plaza=false,note,corona=false}={}){
     if(!enabled||ctx.state!=='running')return;
     const t=ctx.currentTime+spatial.delay;
     const output=ctx.createGain(),air=ctx.createBiquadFilter();
@@ -58,6 +58,11 @@ export function foley(btn){
       gain.gain.linearRampToValueAtTime(volume,start+.009);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
       src.start(start);src.stop(end+.01);
+    }
+    if(corona){
+      layer('tone',124,248,.25,.65);
+      [330,494,660,988].forEach((hz,i)=>layer('tone',hz*.96,hz,.12,.88,.063*i));
+      return;
     }
     if(note!==undefined){
       const hz=[330,440,554.37][note];

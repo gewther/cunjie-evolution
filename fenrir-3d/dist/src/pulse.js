@@ -1,3 +1,4 @@
+import {overdrive} from './corona.js';
 // 星弦 · the only interactable objects in this layer are its three light crystals.
 // Everything is pooled, including the two curved bands and the impact sparks.
 import * as T from 'three';
@@ -35,6 +36,7 @@ function band(parent){
   };
 }
 export function pulseField(scene,unit,feedback=()=>{}){
+  const drive=overdrive();
   const layer=new T.Group();
   layer.name='Starstring';layer.visible=false;scene.add(layer);
   const targets=palette.map((color,i)=>{
@@ -71,7 +73,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
       group.rotateY(side*.39);group.rotateX(.44+.17*Math.sin(time*3));
       group.rotateZ(side*(time*1.6+(palms[i].visible?palms[i].scale.x/k:0)));
       group.scale.setScalar(k*(palms[i].visible?1.28:1));
-      outer.material.color.setHex(mask===3?palette[2]:palette[i]);
+      outer.material.color.setHex(drive.active?0xff7417:mask===3?palette[2]:palette[i]);
       outer.material.opacity=(ready(i)||mask===3) ? .94 : .35;
     });
   }
@@ -134,7 +136,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
   }
   function sample(id,t,right,left,fire,linked){
     if(!layer.visible)return;
-    const color=palette[id],target=targets[id];
+    const color=drive.active?(id===2?0xffee92:0xff7925):palette[id],target=targets[id];
     const glow=Math.sin(Math.PI*Math.min(1,t/.77));
     for(let i=0;i<2;i++){
       const gem=palms[i];
@@ -165,7 +167,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
     }
     mask|=1<<id;
     chain++;ttl=2.45;
-    const value=(id===2?300:100)+25*Math.min(8,chain-1)+(linked?50:0);
+    const value=drive.hit(id)*((id===2?300:100)+25*Math.min(8,chain-1)+(linked?50:0));
     score+=value;
     if(id===2)next=1.05;
     say((linked?'合拍':labels[id])+' +'+value,id===2?1:.52);
@@ -175,6 +177,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
   }
   function advance(dt){
     if(!layer.visible||dt<=0)return;
+    drive.advance(dt);
     time+=dt;
     ttl=Math.max(0,ttl-dt);
     if(ttl===0)chain=0;
@@ -184,8 +187,9 @@ export function pulseField(scene,unit,feedback=()=>{}){
     draw();
   }
   return {
-    sample,advance,ready,follow,
+    sample,advance,ready,follow,drive,
     begin(size){
+      drive.reset();
       layer.visible=true;
       k=size.scale;rise=size.rise||0;
       crescents[0].hand=unit.getObjectByName('HandR');
@@ -194,9 +198,10 @@ export function pulseField(scene,unit,feedback=()=>{}){
     },
     reframe(){
       if(!layer.visible)return;
+      drive.reset();
       chain=ttl=score=until=0;wave=1;place();
     },
-    end(){layer.visible=false;},
+    end(){drive.reset();layer.visible=false;},
     get active(){return layer.visible;},
     get score(){return score;},get wave(){return wave;},get chain(){return chain;},
     get remaining(){return ttl/2.45;},
