@@ -19,18 +19,34 @@ globalThis.window={innerWidth:390,innerHeight:844};
 globalThis.innerWidth=390;
 const scene=new T.Scene(),env=buildRainyCityScene(scene,{});
 await new Promise(resolve=>setImmediate(resolve));
+const facades=[];
+scene.traverse(o=>{
+  if(o.isMesh&&Array.isArray(o.material)&&o.material[0]?.emissiveMap)facades.push(o);
+});
+assert.equal(facades.length,8);
+const sources=new Set();
 const car=env.traffic.flow.cars[0];
 assert.equal(env.traffic.flow.cars.length,6);
 for(const [square,day] of [[false,true],[true,true],[false,false],[false,true]]){
   env.daylight(square,day);
   env.setDetail(day?0:2);
   assert.equal(scene.getObjectByName('daySky').visible,day);
+  assert.equal(scene.getObjectByName('nightSky').visible,!day);
+  for(const block of facades){
+    const {map,emissiveMap}=block.material[0];
+    const storey=block.geometry.parameters.height/(8*map.repeat.y);
+    assert(storey>=2.9&&storey<=3.7);
+    assert.equal(map,emissiveMap);
+    sources.add(map.source);
+  }
+  if(!day)assert.equal(sources.size,2);
   const last=car.z;
   env.traffic.update(.1,env.pedestrians.people,[],null);
   assert.equal(car.z===last,square);
   scene.updateMatrixWorld();
   scene.traverseVisible(o=>{if(o.isInstancedMesh)assert(o.instanceMatrix.array.every(Number.isFinite));});
 }
+assert.equal(sources.size,2);
 console.log('district scene pass');
 
 // Integration with the real street geometry, including a crouched/idle

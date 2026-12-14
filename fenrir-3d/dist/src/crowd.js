@@ -1,9 +1,9 @@
 import * as T from 'three';
+import {uniformColors as palette} from './crew.js';
 
 import {footpaths,streetStart} from './footpaths.js';
 import {considerAppeal,appealPose,resetAppeal} from './appeal.js';
 import {pedestrianDetail} from './pedestrianDetail.js';
-const palette=[0xe79d32,0x237d87,0xae4553,0x687284,0x3760a3,0xcab799];
 const navy=0x172437;
 function joint(parent,x,y,z){
   const j=new T.Object3D();
@@ -30,7 +30,7 @@ export function crowd(group,compact,solo=false){
     root.position.set(x,0,z);
     root.rotation.y=cross?dir*Math.PI/2:dir<0?Math.PI:0;
     root.scale.setScalar(i===0?1:.94+((i*7)%13)*.01);
-    const coat=palette[i%palette.length], skin=[0xc48261,0xf1b995,0x986041][i%3];
+    const coat=palette[i%palette.length];
     const umbrella=!solo&&i%3===0;
     const press=joint(root,0,0,0);
     const hip=joint(press,0,.87,0), body=joint(hip,0,0,0);
@@ -39,10 +39,10 @@ export function crowd(group,compact,solo=false){
     part('coat',body,0xb6d9d8,0,.09,0,.428,.034,.299);
     part('round',body,navy,0,.57,0,.28,.15,.26);
     const head=joint(body,0,.59,0);
-    part('round',head,skin,0,.098,.022,.204,.25,.218);
-    part('round',head,i%2?0x30242a:navy,0,.16,-.014,.232,.167,.24);
-    part('box',head,navy,0,.119,.105,.149,.036,.031);
-    if(i%2)part('box',head,coat,0,.18,.088,.22,.035,.16);
+    part('round',head,0xbfcdd6,0,.11,0,.406,.33,.294);
+    part('round',head,0x164558,0,.119,.072,.364,.171,.185);
+    part('box',head,coat,0,.26,0,.058,.034,.139);
+    if(i%2)part('box',head,0x76deeb,0,.139,.157,.16,.013,.013);
     accessory=true;
     const gear=joint(body,0,0,0);
     if(!umbrella){

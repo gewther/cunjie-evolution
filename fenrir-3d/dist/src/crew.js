@@ -1,5 +1,76 @@
 import * as T from 'three';
+export const uniformColors=[0xe48b32,0x237d87,0xae4553,0x788697,0x3760a3,0xcab799];
+
 // Cesium Man, Cesium, CC BY 4.0. See assets/crew.txt.
+// Rest-space paint stays attached when knees bend or hands pass the visor.
+// Keep one material pass, including the glass and small status LEDs.
+function paintSuit(shader){
+  shader.vertexShader='varying vec3 suitPos;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>','#include <begin_vertex>\nsuitPos=position;');
+  shader.fragmentShader='varying vec3 suitPos;\n'+shader.fragmentShader
+    .replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float suitGloss=.83;
+      vec3 suitLight=vec3(0.);
+      {
+        vec3 p=suitPos;
+        float h=p.y, u=abs(p.x);
+        vec3 textile=diffuseColor.rgb;
+        vec3 slate=vec3(.032,.049,.073), rubber=vec3(.012,.018,.026);
+        vec3 tape=vec3(.56,.72,.74), shell=vec3(.55,.62,.68);
+        vec3 signal=vec3(.03,.73,.94);
+        bool sleeve=u>.18 && h<1.41;
+        vec3 c=h<.92?slate:textile;
+        if(h<.16 || (sleeve && h<.872) || (h>.889 && h<.957)) c=rubber;
+        if(h<.032)c=slate*2.;
+        if(abs(h-.43)+.46*abs(u-.102)<.094 && p.z>.052)c=rubber;
+        if(h>.96 && !sleeve){
+          float strap=abs(u-(.085+.09*(h-1.)));
+          if(strap<.019 || u<.008)c=slate;
+          if(strap<.01 && abs(h-1.22)<.04)c=tape;
+          if(h>1.32-.42*u)c=slate;
+          if(p.x>.019 && p.x<.065 && abs(h-1.17)<.025 && p.z>.06){
+            c=rubber;
+            if(abs(h-1.18)<.005)suitLight=signal;
+          }
+        }
+        if(abs(h-.243)<.016 || abs(h-1.017)<.016 || (sleeve && abs(h-1.23)<.024)){
+          c=tape;suitGloss=.42;suitLight=tape*.07;
+        }
+        if(h>1.354)c=slate;
+        if(h>1.465){
+          suitGloss=.43;
+          c=shell;
+          if(u<.039)c=slate;
+          if(u<.025)c=textile;
+          if(abs(h-1.487)<.009)c=slate;
+          // Visor gasket, blue glass gradient and an angled reflected strip.
+          float y=h-1.586+.9*u*u;
+          float rim=abs(y)+max(0.,u-.125)*.56;
+          if(p.z>.012 && rim<.101){
+            c=rubber;
+            if(rim<.082 && p.z>.027){
+              suitGloss=.17;
+              float gleam=1.-smoothstep(.003,.018,abs(y-.036+.14*p.x));
+              c=mix(vec3(.004,.019,.037),vec3(.032,.29,.38),smoothstep(-.055,.08,y));
+              suitLight=signal*(.055+.25*gleam);
+              if(rim>.074 && y>0.)suitLight+=signal*.45;
+            }
+          }
+          if(u>.147){
+            float ear=length(vec2(h-1.56,p.z+.036));
+            if(ear<.074)c=slate;
+            if(ear<.057)c=textile;
+            if(ear<.038)c=rubber;
+            if(ear<.018)suitLight=signal;
+          }
+        }
+        diffuseColor.rgb=c;
+      }`)
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=suitGloss;')
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=suitLight;');
+}
+
 export function dress(group,people,data){
   const [n,m]=new Uint32Array(data,0,2);
   if(data.byteLength!==8+n*32+m*2)throw Error('crew buffer');
@@ -26,30 +97,9 @@ export function dress(group,people,data){
     skinWeight.setXYZW(i,w,1-w,0,0);
   }
   const inverse=rest.map(([x,y,z])=>new T.Matrix4().makeTranslation(-x,-y,-z));
-  const suits=[0xbb5826,0x296273,0x903d39,0x82909b,0x425577,0xb39865].map(color=>{
+  const suits=uniformColors.map(color=>{
     const mat=new T.MeshStandardMaterial({color,roughness:.92});
-    mat.onBeforeCompile=shader=>{
-      shader.vertexShader='varying vec3 suitPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPos=position;');
-      shader.fragmentShader='varying vec3 suitPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-        { vec3 p=suitPos;
-        float h=p.y, u=abs(p.x);
-        vec3 textile=diffuseColor.rgb;
-        vec3 slate=vec3(.032,.049,.073), rubber=vec3(.012,.018,.026);
-        vec3 tape=vec3(.56,.72,.74);
-        bool sleeve=u>.18 && h<1.41;
-        vec3 c=h<.92?slate:textile;
-        if(h<.16 || (sleeve && h<.872) || (h>.889 && h<.957)) c=rubber;
-        if(abs(h-.43)<.084 && p.z>.038)c=rubber;
-        if(h>.96 && !sleeve && (u<.009 || abs(u-.102)<.016))c=slate;
-        if(abs(h-.243)<.016 || abs(h-1.017)<.016 || (sleeve && abs(h-1.23)<.024))c=tape;
-        if(h>1.354)c=slate;
-        if(h>1.473)c=vec3(.46,.52,.56);
-        if(h>1.51 && h<1.657 && p.z>.025)c=vec3(.009,.036,.056)+vec3(.025,.19,.23)*smoothstep(1.56,1.657,h);
-        if(h>1.66 && u<.034)c=textile;
-        if(h>1.166 && h<1.20 && p.x>.04 && p.x<.096 && p.z>.06)c=tape;
-        diffuseColor.rgb=c; }
-      `);
-    };
+    mat.onBeforeCompile=paintSuit;
     return mat;
   });
   const meshes=people.map((p,i)=>{

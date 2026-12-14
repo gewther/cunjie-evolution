@@ -1,3 +1,4 @@
+import {harbor} from './horizon.js';
 import {damage} from './damage.js';
 import {street,crossings} from './traffic.js';
 import {sightline} from './graphics.js';
@@ -221,56 +222,49 @@ function createWetRoadMaps() {
   return { map, alphaMap, roughnessMap, pooled };
 }
 
-/**
- * Generates procedural Japanese rainy apartment building facade texture with muted warm/cool windows.
- */
-function createBuildingFacadeTexture(seedOffset = 1) {
-  let s = 420 + seedOffset * 97;
-  const rand = () => {
-    s = (s * 48271) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-  const canvas = makeCanvas(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#0e1621';
-    ctx.fillRect(0, 0, w, h);
-
-    // Concrete horizontal balcony slabs
-    const rows = 8;
-    const cols = 6;
-    const rowH = h / rows;
-    const colW = w / cols;
-
-    for (let r = 0; r < rows; r++) {
-      ctx.fillStyle = '#182433';
-      ctx.fillRect(0, r * rowH + rowH * 0.72, w, rowH * 0.14);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(0, r * rowH + rowH * 0.86, w, 3);
-
-      for (let c = 0; c < cols; c++) {
-        const wx = c * colW + 10;
-        const wy = r * rowH + 10;
-        const ww = colW - 20;
-        const wh = rowH * 0.52;
-        const roll = rand();
-        if (roll < 0.11) {
-          ctx.fillStyle = '#9a7848'; // Muted warm tungsten apartment light
-        } else if (roll < 0.17) {
-          ctx.fillStyle = '#47768f'; // Muted cool TV/fluorescent glare
-        } else {
-          ctx.fillStyle = '#070d15'; // Dark unlit window
-        }
-        ctx.fillRect(wx, wy, ww, wh);
-        ctx.strokeStyle = '#1a2736';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(wx, wy, ww, wh);
+// An 8 x 8 grid of bays. Both atlases share the same architectural details.
+// Only the sky in the glass and the light inside each room change at night.
+function facadeTexture(day) {
+  let seed=517;
+  const rand=()=> (seed=seed*48271%2147483647)/2147483647;
+  const canvas=makeCanvas(512,512,ctx=>{
+    const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+    for(let r=0;r<8;r++)for(let i=0;i<8;i++){
+      const x=i*64,y=r*64;
+      const roll=rand(),blind=rand(),divider=rand()>.38?25:39;
+      const lit=!day&&roll<.31;
+      fill(day?'#80919a':'#1b3043',x,y,64,64);
+      fill(day?'#b3bdbd':'#394857',x,y,4,60);
+      fill('#10213188',x+4,y,3,60);
+      fill('#122131',x+8,y+4,54,46);
+      const glass=ctx.createLinearGradient(0,y+6,0,y+48);
+      const tones=lit?(roll<.21?['#ffe4aa','#c58355','#472d32']:['#b7e9ff','#488aa2','#202945'])
+        :day?['#9ec6d8','#51758b','#20384d']:['#1b354c','#102437','#070f1d'];
+      glass.addColorStop(0,tones[0]);glass.addColorStop(.52,tones[1]);glass.addColorStop(1,tones[2]);
+      fill(glass,x+10,y+6,50,42);
+      if(blind>.54){
+        const length=Math.floor((blind-.5)*54);
+        fill(lit?'#66382988':'#07193266',x+10,y+6,50,length);
+        for(let k=1;k<length;k+=3)fill('#f5e5cd44',x+10,y+6+k,50,1);
+      }
+      if(lit)fill('#fff4d6',x+15,y+8,38,2);
+      fill('#112435',x+divider,y+6,2,42);
+      fill('#142637',x+10,y+17,50,2);
+      fill('#e3f6ff88',x+10,y+19,50,1);
+      fill('#071625aa',x,y,64,6);
+      fill(day?'#bdc9cd':'#4d6272',x,y+50,64,2);
+      fill(day?'#3b5161':'#102030',x,y+52,64,7);
+      fill('#00000077',x,y+59,64,3);
+      if(i%3===1){
+        for(let k=0;k<8;k++)fill('#091b2a99',x+9+3*k,y+53,2,5);
       }
     }
   });
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=2;
+  return map;
 }
 
 /**
@@ -562,31 +556,35 @@ export function buildRainyCityScene(scene, renderer) {
   // City blocks & skyline framing Fenrir cleanly outside sidewalks (|X| >= 16m)
   const blockers=[];
   const cityGroup = new THREE.Group();
-  const facadeTexA = createBuildingFacadeTexture(1);
-  const facadeTexB = createBuildingFacadeTexture(2);
+  const atlases=[facadeTexture(false),facadeTexture(true)];
+  const walls=[];
   const darkRoofMat = new THREE.MeshStandardMaterial({ color: 0x0b121b, roughness: 0.9 });
 
   const bldgSpecs = [
-    [-24, -26, 13, 18.0, 18, facadeTexA],
-    [-25, -4, 14, 15.5, 18, facadeTexB],
-    [-24, 18, 12, 21.0, 16, facadeTexA],
-    [24, -24, 13, 22.0, 18, facadeTexB],
-    [24, -2, 13, 16.5, 17, facadeTexA],
-    [25, 20, 14, 19.5, 18, facadeTexB],
-    [-19, -56, 22, 27.0, 14, facadeTexB],
-    [18, -58, 24, 24.0, 14, facadeTexA],
+    [-24, -26, 13, 18.0, 18],
+    [-25, -4, 14, 15.5, 18],
+    [-24, 18, 12, 21.0, 16],
+    [24, -24, 13, 22.0, 18],
+    [24, -2, 13, 16.5, 17],
+    [25, 20, 14, 19.5, 18],
+    [-19, -56, 22, 27.0, 14],
+    [18, -58, 24, 24.0, 14],
   ];
-  for (const [bx, bz, bw, bh, bd, ftex] of bldgSpecs) {
-    const tClone = ftex.clone();
-    tClone.needsUpdate = true;
-    tClone.repeat.set(Math.max(1, Math.round(bw / 8)), Math.max(1, Math.round(bh / 10)));
+  for (const [bx, bz, bw, bh, bd] of bldgSpecs) {
+    const maps=atlases.map(atlas=>{
+      const tex=atlas.clone();
+      tex.repeat.set(Math.round((bw+bd)/5)/8,Math.round(bh/3.3)/8);
+      tex.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
+      return tex;
+    });
     const wallMat = new THREE.MeshStandardMaterial({
-      map: tClone,
-      emissiveMap: tClone,
-      emissive: new THREE.Color(0x4b4840),
+      map: maps[0],
+      emissiveMap: maps[0],
+      emissive: new THREE.Color(0xf9e9d5),
       emissiveIntensity: 0.26,
       roughness: 0.84,
     });
+    walls.push({wallMat,maps});
     // Combine adjacent face groups that use the same material.
     const box=new THREE.BoxGeometry(bw,bh,bd);
     box.clearGroups();
@@ -729,6 +727,7 @@ export function buildRainyCityScene(scene, renderer) {
   }
 
   function updateAtmosphere(dt, focusPoint) {
+    sky.update(dt);
     if (rainGroup.visible) {
     // Center rain volume lightly around target focus so streaks fill low-angle & wide views alike
     const cx = THREE.MathUtils.clamp(focusPoint.x, -10, 10);
@@ -806,12 +805,16 @@ export function buildRainyCityScene(scene, renderer) {
   const wear=damage(scene,roadTop,plaza.getObjectByName('tiles'),blockers.slice(0,6),
     cityGroup.getObjectByName('Rainport • shopfronts'),isTouchCompact);
   traffic.surface(wear.heightAt);pedestrians.surface(wear.heightAt);
-  const sky=plaza.getObjectByName('daySky');
-  scene.add(sky);
+  const sky=harbor(scene);
   function daylight(square,on=square){
     wear.map(square);
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
-    plaza.visible=square;sky.visible=on;
+    plaza.visible=square;sky.setDay(on);
+    for(const {wallMat,maps} of walls){
+      wallMat.map=wallMat.emissiveMap=maps[on?1:0];
+      wallMat.emissive.setHex(on?0x26384b:0xf9e9d5);
+      wallMat.roughness=on?.54:.67;
+    }
     traffic.map(square,!on);
     pedestrians.map(square);
     roadMat.emissive.setHex(on?0x303841:0);
