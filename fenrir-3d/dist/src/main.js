@@ -1,3 +1,4 @@
+import {initialMap} from './horizon.js';
 import {skyPose} from './skyEcho.js';
 import {corona} from './corona.js';
 import {pulseField} from './pulse.js';
@@ -694,7 +695,7 @@ function setMap(map){
 }
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
-setMap(shortStory?'night':['night','day','avenue'].includes(map)?map:'avenue');
+setMap(initialMap(shortStory,query.get('map'),map));
 place.onchange=()=>{
   setMap(place.value);
   try{localStorage.setItem('fenrir.map',place.value);}catch{}
@@ -1083,7 +1084,7 @@ renderer.setAnimationLoop(() => {
 
   const effectDt=state.paused||state.scrubbing?0:dt*state.speed;
   sunKit?.update(effectDt,previewSun||field.drive.active,motion?.running);
-  env.reactorLight.intensity=armor.update(effectDt,env.rainGroup.visible,motion?.running,sunKit?.strength);
+  env.reactorLight.intensity=armor.update(effectDt,env.rainGroup.visible,motion?.running,sunKit?.strength,state.night);
 
   contacts(ankles,footPoints,size,!state.night);
   // Sample the planted sole between impacts, without replaying step effects.

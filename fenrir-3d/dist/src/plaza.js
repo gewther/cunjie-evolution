@@ -51,18 +51,5 @@ export function plazaScene(){
     const ring=new T.Mesh(new T.RingGeometry(r,r+(r===10?.42:.15),96),new T.MeshBasicMaterial({color:r===10?0xf5ae43:0xeef6f6}));
     ring.rotation.x=-Math.PI/2;ring.position.y=.015;group.add(ring);
   }
-  const sky=new T.Mesh(new T.SphereGeometry(245,32,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
-    vertexShader:'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec3 dir;
-    void main(){
-      vec3 n=normalize(dir);
-      vec3 col=mix(vec3(.82,.89,.96),vec3(.08,.34,.72),smoothstep(-.04,.78,n.y));
-      float sun=max(0.,dot(n,normalize(vec3(.52,.77,.31))));
-      gl_FragColor=vec4(col+vec3(1.,.84,.56)*(.4*pow(sun,23.)+2.*pow(sun,630.)),1.);
-      #include <colorspace_fragment>
-    }`
-  }));
-  sky.name='daySky';sky.renderOrder=-1;group.add(sky);
   return group;
 }
