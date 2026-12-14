@@ -452,8 +452,17 @@ autoBtn.onclick=()=>{
   patrol(enabled);
 };
 let lastCommand='',lastAt=0,repeats=0;
+const intakeButton=document.querySelector('[data-motion="devour"]');
+let intakeTimer;
+function intakeHint(line){
+  radio.quip(line);
+  intakeButton.textContent=crowd.peace?'免伤中':'靠近些';
+  clearTimeout(intakeTimer);
+  intakeTimer=setTimeout(()=>intakeButton.textContent='吞噬',1500);
+}
 function command(kind){
   if(field.active&&(kind!=='leap'||state.paused||motion.buffered!==null))return;
+  if(kind==='devour'&&crowd.peace)return intakeHint('免伤模式中，吞噬已关闭。');
   if(crowd.peace){
     const now=performance.now();
     repeats=kind===lastCommand&&now-lastAt<4000?repeats+1:1;
@@ -463,6 +472,18 @@ function command(kind){
   }
   hunting(false);
   prepare();
+  if(kind==='devour'){
+    patrol(false);
+    clearTimeout(intakeTimer);
+    intakeButton.textContent='吞噬';
+    motion?.command(kind,stamps.level,{crowd,notify:intakeHint,
+      finish:point=>{
+        showStats();
+        sound(listener(camera,point),.72,{corona:true});
+        radio.quip('咔哒。听见锁扣的声音了吗？');
+      }});
+    return;
+  }
   if(kind==='rage'||kind==='about')patrol(false);
   motion?.command(kind,stamps.level,kind==='rage'?{people:crowd.peace?[]:crowd.people}:nav.input);
 }
@@ -678,6 +699,7 @@ document.getElementById('replayArrival').onclick=()=>{
   location.search=new URLSearchParams({map:place.value,intro:'drop'}).toString();
 };
 function setMap(map){
+  if(motion?.stroke==="devour")motion.cancel();
   fx.clear();mist.clear();state.shakePower=0;
   place.value=map;
   document.getElementById('curb').hidden=map==='day';

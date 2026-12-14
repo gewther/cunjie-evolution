@@ -36,6 +36,7 @@ export function pedestrianDetail(group,people,compact,solo){
           visible=frustum.intersectsSphere(sphere);
         }
       }
+      if(p.consumed)visible=false;
       p.culled=!visible;
       if(p.rig)p.rig.visible=visible;
     }

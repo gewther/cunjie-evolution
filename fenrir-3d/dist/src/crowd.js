@@ -360,5 +360,13 @@ export function crowd(group,compact,solo=false){
     for(const p of people){if(p.appeal)resetAppeal(p);p.cooldown=0;}
   }
   update(0,new T.Vector3());
-  return {reframe,setMarks,clearReactions,map:paths.map,setDetail(level){frozen=false;blood.detail(level);detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
+  function consume(p){
+    if(peace||solo||p.dead||!p.locked||!people.includes(p))return false;
+    resetAppeal(p);
+    p.locked=false;p.dead=true;p.consumed=true;
+    p.age=22; // Skip the fallen pose and all ground marks.
+    stats.deaths++;
+    return true;
+  }
+  return {consume,reframe,setMarks,clearReactions,map:paths.map,setDetail(level){frozen=false;blood.detail(level);detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
 }
