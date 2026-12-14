@@ -155,3 +155,45 @@ assert(lamps.every(l=>l.children[3].material.opacity===0));
 assert(env.traffic.flow.cars.every(c=>c.powerLost));
 assert.equal(env.pedestrians.stats.deaths,0);
 console.log('Blackout route, pause, dialogue, circuits and traffic PASS');
+
+const back=get('returnWalk');
+function waitDark(seconds){
+ let frames=0;
+ runDark(()=>++frames>=seconds*30);
+}
+function framed(point){
+ camera.updateMatrixWorld();
+ const screen=point.clone().project(camera);
+ assert(Math.abs(screen.x)<.6&&Math.abs(screen.y)<.6&&screen.z<1,screen.toArray().join(','));
+}
+camera.aspect=.44;camera.updateProjectionMatrix();
+back.click();waitDark(.3);
+get('nightPause').click();
+const held=camera.position.clone();
+waitDark(1);assert(camera.position.equals(held));
+get('nightPause').click();
+runDark(()=>back.textContent==='按窗灯开关');
+waitDark(1.6);
+const pane=scene.getObjectByName('Nightfall signal');
+assert(pane.visible);framed(pane.position);
+keyboard('keydown','KeyE');waitDark(.2);
+assert(back.disabled&&pane.material.color.r<.03);
+assert(get('nightLine').textContent.includes('没亮'));
+waitDark(.6);back.click();waitDark(.7);
+assert.equal(get('nightLine').textContent,'');
+runDark(()=>back.textContent==='去便利店'&&!back.hidden);
+back.click();
+runDark(()=>back.textContent==='播放留言');
+waitDark(1.6);
+assert(scene.getObjectByName('Two bowls').visible);
+framed(new T.Vector3(-16.76,1.13,18));
+back.click();waitDark(2);
+assert(get('nightLine').textContent.includes('多放葱'));
+get('nightPause').click();waitDark(6);get('nightPause').click();
+assert(get('nightLine').textContent.includes('多放葱'));
+waitDark(14);
+assert(get('nightLine').textContent.includes('一起'));
+runDark(()=>get('result').textContent==='尾声 · 两碗面');
+assert.equal(outages,3);
+assert(back.hidden&&!get('toLights').hidden);
+console.log('Return walk, window switch, portrait framing, tape and pause PASS');

@@ -1,3 +1,5 @@
+import {lastFerry} from './lastFerry.js';
+import {ferrySet} from './ferrySet.js';
 import {blackout} from './blackout.js';
 import * as T from 'three';
 import {nightShift,companion,colors,names,curb,stops} from './nightShift.js';
@@ -16,9 +18,13 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
   const lampsLit=Array.from(get('circuits').children);
   const auto=get('autoWalk'),pause=get('nightPause'),full=get('nightFull');
   const chime=get('chime'),audio=get('foley'),gift=get('souvenir');
-  const game=dark?blackout(cut):nightShift(event),brain=companion(game,camera);
+  const cue=ferry=>sound({...fixed,pan:ferry==='horn' ? .24 : ferry==='click' ? -.28 : 0},1,{ferry});
+  const game=dark?blackout(cut,cue):nightShift(event),brain=companion(game,camera);
+  const trip=dark?lastFerry(game,cue):null;
+  const paint=dark?ferrySet(scene,game,trip):null;
+  const back=get('returnWalk'),storyText=get('storyText');
   const choices=dark?[get('choiceA'),get('choiceB')]:[];
-  let outage=null;
+  let outage=null,lastMask=-1;
   function cut(i){
     outage={i,age:0};
     const z=stops[i].z;
@@ -43,7 +49,7 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
     }
   }
   const fx=lamps(scene,env,unit,camera,game);
-  const subtitles=get('captions').getAttribute('aria-pressed')==='true';
+  let subtitles=get('captions').getAttribute('aria-pressed')==='true';
   const coarse=matchMedia('(pointer:coarse)').matches;
   let assist=false,manualLook=false,distance=Infinity,clock=0,last=-1,key=-1,wrong=-1;
   let snapshot=false,waiting=false,step=0;
@@ -74,17 +80,36 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
     auto.setAttribute('aria-pressed',String(on));text(auto,on?'停下':'自动走');
     if(on)manualLook=false;
   }
+  function returnView(x,z,yaw,pitch){
+    const dest=trip.stop.z;
+    if(trip.auto){
+      const k=Math.min(1,step*3.4/Math.max(.01,Math.hypot(curb-x,dest-z)));
+      x+=(curb-x)*k;z+=(dest-z)*k;
+    }
+    const was=trip.at;
+    trip.locate(x,z);
+    if(!was&&trip.at)manualLook=false;
+    if(trip.locked||trip.auto||(trip.at&&!manualLook)){
+      const table=trip.part==='shop'||trip.part==='tape';
+      const aimX=trip.auto?curb:table?-16.76:-17.68;
+      const aimY=trip.auto?1.83:table?1.13:1.85;
+      const k=1-Math.exp(-step*3);
+      yaw+=k*wrap(Math.atan2(x-aimX,z-dest)-yaw);
+      pitch+=k*(Math.atan2(aimY-1.7,Math.hypot(x-aimX,z-dest))-pitch);
+    }
+    return {x,z,yaw,pitch};
+  }
   // Walking uses normal stick, touch-look and WASD. On arrival, temporarily
   // frame the moving unit instead of forcing the player to aim at a moving cue.
   const route={
     start:{x:curb,z:31},
-    get locked(){return dark&&game.phase==='end'?state.paused:waiting||game.phase!=='walk'||state.paused;},
-    manual(){if(assist)setAssist(false);manualLook=true;},
+    get locked(){return dark&&game.phase==='end'?state.paused||trip.locked:waiting||game.phase!=='walk'||state.paused;},
+    manual(){trip?.manual();if(assist)setAssist(false);manualLook=true;},
     view(x,z,yaw,pitch){
       const stop=game.stop,walk=game.phase==='walk';
       x=T.MathUtils.clamp(x,-15.65,-12.55);
       z=T.MathUtils.clamp(z,-32,32);
-      if(dark&&game.phase==='end')return {x,z,yaw,pitch};
+      if(dark&&game.phase==='end')return returnView(x,z,yaw,pitch);
       if(walk&&assist){
         const dx=curb-x,dz=stop.z-z,k=Math.min(1,step*3.4/Math.max(.01,Math.hypot(dx,dz)));
         x+=dx*k;z+=dz*k;
@@ -97,6 +122,13 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
         const framing=(!walk||waiting);
         let target=framing?Math.atan2(x-unit.position.x,z-unit.position.z):Math.atan2(x-curb,z-stop.z)-Math.min(camera.aspect*.48,.37);
         let angle=framing?(finale?1.00:.63):.17;
+        if(dark&&game.phase==='ask'&&game.stage<2){
+          const table=game.stage===0;
+          const dx=x+(table?16.76:17.68),dz=z-stop.z;
+          const k=1-T.MathUtils.smoothstep(game.time,table?3.3:5.6,table?4.7:7.2);
+          target+=k*wrap(Math.atan2(dx,dz)-target);
+          angle+=k*(Math.atan2(table?-.57:.15,Math.hypot(dx,dz))-angle);
+        }
         if(dark&&game.phase==='switch'){
           const k=T.MathUtils.smoothstep(game.time,.36,1.5)*(1-T.MathUtils.smoothstep(game.time,2.7,4.2));
           const lamp=fx.receiver();
@@ -120,7 +152,7 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
   function drawUI(){
     const {stage,phase,stop,pattern,played,matched,mistakes,miss,lit,time}=game;
     const walking=phase==='walk',listening=phase==='listen',answer=phase==='echo',paused=state.paused;
-    shell.classList.toggle('onFoot',!paused&&((walking&&!waiting)||(dark&&phase==='end')));
+    shell.classList.toggle('onFoot',!paused&&((walking&&!waiting)||(dark&&phase==='end'&&!trip.locked)));
     hud.classList.toggle('sky',!dark&&(phase==='sky'||phase==='end'));
     auto.hidden=waiting;
     lead.hidden=!walking;tune.hidden=!listening&&!answer;end.hidden=dark||phase!=='end';
@@ -134,9 +166,25 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
     text(chime,audio.textContent==='声音不可用'?'无声':enabled?'声音开':'声音关');
     if(dark){
       const choose=phase==='choice',done=phase==='end';
+      const quiet=trip.part==='reply'||trip.part==='tape';
+      const mask=!enabled?-1:paused?0:quiet?1:game.power.reduce((m,on,i)=>on?m|(2<<i):m,1);
+      if(mask!==lastMask){
+        if(enabled)sound(fixed,1,{streetMask:mask});
+        lastMask=mask;
+      }
       get('verdict').hidden=!choose;
       get('lastLight').hidden=!done;
-      text(get('result'),game.ending);
+      if(done){
+        back.hidden=!trip.walking;
+        back.disabled=paused||trip.flash>0;
+        text(back,trip.label);
+        get('toLights').hidden=trip.part!=='free';
+        const label=trip.part==='free'?'尾声 · 两碗面':trip.locked?'雨港 · 回程':game.ending;
+        back.setAttribute('aria-pressed',String(trip.auto));
+        text(get('result'),label);
+        text(get('station'),trip.walking||trip.locked?trip.stop.name:'雨港余波');
+      }
+      storyText.hidden=subtitles||paused;
       text(get('question'),['回应芬里尔','只能留一处','最后的灯'][stage]);
       choices.forEach((el,i)=>{
         el.disabled=paused||!choose;
@@ -144,9 +192,10 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
       });
       text(get('meters'),waiting?'已抵达':Number.isFinite(distance)?distance.toFixed(1)+' m':'雨港');
       text(get('direction'),waiting?'等芬里尔到位':assist?'跟随灯标':'走向金色灯标');
-      const words=done&&time>4?'可以沿街走回去，看看雨港。':game.caption();
-      line.dataset.voice=subtitles&&!paused&&!(done&&time>4)&&words&&!words.includes('　')?'yes':'no';
-      text(line,paused?'已暂停':subtitles&&(!walking||time<5)?words:walking&&!assist?'摇杆或 WASD 移动，也可点「自动走」':'');
+      const words=done?trip.caption():game.caption();
+      line.dataset.voice=subtitles&&!paused&&words&&!words.includes('　')?'yes':'no';
+      line.dataset.source=done&&trip.part==='tape'?'tape':'street';
+      text(line,paused?'已暂停':!subtitles?'':!walking||time<5?words:!assist?'摇杆或 WASD 移动，也可点「自动走」':'');
       return;
     }
     let caption='',voice=false;
@@ -189,6 +238,15 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
     if(line.dataset.voice!==actor)line.dataset.voice=actor;
     text(line,paused?'已暂停':caption);
   }
+  if(dark){
+    hud.setAttribute('aria-label','雨港短篇 · 神明的游戏');
+    storyText.onclick=()=>{subtitles=true;drawUI();};
+    back.onclick=()=>{
+      if(!state.paused&&game.phase==='end'){
+        trip.press();manualLook=false;drawUI();
+      }
+    };
+  }
   auto.onclick=()=>{if(!state.paused)setAssist(!assist);};
   full.onclick=()=>get('full').click();
   document.addEventListener('fullscreenchange',drawUI);
@@ -210,6 +268,7 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
   window.addEventListener('keydown',e=>{
     if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(/^(Digit|Numpad)[123]$/.test(e.code))press(Number(e.code.at(-1))-1);
+    if(dark&&e.code==='KeyE'&&game.phase==='end'&&trip.walking)back.click();
     if(e.code==='KeyR'&&game.phase==='echo')replay.click();
     if(e.code==='KeyP')pause.click();
   });
@@ -246,9 +305,13 @@ export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas
       text(gift,'请截图保存');gift.disabled=true;
     }
   }
-  return {brain,capture:saveFrame,advance(dt){step=dt;clock+=dt;game.update(dt,distance);},
+  return {brain,capture:saveFrame,advance(dt){
+      step=dt;clock+=dt;
+      if(dark&&game.phase==='end')trip.update(dt);
+      else game.update(dt,dark&&assist&&distance>.25?Infinity:distance);
+    },
     render(dt){
-      dim(dt);fx.update(dt);
+      dim(dt);fx.update(dt);paint?.();
       if(previous!==game.phase||clock>=refreshAt){
         previous=game.phase;refreshAt=clock+.05;drawUI();
       }
