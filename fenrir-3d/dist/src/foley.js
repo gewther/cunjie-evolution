@@ -15,7 +15,34 @@ export function listener(camera,p){
 }
 
 export function foley(btn){
-  let ctx,noise,enabled=false;
+  let ctx,noise,enabled=false,street;
+  // Fixed-size ambience, created only after the player enables audio in
+  // the blackout chapter. Keep the rain when the last machine stops.
+  function streetSound(){
+    const levels=[.055,.035,.023,.036];
+    const gains=levels.map((_,i)=>{
+      const source=i?ctx.createOscillator():ctx.createBufferSource();
+      const out=ctx.createGain();
+      out.gain.value=0;
+      if(i){
+        source.frequency.value=[0,98,147,73.4][i];
+        source.connect(out);
+      }else{
+        source.buffer=noise;source.loop=true;
+        const rain=ctx.createBiquadFilter();
+        rain.type='bandpass';rain.frequency.value=1850;rain.Q.value=.62;
+        source.connect(rain).connect(out);
+      }
+      out.connect(ctx.destination);source.start(ctx.currentTime);
+      return out.gain;
+    });
+    let last=-1;
+    return mask=>{
+      if(last===mask)return;
+      last=mask;
+      gains.forEach((gain,i)=>gain.setTargetAtTime(mask&(1<<i)?levels[i]:0,ctx.currentTime,.075));
+    };
+  }
   btn.onclick=async()=>{
     try{
       if(!ctx){
@@ -30,8 +57,12 @@ export function foley(btn){
       btn.setAttribute('aria-pressed',String(enabled));
     }catch{enabled=false;btn.textContent='声音不可用';}
   };
-  return function sound(spatial,power,{slide=false,pull=false,landing=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false}={}){
+  return function sound(spatial,power,{slide=false,pull=false,landing=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
     if(!enabled||ctx.state!=='running')return;
+    if(streetMask!==undefined){
+      if(!street)street=streetSound();
+      street(streetMask);return;
+    }
     const t=ctx.currentTime+spatial.delay;
     const output=ctx.createGain(),air=ctx.createBiquadFilter();
     air.type='lowpass';air.frequency.value=spatial.cutoff;
@@ -58,6 +89,26 @@ export function foley(btn){
       gain.gain.linearRampToValueAtTime(volume,start+.009);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
       src.start(start);src.stop(end+.01);
+    }
+    if(ferry){
+      if(ferry==='horn'){
+        layer('tone',104,103,.19,1.15);
+        layer('tone',155,154,.097,1.18,.04);
+        layer('bandpass',280,150,.031,.85,.05);
+      }else if(ferry==='bell'){
+        layer('tone',830,830,.095,.78);
+        layer('tone',622,622,.11,1.12,.19);
+      }else if(ferry==='hum'){
+        // The two notes of the shop bell, at half speed and two octaves down.
+        layer('tone',196,207.5,.16,.75);
+        layer('tone',157,155.5,.14,1.1,.42);
+      }else if(ferry==='click'){
+        layer('highpass',2900,1400,.084,.039);
+        layer('tone',420,130,.11,.09,.016);
+      }else{
+        layer('bandpass',ferry==='radio'?940:2600,620,.1,ferry==='radio'?.17:.36);
+      }
+      return;
     }
     if(outage){
       layer('tone',410,68,.24,.46);

@@ -39,6 +39,7 @@
         <button id="nightFull">全屏</button>
         <a href="./" aria-label="退出短篇，返回自由模式">退出</a>
       </div>
+      <button id="storyText" hidden>打开剧情字幕</button>
       <div id="nightLine" aria-live="polite"></div>
       <div class="nightDeck">
         <div id="verdict" hidden>
@@ -46,7 +47,11 @@
           <button id="choiceA" aria-keyshortcuts="1"></button>
           <button id="choiceB" aria-keyshortcuts="2"></button>
         </div>
-        <div id="lastLight" hidden><strong id="result"></strong><a href="?story=blackout">重选</a><a href="?story=lights">借一盏灯</a></div>
+        <div id="lastLight" hidden>
+          <strong id="result"></strong>
+          <button id="returnWalk" aria-keyshortcuts="E"></button>
+          <a href="?story=blackout">重选</a><a id="toLights" href="?story=lights">借一盏灯</a>
+        </div>
         <div id="lead">
           <div><span id="meters"></span><strong id="direction"></strong></div>
           <button id="autoWalk" aria-pressed="false">自动走</button>

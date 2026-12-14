@@ -62,8 +62,8 @@ fx.update(0,camera);assert.deepEqual(before,batch.instanceMatrix.array);
 fx.update(3,camera);assert.equal(batch.count,0);
 fx.emit(p,0,1,1,true,0,false);fx.update(.1,camera);assert.equal(batch.count,7);
 fx.clear();assert.equal(batch.count,0);
-const starts=[];
-const param=()=>({setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+const starts=[],volumes=[];
+const param=()=>({setTargetAtTime(v){volumes.push(v);},setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
 const node=()=>({frequency:param(),Q:param(),pan:param(),gain:param(),connect(n){return n;},
   start(t){starts.push(t);},stop(){}});
 globalThis.AudioContext=class{
@@ -80,3 +80,14 @@ for(let note=0;note<3;note++)play(near,1,{note});
 assert.equal(starts.length,15);
 await btn.onclick();play(far,.5);play(near,1,{note:2});assert.equal(starts.length,15);
 console.log('spatial cues, audio switch, plume limits and pause PASS');
+
+await btn.onclick();
+for(const streetMask of [15,15,13,1,0])play(near,1,{streetMask});
+assert.equal(starts.length,19);
+assert.equal(volumes.length,16);
+assert(volumes.slice(0,4).every(v=>v>0));
+assert.equal(volumes[5],0);
+assert(volumes[8]>0&&volumes.slice(9).every(v=>v===0));
+for(const ferry of ['horn','bell','click','static','radio','hum'])play(near,1,{ferry});
+assert.equal(starts.length,30);
+console.log('Rain, circuit ambience, pause and last ferry cues PASS');
