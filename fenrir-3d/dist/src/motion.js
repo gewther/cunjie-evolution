@@ -319,6 +319,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     velocity=delta;spin=omega;drive=signed;effort=amount;
   }
   // Solve shoulder and elbow against the actual wrist joint of the loaded rig.
+  const articulate=head.getObjectByName('Mandible')?.userData.articulate;
+  const aperture=s=>ease((s-3.42)/.58)*(1-ease((s-4.56)/.34));
   let halo=head.getObjectByName('IntakeHalo');
   function intake(s){
     if(!halo){
@@ -326,12 +328,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         color:0x52eeff,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending
       }));
       halo.name='IntakeHalo';
-      halo.position.set(0,.48,2.05);
+      halo.position.set(0,-.765,2.83);
       head.add(halo);
     }
     halo.visible=s>3.78&&s<4.94;
     halo.material.opacity=.85*ease((s-3.78)/.35)*(1-ease((s-4.55)/.39));
-    halo.scale.setScalar(1.18-.98*ease((s-4.04)/.76));
+    halo.scale.setScalar(.36-.34*ease((s-4.04)/.59));
     return halo.getWorldPosition(new V());
   }
   function pickup(p){
@@ -343,7 +345,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     pelvis.position.z-=.8*dip;
     pitchBone(spine,axis,1.48*dip);
     pitchBone(tail,axis,-1.26*dip);
-    pitchBone(head,axis,.54*hold-.68*dip);
+    const open=p.devour?aperture(s):0;
+    if(p.devour)articulate?.(open);
+    pitchBone(head,axis,.54*hold-.68*dip-.58*open);
     head.rotateY(sign*.34*hold);
     fitReach();
     for(const l of legs){
@@ -929,6 +933,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       return s<1.55?'俯身':s<3.1?'拾起':s<4.9?'对视':s<6.3?'抛落':s<7.51?'抬足':s<10?'悬停':s<12.31?'缓降':'收势';
     },
     cancel(){
+      articulate?.(0);
       if(halo)halo.visible=false;
       if(phase?.tease&&!phase.hit)release(phase);
       style.reset();restore();phase=null;queued=[];flick=0;velocity=new V();spin=drive=effort=0;runIn=false;
