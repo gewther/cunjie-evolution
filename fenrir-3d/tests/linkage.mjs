@@ -48,6 +48,15 @@ const {scene:model,animations}=await load('fenrir_v3_rigged_web');
 const {scene:hardware}=await load('linkage');
 const unit=new T.Group(),camera=new T.PerspectiveCamera();
 unit.add(model);
+const {fitJaw}=await import(asset('src/jaw.js'));
+const shell=model.getObjectByName('Fenrir_30m_Mesh');
+const count=shell.geometry.index.count;
+fitJaw(model);fitJaw(model);
+const jaw=model.getObjectByName('Mandible'),liner=model.getObjectByName('JawLiner');
+assert(jaw.parent.name==='Head'&&jaw.material===shell.material);
+assert.equal(count-shell.geometry.index.count,jaw.geometry.attributes.position.count);
+assert(jaw.geometry.attributes.position.count>60);
+console.log('chin triangles',jaw.geometry.attributes.position.count/3);
 const rig=bodyRig(unit);
 const refresh=linkage(unit,model,hardware);
 const mesh=hardware.getObjectByName('LowerLinkage');
@@ -102,6 +111,21 @@ for(const [name,values] of Object.entries(profiles)){
     motion.update(1/30,{forward,turn,plaza:true,run:true},false);
     check();
   };
+  const person={root:new T.Group()};
+  const crowd={people:[person],consume(n){n.locked=false;return true;}};
+  for(const cancel of [true,false]){
+    person.root.position.set(3,0,6).multiplyScalar(dimensions.scale);
+    motion.command('devour',2,{crowd});
+    for(let i=0;i<126;i++)tick(0,0);
+    assert(jaw.rotation.x>.79&&liner.visible&&person.locked);
+    assert(liner.geometry.attributes.position.array.every(Number.isFinite));
+    const angle=jaw.rotation.x;
+    motion.restore();motion.update(0,{turn:0,forward:0},false);
+    assert.equal(jaw.rotation.x,angle);
+    if(cancel)motion.cancel();
+    else for(let i=0;i<68;i++)tick(0,0);
+    assert(!motion.busy&&!person.locked&&!liner.visible&&jaw.rotation.x===0);
+  }
   for(let i=0;i<60;i++)tick(1,.22);
   motion.command('double');
   for(let i=0;i<190;i++)tick(0,0);
