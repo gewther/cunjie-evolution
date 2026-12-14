@@ -28,8 +28,39 @@ const bytes=readFileSync(asset('assets/crew.bin'));
 for(const ok of [false,true]){
   globalThis.fetch=async()=>({arrayBuffer:async()=>ok?new Uint8Array(bytes).buffer:new ArrayBuffer(0)});
   const scene=new T.Group();
-  crowd(scene,true);
+  const batch=crowd(scene,true);
+  assert.equal(batch.people.length,24);
   await new Promise(r=>setImmediate(r));
   assert.equal(scene.children.filter(m=>m.isSkinnedMesh).length,ok?10:0);
-  assert.equal(scene.children[2].count,ok?0:20);
+  assert.equal(scene.children[2].count,ok?28:48);
+}
+
+// The detailed figures follow the camera without losing a body, shadow
+// or accessory when the quality setting changes.
+for(const compact of [true,false]){
+  const scene=new T.Group(),batch=crowd(scene,compact);
+  const camera=new T.PerspectiveCamera(55,1,.1,600);
+  const unit=new T.Vector3(),cap=compact?10:18;
+  await new Promise(r=>setImmediate(r));
+  const rigs=scene.children.filter(m=>m.isSkinnedMesh);
+  assert.equal(rigs.length,cap);
+  const total=batch.people.length;
+  assert.equal(total,compact?24:48);
+  const initial=scene.children.length;
+  let previous=null;
+  for(const [level,z] of [[2,37],[0,-37],[1,38]]){
+    camera.position.set(0,1.7,z);camera.lookAt(unit);
+    batch.setDetail(level);batch.update(.02,unit,[],1,null,false,camera);
+    const models=rigs.filter(m=>m.visible),budget=level===0?cap/2:cap;
+    assert.equal(models.length,budget);
+    const close=batch.people.filter(p=>p.detail);
+    assert.equal(close.length,budget);
+    assert(close.every(p=>models.some(m=>m.skeleton.bones[0]===p.hip)));
+    assert.equal(scene.children[2].count,(total-budget)*2);
+    assert.equal(scene.children[4].count,total);
+    assert.equal(scene.children.length,initial);
+    assert.equal(batch.people.filter(p=>p.umbrella&&p.gear.scale.x>.01).length,0);
+    if(previous)assert(previous!==models[0].skeleton.bones[0]);
+    previous=models[0].skeleton.bones[0];
+  }
 }

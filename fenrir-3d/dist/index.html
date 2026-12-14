@@ -97,6 +97,7 @@
           <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button></div>
           <label class="quality">芬里尔性格<select id="temper"><option value="bold">狂飙</option><option value="calm">冷静</option><option value="wry">戏谑</option></select></label>
           <label class="quality">驾驶转向<select id="steering"><option value="classic">原速</option><option value="quick" selected>灵活</option><option value="fast">快速</option></select></label>
+          <button class="pill-btn" id="rangeSwitch">切换远场 · 重新计分</button>
           <button class="pill-btn" id="solarPreview" aria-pressed="false">日冕外观预览</button>
           <button class="pill-btn" id="showActor">行人动作预览 · 求饶</button>
           <button class="pill-btn" id="curb">主角 · 前往斑马线</button>
@@ -202,7 +203,10 @@
           </button>
       </div>
       <div id="extras" hidden>
-        <button id="startPulse" class="pill-btn" title="星弦演练 · K">攻击模式　·　星弦演练  ↗</button>
+        <div class="fields">
+          <button id="startPulse" class="pill-btn" title="星弦演练 · K">近场 · 星弦</button>
+          <button id="startEcho" class="pill-btn" title="远场回响 · L">远场 · 回响</button>
+        </div>
         <div class="stamp-row" role="group" aria-label="手动踩踏力度与接地动作">
           <span>力度</span>
           <button data-force="0" aria-pressed="false" aria-label="轻踏" title="轻踏 · 1">轻</button>

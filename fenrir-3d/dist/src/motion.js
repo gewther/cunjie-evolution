@@ -136,7 +136,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const mid=from.clone().addScaledVector(velocity,.5);
     for(const k of ['x','z']){
       const bound=input.plaza?32:k==='x'?8:input.brain?31:22;
-      delta[k]=clamp(mid[k]+delta[k],-bound,bound)-mid[k];
+      // A narrower map or handing control back from AI must not invent
+      // a corrective step and detach a queued gesture from its phase.
+      delta[k]=clamp(mid[k]+delta[k],Math.min(mid[k],-bound),Math.max(mid[k],bound))-mid[k];
     }
     const end=mid.clone().addScaledVector(delta,.5);
     const amount=Math.min(1,Math.hypot(delta.length()/stride,turn));
@@ -167,7 +169,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       // Latch the tempo at the start of the action. Changing the mode
       // mid-gesture must never skip the contact boundary or extend recovery.
       phase.solar=!!input.overdrive;
-      phase.duration=[.83,1.02,1.48][phase.cast]*(phase.solar?.8:1);
+      phase.far=!!input.far;
+      phase.duration=(phase.far?[1.45,1.63,2.05]:[.83,1.02,1.48])[phase.cast]*(phase.solar?.8:1);
     }
     if(sprint)runTime=phase.duration;
     if(kind==='leap'){
@@ -323,12 +326,21 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     chest.rotateZ(both?0:side*(.1*wind-.08*release));
     head.rotateY(-twist*.8);
     head.rotateX(-.13*flare+.09*wind-(both?.26:.11)*release);
+    if(p.far){
+      // Tilt up as the constellation rises. Settle the knees before the
+      // upward flourish and carry the follow-through into the tail.
+      spine.rotateX(-.24*release);
+      head.rotateX(-.35*wind-.24*release);
+      pelvis.position.y-=.73*wind;
+      tail.rotateZ(.26*side*recoil);
+    }
     for(const l of legs){
       const s=Math.sign(l.home.x);
       if(both||side===s){
         // Wind the elbow in, then lead with the wrist. Right: rising arc.
         // Left: outward flourish. The last chord opens both arms together.
-        const rise=both?1.58:side<0?1.38:1.03;
+        const rise=p.far?(both?1.86:side<0?1.78:1.62):both?1.58:side<0?1.38:1.03;
+        if(p.far)l.arm.rotateY(-s*.43*wind);
         l.arm.rotateZ(-s*(.32*flare+(both?.08:.42)*wind+(both?.52:side>0?.46:.12)*release));
         pitchBone(l.arm,axis,(both?-.61:.34)*wind-rise*release+.18*recoil);
         pitchBone(l.forearm,axis,-(both?1.58:1.23)*wind-.32*release-.55*recoil);

@@ -1,3 +1,4 @@
+import {skyEcho} from './skyEcho.js';
 import {overdrive} from './corona.js';
 // 星弦 · the only interactable objects in this layer are its three light crystals.
 // Everything is pooled, including the two curved bands and the impact sparks.
@@ -39,6 +40,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
   const drive=overdrive();
   const layer=new T.Group();
   layer.name='Starstring';layer.visible=false;scene.add(layer);
+  let far=false,echo=null;
   const targets=palette.map((color,i)=>{
     const group=new T.Group(),core=new T.Mesh(facet,ink(color));
     const rim=new T.Mesh(ring,ink(color)),edge=new T.Mesh(facet,ink(0xffffff,.8));
@@ -85,6 +87,7 @@ export function pulseField(scene,unit,feedback=()=>{}){
   let message='',until=0,burst=0,castAge=0;
   const say=(s,d=.72)=>{message=s;until=time+d;};
   function place(){
+    echo?.clear();
     mask=next=life=castAge=0;
     for(const p of palms)p.visible=false;
     for(const w of wisps)w.mesh.visible=false;
@@ -92,15 +95,18 @@ export function pulseField(scene,unit,feedback=()=>{}){
     targets.forEach(({group},i)=>{
       const skew=(wave%3-1)*(i===0?1:-1);
       group.position.set(i===2?0:i?5.8:-5.8,rise+(i===2?16:19+skew*1.7),i===2?14:12.6+skew);
+      if(far){
+        group.position.set(i===2?0:i?9:-9,rise+(i===2?57:45+2*skew),i===2?62:i?52:44);
+      }
       unit.localToWorld(group.position);
-      group.scale.setScalar(k);
+      group.scale.setScalar(k*(far?2.1:1));
       group.quaternion.copy(unit.quaternion);
       group.visible=true;
     });
     draw();
   }
   function ready(i){
-    return layer.visible&&!next&&[0,1,2].includes(i)&&!(mask&(1<<i))&&(i!==2||mask===3);
+    return layer.visible&&!next&&echo?.pending!==i&&[0,1,2].includes(i)&&!(mask&(1<<i))&&(i!==2||mask===3);
   }
   function draw(){
     targets.forEach(({group,core,rim,edge},i)=>{
@@ -152,7 +158,16 @@ export function pulseField(scene,unit,feedback=()=>{}){
     // Fixed in world space after placement. Driving away can miss. Evaluate
     // the live hand positions at exactly 51% of the skeletal action.
     point.copy(target.group.position);
-    point.y+=target.core.position.y*k;
+    point.y+=target.core.position.y*target.group.scale.y;
+    if(far){
+      // Each phrase is anchored to the current arrangement. If Fenrir has
+      // left it behind, the player can reframe from a new position.
+      const local=unit.worldToLocal(point.clone());
+      const aligned=local.z>0&&Math.abs(local.x)<27&&local.z<82;
+      if(!aligned){chain=ttl=0;say('偏离星阵 · 重排',1.6);return false;}
+      echo.start(id,palms,point,unit.quaternion,k,color,linked);
+      return true;
+    }
     const reach=(id===2?18:9)*k;
     const hit=palms.every(g=>!g.visible||g.position.distanceToSquared(point)<=reach*reach);
     if(!hit){
@@ -160,19 +175,30 @@ export function pulseField(scene,unit,feedback=()=>{}){
     }
     for(let i=0;i<2;i++)if(palms[i].visible)
       wisps[i].draw(palms[i].position,point,i?1:-1,k,color);
-    castAge=life=1;burst=k*(id===2?1.48:1);
+    castAge=1;
+    return resolve(id,color,linked,false);
+  }
+  function arrive({id,color,linked,bonus},end){
+    const target=targets[id];
+    point.copy(target.group.position);
+    point.y+=target.core.position.y*target.group.scale.y;
+    if(!far||!ready(id)||point.distanceToSquared(end)>4*k*k)return;
+    resolve(id,color,linked,bonus);
+  }
+  function resolve(id,color,linked,bonus){
+    life=1;burst=k*(id===2?1.48:1)*(far?2:1);
     for(const fx of [bits,flash]){
       fx.position.copy(point);fx.quaternion.copy(unit.quaternion);
       fx.material.color.setHex(color);
     }
     mask|=1<<id;
-    chain++;ttl=2.45;
-    const value=drive.hit(id)*((id===2?300:100)+25*Math.min(8,chain-1)+(linked?50:0));
+    chain++;ttl=far?3.35:2.45;
+    const value=drive.hit(id)*((id===2?300:100)+25*Math.min(8,chain-1)+(linked?50:0)+(bonus?80:0));
     score+=value;
     if(id===2)next=1.05;
-    say((linked?'合拍':labels[id])+' +'+value,id===2?1:.52);
+    say((bonus?'回响':linked?'合拍':labels[id])+' +'+value,id===2?1:.52);
     draw();
-    feedback(id,point,chain);
+    feedback(id,point,chain,bonus);
     return true;
   }
   function advance(dt){
@@ -184,11 +210,17 @@ export function pulseField(scene,unit,feedback=()=>{}){
     life=Math.max(0,life-dt/.58);
     castAge=Math.max(0,castAge-dt/.29);
     if(next>0&&(next-=dt)<=0){wave++;place();}
+    echo?.advance(dt);
     draw();
   }
   return {
     sample,advance,ready,follow,drive,
-    begin(size){
+    get far(){return far;},
+    get repeatable(){return echo?.invitation??null;},
+    repeat(id){return echo?.repeat(id)??false;},
+    begin(size,remote=false){
+      far=remote;
+      if(far&&!echo)echo=skyEcho(layer,arrive);
       drive.reset();
       layer.visible=true;
       k=size.scale;rise=size.rise||0;
@@ -201,11 +233,12 @@ export function pulseField(scene,unit,feedback=()=>{}){
       drive.reset();
       chain=ttl=score=until=0;wave=1;place();
     },
-    end(){drive.reset();layer.visible=false;},
+    end(){drive.reset();echo?.clear();far=false;layer.visible=false;},
     get active(){return layer.visible;},
     get score(){return score;},get wave(){return wave;},get chain(){return chain;},
-    get remaining(){return ttl/2.45;},
+    get remaining(){return ttl/(far?3.35:2.45);},
     get hint(){
+      if(echo?.pending!=null)return echo.invitation===null?'回响已接':'再点'+labels[echo.pending];
       if(time<until)return message;
       return ['弧光 + 飞星','接飞星','接弧光','共鸣就绪'][mask]||'下一组';
     }

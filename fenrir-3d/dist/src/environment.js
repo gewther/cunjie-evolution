@@ -813,6 +813,7 @@ export function buildRainyCityScene(scene, renderer) {
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
     plaza.visible=square;sky.visible=on;
     traffic.map(square,!on);
+    pedestrians.map(square);
     roadMat.emissive.setHex(on?0x303841:0);
     for(const o of scaleGroup.children){
       if(o.name==='lamp')o.children.forEach(child=>{if(child.material?.transparent)child.visible=!on;});
@@ -836,6 +837,7 @@ export function buildRainyCityScene(scene, renderer) {
   }
   function setDetail(level){
     traffic.setDetail(level);
+    pedestrians.setDetail(level);
     moonKey.castShadow=level!==0;
     activeRain=[260,520,900][level];
     rainGeo.setDrawRange(0,activeRain*2);
