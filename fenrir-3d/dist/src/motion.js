@@ -281,7 +281,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
     if(pending?.under){
       phase.under=pending.under;
-      phase.duration=8;
+      phase.duration=phase.under.fatal?18:8;
     }
     if(pending?.rage)phase.beat=0;
     if(kind==='pulse'){
@@ -763,6 +763,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     if(!p.hit&&!squat&&t>=contact-1e-9){
       if(p.under){
         p.hit=true;
+        p.under.contact=true;
         impact(leg.foot,1,'under');
         return;
       }
@@ -822,7 +823,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(p.kind==='about'&&!p.hit)until=p.duration*.77;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
-      if(p.under&&!p.hit)until=5.25;
+      if(p.under&&!p.hit)until=p.under.fatal?15.5:5.25;
       if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
@@ -847,7 +848,11 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
       if(p.under){
         // Run the actual lift in reverse to clear the observer before retraction.
-        const s=p.time;
+        const a=p.under.elapsed=p.time;
+        // Hold overhead, descend to a second hesitation, then settle.
+        const s=!p.under.fatal?a:a<3?1.85*a/3:a<5?1.85:
+          a<11?1.85+2.15*(a-5)/6:a<12?4:
+          a<15.5?4+1.25*(a-12)/3.5:5.25+.36*(a-15.5)/2.5;
         t=s<1.85?.48*s/1.85:s<5.25?.48+.2*(s-1.85)/3.4:
           s<6.05?.68:s<6.95?.68-.2*(s-6.05)/.9:.48*(8-s)/1.05;
         p.under.time=s;
@@ -929,7 +934,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     for(const l of legs)plant(l,l.contact,root,Math.sign(l.home.x)*.19*kneel);
   }
   return {restore,update,arrive,show:style.show,
-    underfoot(clear){
+    underfoot(clear,fatal=false){
       if(phase||effort||queued.length)return null;
       const yaw=root.rotation.y,dir=forward(yaw);
       const length=scale*(shape.leg||1),width=scale*(shape.foot||1);
@@ -938,7 +943,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const point=leg.pos.clone().addScaledVector(dir,land*length+1.5*width);
         if(!clear(point.x,point.z)||land*length<3.8*width)continue;
         next=index;
-        const under={point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
+        const under={fatal,elapsed:0,point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
         queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,toe:.32}});
         return under;
       }

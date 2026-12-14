@@ -917,6 +917,7 @@ gltfLoader.load(
       crowd.peace=true;radio.peace(true);
       story=episode({dark,scene,env,unit,camera,nav,state,sound,canvas});
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
+    else if(query.get('view')==='last')lastStart.click();
     else if(query.get('view')==='under')underStart.click();
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);
@@ -984,21 +985,54 @@ const bodyPanel=document.getElementById('bodyPanel');
 const shell=document.getElementById('viewportShell');
 const underStart=document.getElementById('underStart'),underHUD=document.getElementById('underHUD');
 const underPause=document.getElementById('underPause'),underLabel=document.getElementById('underLabel');
+const lastStart=document.getElementById('lastStart'),signal=document.getElementById('lastSignal');
+const pulseRead=document.getElementById('pulseRead'),lastWords=document.getElementById('lastWords');
+const headset={gain:1,delay:0,pan:0,cutoff:4800};
+const underAudio=document.getElementById("underAudio"),mixButton=document.getElementById("foley");
+function syncAudio(){underAudio.textContent=mixButton.getAttribute("aria-pressed")==="true"?"关声音":"开声音";}
+underAudio.onclick=async()=>{await mixButton.onclick();syncAudio();};
+function monitor(v){
+  const a=v.elapsed;
+  const bpm=Math.round(77+Math.min(a,14)*5);
+  if(!v.contact&&a>=v.nextBeat&&!state.paused){
+    v.nextBeat=a+60/bpm;
+    sound(headset,1,{cue:'heart'});
+  }
+  const label=v.contact?'—  BPM':bpm+'  BPM';
+  if(pulseRead.textContent!==label)pulseRead.textContent=label;
+  const line=v.dead?'信使 07 · 已死亡':v.contact?'生命信号中断':
+    a<2.8?'调度台　｜　七号，报一下位置。':a<5?'七号　｜　他停下了。':
+    a<9?'':a<12?'调度台　｜　七号？能听见吗？':a<14?'七号　｜　我在……':'';
+  if(lastWords.textContent!==line)lastWords.textContent=line;
+  signal.style.setProperty('--shade',Math.min(.93,a/17).toFixed(2));
+  if(v.contact&&!v.lost){
+    v.lost=true;sound(headset,1,{cue:'signal'});
+  }
+}
 function leaveUnder(){
   if(!state.under)return;
   if(motion.busy)motion.cancel();
   state.under=null;
   if(state.paused)pauseBtn.click();
   shell.classList.remove('underView');underHUD.hidden=true;
+  signal.hidden=true;signal.classList.remove('ended');
   canvas.style.opacity='';
   nav.release();
 }
-underStart.onclick=()=>{
+underStart.onclick=()=>beginUnder(false);
+lastStart.onclick=()=>beginUnder(true);
+function beginUnder(fatal){
   if(!motion||opening||field.active||shortStory||state.under)return;
   hunting(false);patrol(false);motion.cancel();prepare();
-  const view=motion.underfoot(nav.clear);
-  if(!view){underStart.textContent='空间不足 · 请移至开阔处';return;}
+  const view=motion.underfoot(nav.clear,fatal);
+  if(!view){(fatal?lastStart:underStart).textContent='空间不足 · 请移至开阔处';return;}
   underStart.textContent='脚下视角 · 第一人称免伤';
+  lastStart.textContent='最后的信号 · 第一人称死亡结局';
+  signal.hidden=!fatal;
+  underHUD.classList.toggle("fatal",fatal);
+  lastWords.textContent=pulseRead.textContent='';
+  view.nextBeat=0;
+  syncAudio();
   state.under=view;
   nav.stage(view);
   shell.classList.add('underView');underHUD.hidden=false;
@@ -1006,6 +1040,7 @@ underStart.onclick=()=>{
 };
 document.getElementById('underExit').onclick=leaveUnder;
 underPause.onclick=()=>{
+  if(state.under?.dead){leaveUnder();beginUnder(true);return;}
   pauseBtn.click();underPause.textContent=state.paused?'继续':'暂停';
 };
 window.addEventListener('keydown',e=>{
@@ -1023,6 +1058,7 @@ renderer.setAnimationLoop(() => {
   timer.update();
   if(photos.reviewing)return;
   const raw=timer.getDelta();
+  if(state.under?.dead)return;
   if(drawActor(Math.min(raw,.1)))return;
   quality.frame(raw,!!motion&&!opening&&!state.paused);
   const dt = Math.min(Math.max(raw, 0), 0.1);
@@ -1188,7 +1224,14 @@ renderer.setAnimationLoop(() => {
     camera.lookAt(controls.target);
   }
   ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
-  if(state.under&&!motion.busy)leaveUnder();
+  if(state.under&&!motion.busy){
+    if(!state.under.fatal||!state.under.contact)leaveUnder();
+    else if(!state.under.dead){
+      state.under.dead=true;
+      signal.classList.add('ended');
+      underPause.textContent='重试';
+    }
+  }
   if(hero){
     nav.settle(state.paused||state.scrubbing?0:dt*state.speed,ankles,footPoints,size);
     const hidden=!nav.pedestrian||!hero.shield;
@@ -1251,7 +1294,9 @@ renderer.setAnimationLoop(() => {
     const v=state.under;
     const label=frameUnder(v,footPoints[ankles.indexOf(v.foot)],size.scale,
       env.wear.heightAt(v.point.x,v.point.z),camera,controls.target,canvas);
-    if(underLabel.textContent!==label)underLabel.textContent=label;
+    if(v.fatal)monitor(v);
+    const phase=v.fatal?(v.dead?'结局':v.contact?'失联':v.elapsed<3?'抬脚':v.elapsed<5||v.elapsed>=11&&v.elapsed<12?'悬停':'缓降'):label;
+    if(underLabel.textContent!==phase)underLabel.textContent=phase;
   }
   mist.update(effectDt,camera);
   env.updateAtmosphere(effectDt, controls.target);
