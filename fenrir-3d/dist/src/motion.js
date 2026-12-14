@@ -1,4 +1,4 @@
-import {levels,full} from './stamps.js';
+import {levels,full,fury} from './stamps.js';
 import {flair} from './flair.js';
 import * as T from 'three';
 const V=T.Vector3, Q=T.Quaternion, clamp=T.MathUtils.clamp;
@@ -152,6 +152,22 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const kind=pending?.kind??pending;
     const stamp=pending?.stamp??full;
     if(!kind)return;
+    // Pick one reachable mark after braking. Flight tracking ends on the
+    // first downswing. Later strokes never retarget a passing pedestrian.
+    if(pending?.rage){
+      let best=Infinity;
+      for(const person of pending.people){
+        if(person.dead||person.locked)continue;
+        const v=person.root.position.clone().sub(from).applyAxisAngle(up,-yaw);
+        const side=v.x>=0?0:1;
+        const dx=Math.abs(v.x)-Math.abs(legs[side].home.x);
+        const z=v.z-legs[side].home.z-1.65*scale*(shape.foot||1);
+        if(Math.abs(dx)>2.4*scale||z<0||z>5.5*scale*(shape.leg||1))continue;
+        const score=dx*dx+(z-3.2*scale)**2;
+        if(score<best){best=score;aimAt=person;next=side;}
+      }
+    }
+
     const leg=legs[next];
     const landingYaw=endYaw+omega*.5;
     const dest=home(leg,end.clone().addScaledVector(delta,.5),landingYaw);
@@ -169,6 +185,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
+    if(pending?.rage)phase.beat=0;
     if(kind==='pulse'){
       phase.cast=pending.cast;
       phase.linked=pending.linked;
@@ -446,7 +463,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const raised=liftUp*(1-(p.tease?smooth(fall):fall**stamp.curve));
     const reach=ease((t-.2)/.26);
     const driveDown=ease(fall);
-    const returnStep=clamp((t-.81)/.19,0,1);
+    const repeat=p.beat>0;
+    const returnStep=p.beat!=null&&p.beat<fury.length-1?0:clamp((t-.81)/.19,0,1);
     const g=p.grind?(p.time>=p.slideEnd-1e-9?1:clamp((p.time-p.slideStart)/p.extra,0,1)):0;
     const pull=p.stroke==='pull',roll=p.stroke==='roll';
     // The sole bites, slides out, then rolls partway back. A rearward
@@ -466,18 +484,18 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const length=scale*(shape.leg||1);
         const toeUp=stamp.toe*ease((t-.22)/.225)*(1-ease(fall/.89));
         const land=stamp.land+(pull?.55:0);
-        const extension=(p.tease?3.2*reach:Math.max(land,stamp.apex)*reach-
+        const extension=(repeat?land+(stamp.apex-land)*raised:p.tease?3.2*reach:Math.max(land,stamp.apex)*reach-
           (Math.max(land,stamp.apex)-land)*driveDown)*(1-ease(returnStep));
         leg.pos.addScaledVector(forward(p.yaw),length*extension);
         if(p.aimAt){
           // Track during lift only. Lock the destination before the foot descends.
-          if(!p.offset || (t<.54&&!p.aimAt.dead)){
+          if(!p.offset || (!repeat&&t<stamp.drop&&!p.aimAt.dead)){
             const local=p.aimAt.root.position.clone().sub(p.origin).applyAxisAngle(up,-p.yaw);
             const side=clamp(local.x*sign,-1.8*scale,3.1*scale)*sign;
             const along=clamp(local.z-1.65*scale*(shape.foot||1),-.4*length,6.1*length);
             p.offset=new V(side,0,along-3.2*length).applyAxisAngle(up,p.yaw);
           }
-          leg.pos.addScaledVector(p.offset,ease((t-.15)/.39)*(1-ease(returnStep)));
+          leg.pos.addScaledVector(p.offset,(repeat?1:ease((t-.15)/.39))*(1-ease(returnStep)));
         }
         if(p.grind){
           pelvis.position.y-=.33*loadDown;
@@ -573,6 +591,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         pelvis.position.x-=sign*(1.44*balance+.38*wave(returnStep)**2);
         pelvis.position.y-=.46*stamp.power*wave(clamp(t/.24,0,1))**2+.22*balance+.68*brace+.92*compression;
         pelvis.position.z+=.86*brace;
+        if(p.beat!=null){
+          // Stay coiled between hits. Unwind through the planted side.
+          const tension=(repeat?1:ease(t/.38))*(1-ease(returnStep));
+          spine.rotateX(.14*tension);
+          chest.rotateY(sign*(.21*raised-.17*compression));
+          head.rotateX(.22*tension);
+          for(const limb of legs) pitchBone(limb.forearm,axis,-.49*tension);
+        }
         chest.rotateY(sign*.14*balance);
         chest.rotateX(-.095*balance+.24*brace+.09*compression);
         head.rotateX(.32*balance+.09*brace);
@@ -591,9 +617,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     fitReach();
     for(const l of legs)plant(l,l.contact,root,heavy&&l===leg?sign*.23*raised:0);
     if(!p.hit&&!squat&&t>=contact-1e-9){
-      const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':undefined)?.hits;
+      const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':p.beat!=null?'rage':undefined)?.hits;
       if(p.tease)release(p);
-      if(heavy&&!p.gesture&&!p.tease&&(p.stroke||(stamp===full&&typeof count==='number'&&count>0))){
+      if(heavy&&p.beat==null&&!p.gesture&&!p.tease&&(p.stroke||(stamp===full&&typeof count==='number'&&count>0))){
         p.grind=true;
         p.extra=p.stroke?stamp.hold+(pull?.18:0):count>1?1.04:.84;
         p.width=roll?stamp.width:count>1?1.85:1.45;
@@ -673,6 +699,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         restore();posed=true;
         continue;
       }
+      if(p.beat!=null&&p.beat<fury.length-1){
+        p.stamp=fury[++p.beat];
+        p.duration=p.stamp.seconds;
+        p.hit=false;p.time=0;
+        if(dt<=1e-9)break;
+        restore();posed=true;
+        continue;
+      }
       if(!p.scripted&&!input.brain)style.finish(p);
       if(p.tease?.brain.playful)p.tease.brain.done=true;
       phase=null;
@@ -735,6 +769,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(kind==='leap'){
         const vector={turn:input.turn??0,forward:input.forward??0};
         queued=[{kind,vector}];
+        return;
+      }
+      if(kind==='rage'){
+        if(phase?.beat==null)queued=[{kind:'heavy',rage:true,stroke:'rage',stamp:fury[0],people:input.people??[]}];
         return;
       }
       const stroke=kind==='roll'||kind==='pull'?kind:null;

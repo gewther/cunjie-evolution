@@ -6,6 +6,13 @@ export const levels=[
   {label:'重踏',power:1,seconds:2.24,height:9.6,apex:6.65,land:3.2,toe:.62,drop:.54,curve:2.35,width:2.08,pull:4.35,hold:1.35}
 ];
 export const full=levels[2];
+// Initial plant, two short rebounds, then a delayed high finish.
+export const fury=[
+  {...full,seconds:1.33,height:7.6,power:.94,drop:.485},
+  {...full,seconds:.65,height:3.8,power:.86,apex:3.75,toe:.16,drop:.45},
+  {...full,seconds:.56,height:4.65,power:1.08,apex:4,toe:.21,drop:.45},
+  {...full,seconds:1.77,height:10.3,power:1.32,apex:5.35,toe:.52,drop:.55}
+];
 export function stampControls(container,command){
   const buttons=container.querySelectorAll('[data-force]');
   const quick=container.querySelectorAll('[data-motion="heavy"]');
@@ -29,6 +36,7 @@ export function stampControls(container,command){
     key(code){
       if(/^Digit[123]$/.test(code))choose(Number(code[5])-1);
       else if(code==='KeyJ')command('leap');
+      else if(code==='KeyF')command('rage');
       else if(code==='KeyG')command('roll');
       else if(code==='KeyB')command('pull');
       else return false;
