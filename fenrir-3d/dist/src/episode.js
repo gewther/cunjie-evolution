@@ -1,5 +1,6 @@
+import {blackout} from './blackout.js';
 import * as T from 'three';
-import {nightShift,companion,colors,names,curb} from './nightShift.js';
+import {nightShift,companion,colors,names,curb,stops} from './nightShift.js';
 import {lamps} from './lamps.js';
 
 const get=id=>document.getElementById(id);
@@ -8,14 +9,39 @@ const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const fixed={gain:.8,pan:0,delay:0,cutoff:9200};
 
-export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
+export function episode({dark=false,scene,env,unit,camera,nav,state,sound,canvas}){
   const hud=get('night'),shell=get('viewportShell');
   const line=get('nightLine'),lead=get('lead'),tune=get('tuneGame'),end=get('nightEnd');
   const replay=get('again'),keys=Array.from(get('keypad').children),notes=Array.from(get('notes').children);
   const lampsLit=Array.from(get('circuits').children);
   const auto=get('autoWalk'),pause=get('nightPause'),full=get('nightFull');
   const chime=get('chime'),audio=get('foley'),gift=get('souvenir');
-  const game=nightShift(event),brain=companion(game,camera);
+  const game=dark?blackout(cut):nightShift(event),brain=companion(game,camera);
+  const choices=dark?[get('choiceA'),get('choiceB')]:[];
+  let outage=null;
+  function cut(i){
+    outage={i,age:0};
+    const z=stops[i].z;
+    // The short overload at the curb leaves a mark in the shared road mesh.
+    env.wear.hit({x:-10.8,z},1.08,0,1);
+    env.triggerStompWave(-10.8,z,1);
+    if(!game.power.some(Boolean)){
+      for(const car of env.traffic.flow.cars)car.powerLost=true;
+    }
+    sound(fixed,.9,{outage:true});
+    env.circuit(i,.03);
+    state.shakePower=.09;state.shakeAge=0;
+  }
+  function dim(dt){
+    if(!outage||!dt)return;
+    const t=outage.age+=dt;
+    env.circuit(outage.i,t<.1?.03:t<.18?.45:Math.max(0,.23-(t-.18)*.57));
+    // Restore the persistent circuit levels after facade vibration ends.
+    if(t>1){
+      game.power.forEach((on,i)=>env.circuit(i,on?1:0));
+      outage=null;
+    }
+  }
   const fx=lamps(scene,env,unit,camera,game);
   const subtitles=get('captions').getAttribute('aria-pressed')==='true';
   const coarse=matchMedia('(pointer:coarse)').matches;
@@ -52,12 +78,13 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
   // frame the moving unit instead of forcing the player to aim at a moving cue.
   const route={
     start:{x:curb,z:31},
-    get locked(){return waiting||game.phase!=='walk'||state.paused;},
+    get locked(){return dark&&game.phase==='end'?state.paused:waiting||game.phase!=='walk'||state.paused;},
     manual(){if(assist)setAssist(false);manualLook=true;},
     view(x,z,yaw,pitch){
       const stop=game.stop,walk=game.phase==='walk';
       x=T.MathUtils.clamp(x,-15.65,-12.55);
       z=T.MathUtils.clamp(z,-32,32);
+      if(dark&&game.phase==='end')return {x,z,yaw,pitch};
       if(walk&&assist){
         const dx=curb-x,dz=stop.z-z,k=Math.min(1,step*3.4/Math.max(.01,Math.hypot(dx,dz)));
         x+=dx*k;z+=dz*k;
@@ -65,11 +92,17 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
       distance=Math.hypot(x-curb,z-stop.z);
       if(walk&&distance<1.75){waiting=true;manualLook=false;}
       if(distance>=1.75)waiting=false;
-      const finale=game.phase==='sky'||game.phase==='end';
+      const finale=game.phase==='sky'||(!dark&&game.phase==='end');
       if(!walk||!manualLook){
         const framing=(!walk||waiting);
         let target=framing?Math.atan2(x-unit.position.x,z-unit.position.z):Math.atan2(x-curb,z-stop.z)-Math.min(camera.aspect*.48,.37);
         let angle=framing?(finale?1.00:.63):.17;
+        if(dark&&game.phase==='switch'){
+          const k=T.MathUtils.smoothstep(game.time,.36,1.5)*(1-T.MathUtils.smoothstep(game.time,2.7,4.2));
+          const lamp=fx.receiver();
+          target+=k*wrap(Math.atan2(x-lamp.x,z-lamp.z)-target);
+          angle+=k*(Math.atan2(lamp.y-1.7,Math.hypot(x-lamp.x,z-lamp.z))-.09-angle);
+        }
         if(game.phase==='light'){
           // Follow the arc down to the receiver and hold for the lights.
           const k=T.MathUtils.smoothstep(game.time,.88,2.08)*(1-T.MathUtils.smoothstep(game.time,3.32,4.40));
@@ -87,18 +120,35 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
   function drawUI(){
     const {stage,phase,stop,pattern,played,matched,mistakes,miss,lit,time}=game;
     const walking=phase==='walk',listening=phase==='listen',answer=phase==='echo',paused=state.paused;
-    shell.classList.toggle('onFoot',walking&&!paused&&!waiting);
-    hud.classList.toggle('sky',phase==='sky'||phase==='end');
+    shell.classList.toggle('onFoot',!paused&&((walking&&!waiting)||(dark&&phase==='end')));
+    hud.classList.toggle('sky',!dark&&(phase==='sky'||phase==='end'));
     auto.hidden=waiting;
-    lead.hidden=!walking;tune.hidden=!listening&&!answer;end.hidden=phase!=='end';
-    text(get('station'),phase==='end'?'借一盏灯':stop.name);
-    lampsLit.forEach((lamp,i)=>lamp.classList.toggle('lit',i<lit));
+    lead.hidden=!walking;tune.hidden=!listening&&!answer;end.hidden=dark||phase!=='end';
+    text(get('station'),phase==='end'?(dark?'雨港余波':'借一盏灯'):stop.name);
+    lampsLit.forEach((lamp,i)=>lamp.classList.toggle('lit',dark?game.power[i]:i<lit));
     text(full,get('full').textContent);
     text(pause,paused?'继续':'暂停');
     pause.setAttribute('aria-pressed',String(paused));
     const enabled=audio.getAttribute('aria-pressed')==='true';
     chime.setAttribute('aria-pressed',String(enabled));
     text(chime,audio.textContent==='声音不可用'?'无声':enabled?'声音开':'声音关');
+    if(dark){
+      const choose=phase==='choice',done=phase==='end';
+      get('verdict').hidden=!choose;
+      get('lastLight').hidden=!done;
+      text(get('result'),game.ending);
+      text(get('question'),['回应芬里尔','只能留一处','最后的灯'][stage]);
+      choices.forEach((el,i)=>{
+        el.disabled=paused||!choose;
+        text(el,game.options[i]);
+      });
+      text(get('meters'),waiting?'已抵达':Number.isFinite(distance)?distance.toFixed(1)+' m':'雨港');
+      text(get('direction'),waiting?'等芬里尔到位':assist?'跟随灯标':'走向金色灯标');
+      const words=done&&time>4?'可以沿街走回去，看看雨港。':game.caption();
+      line.dataset.voice=subtitles&&!paused&&!(done&&time>4)&&words&&!words.includes('　')?'yes':'no';
+      text(line,paused?'已暂停':subtitles&&(!walking||time<5)?words:walking&&!assist?'摇杆或 WASD 移动，也可点「自动走」':'');
+      return;
+    }
     let caption='',voice=false;
     if(walking){
       const ahead=camera.position.z>=stop.z;
@@ -146,7 +196,13 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
   new MutationObserver(drawUI).observe(audio,{attributes:true,childList:true});
   pause.onclick=()=>{get('pauseBtn').click();drawUI();};
   replay.onclick=()=>{if(!state.paused){game.repeat();drawUI();}};
-  function press(i){if(!state.paused){game.press(i);drawUI();}}
+  function press(i){
+    if(state.paused)return;
+    if(dark)game.choose(i);
+    else game.press(i);
+    drawUI();
+  }
+  choices.forEach((el,i)=>el.onclick=()=>press(i));
   keys.forEach((el,i)=>{
     el.style.setProperty('--tone','#'+colors[i].toString(16));
     el.onclick=()=>press(i);
@@ -158,7 +214,8 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
     if(e.code==='KeyP')pause.click();
   });
   hud.hidden=false;shell.classList.add('episode');
-  document.title='借一盏灯 · 寸界';
+  if(dark)hud.classList.add('blackout');
+  document.title=dark?'神明的游戏 · 寸界':'借一盏灯 · 寸界';
   nav.escort(route);
   drawUI();
   // Capture immediately after rendering. No preserveDrawingBuffer and no
@@ -191,7 +248,7 @@ export function episode({scene,env,unit,camera,nav,state,sound,canvas}){
   }
   return {brain,capture:saveFrame,advance(dt){step=dt;clock+=dt;game.update(dt,distance);},
     render(dt){
-      fx.update(dt);
+      dim(dt);fx.update(dt);
       if(previous!==game.phase||clock>=refreshAt){
         previous=game.phase;refreshAt=clock+.05;drawUI();
       }

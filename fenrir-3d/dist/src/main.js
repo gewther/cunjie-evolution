@@ -26,7 +26,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { buildRainyCityScene } from './environment.js';
 
-const shortStory=new URLSearchParams(location.search).get('story')==='lights';
+const chapter=new URLSearchParams(location.search).get('story');
+const dark=chapter==='blackout';
+const shortStory=dark||chapter==='lights';
 let story=null;
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
@@ -840,7 +842,7 @@ gltfLoader.load(
     loadText.textContent = '30M 骨骼模型就绪';
     if(shortStory){
       crowd.peace=true;radio.peace(true);
-      story=episode({scene,env,unit,camera,nav,state,sound,canvas});
+      story=episode({dark,scene,env,unit,camera,nav,state,sound,canvas});
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);

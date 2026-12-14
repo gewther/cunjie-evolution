@@ -73,8 +73,8 @@ export function lamps(scene,env,unit,camera,game){
   const hand=unit.getObjectByName('HandL'),from=new V(),to=new V(),v=new V();
   const targets=env.scaleGroup.children.filter(m=>m.name==='lamp'&&m.position.x<0)
     .sort((a,b)=>b.position.z-a.position.z).map(lamp=>lamp.children[2].getWorldPosition(new V()));
-  const receiver=()=>targets[game.stage];
-  const levels=[0,0,0];
+  const receiver=()=>targets[game.focus??game.stage];
+  const levels=game.power?[1,1,1]:[0,0,0];
   levels.forEach((value,i)=>env.circuit(i,value));
   let clock=0,last=-10,skyTime=0;
   function flash(n){
@@ -85,7 +85,7 @@ export function lamps(scene,env,unit,camera,game){
   function update(dt){
     clock+=dt;
     const {phase,stage,time,stop}=game;
-    for(let i=0;i<game.lit;i++){
+    for(let i=0;i<(game.lit??0);i++){
       if(levels[i]>=1)continue;
       levels[i]=Math.min(1,levels[i]+dt*1.08);
       const u=levels[i];
@@ -126,7 +126,7 @@ export function lamps(scene,env,unit,camera,game){
       }
       path.needsUpdate=true;
     }
-    if(phase==='sky'||phase==='end'){
+    if(!game.power&&(phase==='sky'||phase==='end')){
       skyTime+=dt;sky(camera,unit,skyTime);
     }
   }

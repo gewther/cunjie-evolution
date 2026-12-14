@@ -53,7 +53,7 @@ export function traffic(compact){
       for(const foot of feet)yieldTo(foot,1.4+2*scale,3+5*scale);
       if(viewer)yieldTo(viewer,2,4.3);
       for(const p of people)if(!p.dead&&!p.locked)yieldTo(p.root.position,2.3,4.1);
-      const target=c.alarm>.55?0:Math.min(8.2,Math.sqrt(8*Math.max(0,gap)));
+      const target=c.powerLost||c.alarm>.55?0:Math.min(8.2,Math.sqrt(8*Math.max(0,gap)));
       c.brake=target<c.v-.05||target<.5;
       c.v=Math.max(c.v-6*dt,Math.min(target,c.v+2.7*dt));
       const travel=Math.max(0,Math.min(gap,dt*c.v));

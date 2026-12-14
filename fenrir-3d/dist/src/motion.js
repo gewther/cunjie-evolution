@@ -273,7 +273,27 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     head.rotateX((act==='inspect'?.55:.27)*w);
     head.rotateZ(p.sign*(act==='inspect'?.31:.09)*w);
     tail.rotateZ(.28*beat*w);
-    if(act==='light'){
+    if(act==='turnAway'){
+      const turn=ease((t-.18)/.44)*w;
+      chest.rotateY(.52*turn);
+      head.rotateY(.62*turn);
+      head.rotateX(-.35*turn);
+      pitchBone(p.leg.arm,axis,-.54*w);
+      pitchBone(p.leg.forearm,axis,-1.46*w);
+      p.leg.forearm.rotateZ(.44*Math.sin(9*t)*w);
+      tail.rotateZ(-.52*turn);
+    }else if(act==='dismiss'){
+      // An idle wrist flick after leaning in to listen, then turn away.
+      const flick=ease((t-.26)/.09)*(1-ease((t-.39)/.24));
+      pelvis.position.y-=1.2*w;
+      chest.rotateX(.18*w);
+      head.rotateZ(-.26*w);
+      head.rotateY(-.57*ease((t-.37)/.3)*w);
+      pitchBone(p.leg.arm,axis,-.64*w);
+      pitchBone(p.leg.forearm,axis,-1.32*w);
+      p.leg.forearm.rotateZ(.29*w-.66*flick);
+      tail.rotateZ(.38*flick);
+    }else if(act==='light'){
       // Dip towards the viewer and extend the signal hand palm first.
       pelvis.position.y-=2.35*w;
       pitchBone(chest,axis,.32*w);
