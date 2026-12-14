@@ -41,7 +41,7 @@ for(const hz of [30,60,120]){
   gait.cancel();
   for(const plaza of [true,false]){
     unit.position.set(0,0,0);unit.rotation.y=0;
-    const c=crowd(new T.Group(),true),brain=hunt(c.people,false,hz===30?'bold':hz===60?'calm':'wry');
+    const c=crowd(new T.Group(),true),brain=hunt(c.people,false,hz===30?'bold':hz===60?'calm':'wry',c,()=>.54);
     let steps=0;
     const ai=createMotion(unit,(f,power)=>{
       if(power===.56)steps++;

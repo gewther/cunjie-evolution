@@ -91,5 +91,27 @@ for(const hz of [30,60,120]){
   assert(!gait.busy&&!halo.visible&&finished===1);
   assert.equal(group.stats.deaths,1);assert.equal(group.stats.steps,0);
   assert.equal(contacts.length,1);
+  const observer={root:new T.Group()};
+  const cast={people:[observer],consume(n){n.locked=false;n.dead=true;return true;}};
+  let calls=0;
+  for(const cancel of [true,false]){
+    gait.cancel();
+    observer.root.position.copy(origin);
+    const ai=hunt(cast.people,false,'wry',cast,()=>.2);
+    const frame=()=>{
+      gait.restore();
+      gait.update(dt,{turn:0,forward:0,brain:ai,onIntake:()=>calls++},false);
+    };
+    frame();assert.equal(ai.status,'佯退');
+    for(let i=1;i<5*hz;i++)frame();
+    assert(observer.locked&&observer.root.position.y>18);
+    if(cancel){
+      gait.cancel();
+      assert(!observer.dead&&!observer.locked&&observer.root.position.equals(origin));
+    }else{
+      for(let i=0;i<4*hz;i++)frame();
+      assert(ai.done&&observer.dead&&!observer.locked&&calls===1);
+    }
+  }
   console.log(hz,'Hz intake, miss, peace, pause, cancel, finish PASS');
 }

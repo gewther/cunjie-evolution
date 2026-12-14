@@ -84,6 +84,11 @@ export function dialogue(voice){
       until=clock+3.1;panel.hidden=false;
     },
     intent(temper,status){
+      const line=({放行:'今天心情好。走吧。',佯退:'好啦，我看别处。',打量:'咦？你怎么还站在这儿？',巡视:'安静一会儿，听听这座城。',横碾:'再拧半圈。',后拖:'往回带一点。'})[status];
+      if(line&&clock>=(cooldown.get(status)||0)){
+        cooldown.set(status,clock+12);
+        this.quip(line,true);
+      }
       const key=({'接管':'start','冲锋':'dash','转向':'pivot','完成':'clear'})[status];
       if(key)say(temper,key,key==='clear'||key==='start');
     },

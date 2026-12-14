@@ -167,16 +167,21 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   function start(input,auto){
     let {turn,forward:push}=input;
     const yaw=root.rotation.y,from=root.position.clone();
+    let aiTurn=0;
     let gesture=null,aimAt=null,tease=false,run=!!input.run&&!auto;
     if(input.brain&&!queued.length){
       const choice=input.brain.decide(from.clone().addScaledVector(velocity,.5),yaw+spin*.5,scale,stride,effort>0);
       run=!!choice.run;turn=choice.turn;push=choice.forward;
+      aiTurn=choice.pivot||0;
       if(choice.gesture&&!effort){
         gesture=choice.gesture;next=choice.side;
         queued.push(gesture.act==='bluff'||gesture.act==='splash'?'heavy':'gesture');
       }
       if(choice.strike&&!effort){
-        tease=choice.tease;next=choice.side;aimAt=choice.strike;queued.push('heavy');
+        tease=choice.tease;next=choice.side;aimAt=choice.strike;
+        const action=choice.action;
+        if(action==='devour')queued.push({kind:action,stroke:action,crowd:choice.crowd,person:aimAt,finish:input.onIntake});
+        else queued.push({kind:'heavy',stroke:['roll','pull'].includes(action)?action:null});
       }
     }else if(auto){
       if(Math.abs(from.z-patrolZ)<Math.max(2.1,stride*.68))patrolZ=-patrolZ;
@@ -190,16 +195,16 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const reverse=queued[0]?.kind==='about';
     const snap=!queued.length&&!input.brain&&!input.scripted&&!auto&&
       (input.steering==='quick'||input.steering==='fast')&&Math.abs(turn)>=.12&&Math.abs(push)<.26;
-    if(reverse||snap){
+    if(reverse||snap||aiTurn){
       if(reverse)queued.shift();
-      const sign=turn<0?-1:1;
-      const angle=reverse?sign*Math.PI:Math.PI*.5*turn*Math.abs(turn);
+      const sign=(aiTurn||turn)<0?-1:1;
+      const angle=aiTurn||(reverse?sign*Math.PI:Math.PI*.5*turn*Math.abs(turn));
       const index=effort?next:sign>0?0:1;
       const center=from.clone().addScaledVector(velocity,.5);
       const fast=input.steering==='fast';
-      phase={kind:reverse?'about':'pivot',stroke:reverse?'about':null,leg:legs[index],
+      phase={kind:reverse||Math.abs(aiTurn)>2?'about':'pivot',stroke:reverse?'about':null,leg:legs[index],
         sign:index?-1:1,angle,stick:turn,center,from,yaw,initial:velocity,spin,time:0,
-        duration:reverse?.84:fast?.48:.62,
+        duration:reverse||Math.abs(aiTurn)>2?.84:fast?.48:.62,
         anchors:legs.map(leg=>({leg,pos:leg.pos.clone(),rot:leg.orientation.clone()}))};
       next=1-index;
       velocity=new V();spin=drive=effort=0;runIn=false;
@@ -234,6 +239,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(pending.crowd.peace){pending.notify?.('免伤模式中，吞噬已关闭。');return;}
       let best=Infinity;
       for(const n of pending.crowd.people){
+        if(pending.person&&n!==pending.person)continue;
         if(n.dead||n.locked)continue;
         const v=root.worldToLocal(n.root.position.clone());
         const score=(Math.abs(v.x)-3.4)**2+(v.z-6)**2;
@@ -776,6 +782,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    input.brain?.advance?.(dt);
     if(dt>0&&phase&&(phase.kind==='walk'||phase.kind==='close')&&!auto&&!input.brain&&!input.scripted&&
         !queued.length&&['quick','fast'].includes(input.steering)){
       if(Math.abs(input.forward)>=.26)flick=0;
@@ -939,6 +946,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       queued=kind==='double'?[move,move]:[move];
     },
     get sceneBeat(){
+      if(phase?.devour)return phase.time<1.5?'俯身':phase.time<3.4?'拾起':phase.time<4.9?'吞噬':'收势';
       if(!phase?.tease)return '';
       const s=phase.time;
       return s<1.55?'俯身':s<3.1?'拾起':s<4.9?'对视':s<6.3?'抛落':s<7.51?'抬足':s<10?'悬停':s<12.31?'缓降':'收势';
