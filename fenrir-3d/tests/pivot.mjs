@@ -40,3 +40,34 @@ for(const hz of [30,60,120]){
     gait.restore();
   }
 }
+for(const hz of [10,30,60,120])for(const steering of ['quick','fast']){
+  const parts=nodes.map(n=>{
+    const b=new T.Bone();
+    b.name=T.PropertyBinding.sanitizeNodeName(n.name);
+    if(n.translation)b.position.fromArray(n.translation);
+    if(n.rotation)b.quaternion.fromArray(n.rotation);
+    return b;
+  });
+  nodes.forEach((n,i)=>n.children?.forEach(j=>parts[i].add(parts[j])));
+  const unit=new T.Group(),events=[];
+  unit.add(parts.find(b=>b.name==='Root'));
+  const gait=createMotion(unit,(foot,power,kind)=>events.push(kind));
+  function tick(turn=0,forward=0,dt=1/hz){
+    gait.restore();gait.update(dt,{steering,turn,forward},false);
+  }
+  function finish(){
+    for(let i=0;i<hz*3&&gait.busy;i++)tick();
+    assert(!gait.busy);
+  }
+  const near=angle=>assert(Math.abs(unit.rotation.y-angle)<1e-6,unit.rotation.y+' vs '+angle);
+  tick(1);const yaw=unit.rotation.y;tick(-1,0,0);near(yaw);finish();near(Math.PI/2);
+  assert(unit.position.length()<.001);
+  tick(-.5);finish();near(Math.PI*3/8);
+  gait.command('about');finish();near(Math.PI*11/8);
+  assert.deepEqual(events,['leap','leap']);
+  tick(0,1);tick(-1);finish();near(Math.PI*7/8);
+  tick(1);gait.command('heavy',0);finish();near(Math.PI*11/8);
+  gait.command('about');tick(0,0,.4);assert(gait.airborne);
+  gait.cancel();tick();assert(!gait.busy&&!gait.airborne);
+}
+console.log('Quarter turn, fine input, reverse, walk flick, chained stomp and cancel PASS');
