@@ -1,3 +1,4 @@
+import {initialMarks} from './spatter.js';
 import {arrival,shouldPlay} from './arrival.js';
 import {initialMap} from './horizon.js';
 import {skyPose} from './skyEcho.js';
@@ -294,15 +295,19 @@ function showStats(){
   repair.disabled=!depth&&!damaged;
   incident.textContent='行人 '+(crowd.people.length-deaths)+' / '+crowd.people.length+' · 落脚 '+steps+' · 死亡 '+deaths+' · 脱险 '+escaped+' 次';
 }
-function toggleMarks(on){
-  crowd.stains.visible=on;
-  marks.textContent=on?'血迹 · 开':'血迹 · 关';
-  marks.setAttribute('aria-pressed',String(on));
+let savedMarks;
+try{savedMarks=localStorage.getItem('fenrir.marks');}catch{}
+let markMode=initialMarks(savedMarks,query.get('marks'));
+function applyMarks(){
+  crowd.setMarks(markMode);
+  marks.textContent='血迹 · '+({boost:'强化',on:'标准',off:'关'})[markMode];
+  marks.title='点击切换血迹强度';
 }
-try{toggleMarks(localStorage.getItem('fenrir.marks')!=='off');}catch{toggleMarks(true);}
+applyMarks();
 marks.onclick=()=>{
-  toggleMarks(!crowd.stains.visible);
-  try{localStorage.setItem('fenrir.marks',crowd.stains.visible?'on':'off');}catch{}
+  markMode=({boost:'off',off:'on',on:'boost'})[markMode];
+  applyMarks();
+  try{localStorage.setItem('fenrir.marks',markMode);}catch{}
 };
 document.getElementById('views').addEventListener('click',showStats);
 showStats();

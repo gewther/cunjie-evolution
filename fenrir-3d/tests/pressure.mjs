@@ -47,3 +47,35 @@ function thickness(power,x){
 assert(thickness(1,0)<thickness(1,1.5));
 assert(thickness(1,0)<thickness(.56,0));
 assert(thickness(.56,0)<thickness(.24,0));
+
+const {initialMarks}=await import(asset('src/spatter.js'));
+assert.equal(initialMarks('off','boost'),'off');
+assert.equal(initialMarks(null,null),'boost');
+assert.equal(initialMarks('on',null),'on');
+for(const compact of [true,false]){
+  const c=crowd(new T.Group(),compact),n=c.people.length;
+  const camera=new T.PerspectiveCamera();
+  camera.position.z=10;camera.updateMatrixWorld();
+  c.surface(()=>-.12);
+  c.setMarks('boost');
+  for(const p of c.people)p.root.position.set(0,0,2);
+  const tick=dt=>c.update(dt,up,[],1,null,true,camera);
+  assert.equal(c.strike(up,toe,1,1,1),n);
+  tick(.18);
+  const m=c.stains,all=m.count;
+  assert.equal(all,n*(compact?20:32));
+  const ys=()=>Array.from({length:m.count},(_,i)=>m.instanceMatrix.array[16*i+13]);
+  assert(Math.max(...ys())>.25);
+  assert.equal(c.strike(up,toe,1,1,1,true,1,new T.Vector3(.8,0,0)),0);
+  tick(.88);
+  assert.equal(m.count,m.instanceMatrix.count);
+  assert(ys().every(y=>Math.abs(y+.088)<.001));
+  assert(m.instanceMatrix.array.every(Number.isFinite));
+  c.setDetail(0);tick(.1);
+  assert.equal(m.count,16*n);
+  c.setMarks('off');assert(!m.visible&&m.count===0);
+  c.setMarks('on');assert(m.visible&&m.count===n*5);
+  c.setMarks('boost');tick(23);assert.equal(m.count,0);
+  assert.equal(c.stats.deaths,n);
+}
+console.log('Spray flight, settlement, cap, drag, live settings and cleanup PASS');

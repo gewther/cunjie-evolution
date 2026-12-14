@@ -1,3 +1,4 @@
+import {spatter} from './spatter.js';
 import * as T from 'three';
 import {uniformColors as palette} from './crew.js';
 
@@ -122,15 +123,14 @@ export function crowd(group,compact,solo=false){
     }
   }
   const stats={steps:0,deaths:0,escaped:0};
-  const stains=new T.InstancedMesh(new T.CircleGeometry(1,10),new T.MeshBasicMaterial({
-    color:0x77151c,transparent:true,opacity:.78,depthWrite:false
-  }),count*5);
-  stains.frustumCulled=false;
-  stains.renderOrder=3;
-  stains.count=0;
-  group.add(stains);
-  const drop=new T.Object3D();
-  drop.rotation.x=-Math.PI/2;
+  const blood=spatter(group,count,compact),stains=blood.mesh;
+  let lastCamera=null;
+  function setMarks(value){
+    blood.set(value);
+    blood.begin(heightAt);
+    for(const p of people)if(p.dead)blood.draw(p,lastCamera);
+    blood.end();
+  }
   let heightAt=()=>0;
   let peace=false;
   function strike(ankle,toe,scale,width,length,slide=false,power=1,travel=null,candidates=people){
@@ -201,22 +201,7 @@ export function crowd(group,compact,solo=false){
     p.gear.position.set(p.side*2.3*u,(1-u)*1.3+Math.sin(Math.PI*u)*.92+(p.umbrella?.57:.22),.36*u);
     p.gear.rotation.z=-p.side*1.46*u;
     p.root.updateMatrixWorld(true);
-    if(!stains.visible)return;
-    const fade=T.MathUtils.smoothstep(p.age,0,.46)*(1-T.MathUtils.smoothstep(p.age,16,22));
-    if(!fade)return;
-    const drag=Math.hypot(p.drag.x,p.drag.z);
-    const heading=drag>.02?Math.atan2(p.drag.x,p.drag.z):yaw;
-    for(let j=0;j<5;j++){
-      const r=fade*(.72+.28*p.force)*(j===0?.57:.055+j*.014);
-      const a=j*2.4+yaw;
-      drop.position.copy(p.root.position).addScaledVector(p.drag,j===0?.5:j*.24);
-      drop.position.y=p.root.position.y+.036+j*.001;
-      if(j){drop.position.x+=Math.sin(a)*.55;drop.position.z+=Math.cos(a)*.55;}
-      drop.rotation.z=heading;
-      drop.scale.set(r*.84,r*1.18+(j===0?fade*drag*.5:0),1);
-      drop.updateMatrix();
-      stains.setMatrixAt(stains.count++,drop.matrix);
-    }
+    blood.draw(p,lastCamera);
   }
   function shock(x,z,power){
     for(const p of people){
@@ -245,7 +230,7 @@ export function crowd(group,compact,solo=false){
     frozen=false;
     detail.select(dt,camera,mirror);
     if(!solo)paths.plan();
-    stains.count=0;
+    lastCamera=camera;blood.begin(heightAt);
     let started=false;
     let available=3;
     for(const p of people)if(p.appeal)available--;
@@ -355,7 +340,7 @@ export function crowd(group,compact,solo=false){
       if(reacting)appealPose(p,p.appeal.age/p.appeal.duration,p.appeal.style);
       if(!p.culled)root.updateMatrixWorld(true);
     }
-    if(stains.count)stains.instanceMatrix.needsUpdate=true;
+    blood.end();
     const live=people.find(p=>!p.dead);
     if(live){anchor.copy(live.root.position);anchor.y=2.19;}
     else anchor.set(0,-10000,0);
@@ -375,5 +360,5 @@ export function crowd(group,compact,solo=false){
     for(const p of people){if(p.appeal)resetAppeal(p);p.cooldown=0;}
   }
   update(0,new T.Vector3());
-  return {reframe,clearReactions,map:paths.map,setDetail(level){frozen=false;detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
+  return {reframe,setMarks,clearReactions,map:paths.map,setDetail(level){frozen=false;blood.detail(level);detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
 }
