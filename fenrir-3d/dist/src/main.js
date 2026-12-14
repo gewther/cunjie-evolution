@@ -378,7 +378,7 @@ let brain=null;
 const funBtn=document.getElementById('fun');
 function makeBrain(playful){
   if(crowd.peace)return mischief(crowd.people,temper.value,()=>env.rainGroup.visible,line=>radio.quip(line));
-  return hunt(crowd.people,playful,temper.value);
+  return hunt(crowd.people,playful,temper.value,crowd);
 }
 function togglePeace(){
   hunting(false);patrol(false);motion?.cancel();prepare();
@@ -467,6 +467,11 @@ function intakeHint(line){
   clearTimeout(intakeTimer);
   intakeTimer=setTimeout(()=>intakeButton.textContent='吞噬',1500);
 }
+function finishIntake(point){
+  showStats();
+  sound(listener(camera,point),.72,{corona:true});
+  radio.quip('咔哒。听见锁扣的声音了吗？',true);
+}
 function command(kind){
   if(field.active&&(kind!=='leap'||state.paused||motion.buffered!==null))return;
   if(kind==='devour'&&crowd.peace)return intakeHint('免伤模式中，吞噬已关闭。');
@@ -484,11 +489,7 @@ function command(kind){
     clearTimeout(intakeTimer);
     intakeButton.textContent='吞噬';
     motion?.command(kind,stamps.level,{crowd,notify:intakeHint,
-      finish:point=>{
-        showStats();
-        sound(listener(camera,point),.72,{corona:true});
-        radio.quip('咔哒。听见锁扣的声音了吗？',true);
-      }});
+      finish:finishIntake});
     return;
   }
   if(kind==='rage'||kind==='about')patrol(false);
@@ -1071,7 +1072,7 @@ renderer.setAnimationLoop(() => {
     input.brain=story?.brain??brain;
     input.plaza=state.plaza;
     input.onShow=onShow;
-    input.onMechanism=mechanism;
+    input.onMechanism=mechanism;input.onIntake=finishIntake;
     input.onReaction=radio.reaction;
     input.scripted=!!shortStory;
     input.observer=nav.pedestrian?hero?.position:null;
