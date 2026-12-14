@@ -846,3 +846,14 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
   #night #lastLight a{padding:0 5px;font-size:13px}
   #night #returnWalk{font-size:13px;padding:0 3px}
 }
+
+/* In-engine opening. Keep the skip target independent of the camera canvas. */
+#viewportShell.arriving>:not(#sceneCanvas,#arrival,.vignette-overlay,#loadOverlay){display:none!important}
+#arrival:not([hidden]){position:absolute;inset:0;z-index:24;touch-action:none;background:linear-gradient(0deg,#050b15aa,transparent 23%)}
+#arrivalTools{position:absolute;top:calc(var(--safe-top) + 14px);right:calc(var(--safe-right) + 14px);display:flex;gap:8px}
+#arrivalTools button{height:44px;min-width:94px;color:#effeff;background:#04121cce;font-size:14px}
+#arrivalTools button[aria-pressed=true]{color:#86f5ff;border-color:#86f5ff}
+#arrivalTitle{position:absolute;opacity:0;left:calc(var(--safe-left) + 6%);bottom:calc(var(--safe-bottom) + 9%);color:#fafcff;text-shadow:0 2px 14px #061424}
+#arrivalTitle b{display:block;font-size:clamp(36px,7vmin,88px);letter-spacing:.15em;line-height:1.3;font-weight:900;font-style:italic}
+#arrivalTitle span{display:block;border-top:2px solid #75eafa;padding-top:.4em;color:#abf6ff;font:700 clamp(14px,2vmin,22px) monospace;letter-spacing:.48em}
+#panel #replayArrival{width:100%;margin:2px 0 8px}
