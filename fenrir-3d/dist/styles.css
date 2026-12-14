@@ -779,3 +779,24 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 }
 #viewportShell.combat [data-cast].linking {box-shadow:0 0 9px var(--tone),inset 0 0 0 2px var(--tone)}
 #pulseBar button:disabled {opacity:.45}
+
+/* A single thumb target doubles as the charge gauge and countdown. */
+#solar,.combat #solarPreview{display:none}
+#solarPreview {width:100%;margin-bottom:6px;justify-content:center;color:#ffda95}
+#solarPreview[aria-pressed=true]{background:#56240f;border-color:#ff9d4d}
+#viewportShell.combat #solar {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  line-height:1.15;gap:2px;min-width:46px;color:#ffdb95;opacity:1;
+  background:linear-gradient(0deg,#783518 var(--fill,0%),#251f24 var(--fill,0%));
+  border:1px solid #be763a;touch-action:manipulation;font-variant-numeric:tabular-nums
+}
+#solar small,#solar kbd{font:600 12px/1.05 system-ui,sans-serif}
+#solar kbd{margin-left:4px}
+#viewportShell.combat #solar.charged{background:linear-gradient(130deg,#fff2ba,#ffac4d);color:#4c1a09;box-shadow:0 0 12px #ff821466;border-color:#ffe5a7}
+#viewportShell.combat #solar.burning{color:#fff7cf;border-color:#ffce7f;box-shadow:inset 0 0 8px #ff803b88}
+@media(pointer:coarse),(max-width:530px){#solar kbd{display:none}}
+@media(max-width:540px){
+  #viewportShell.combat .hud-dock{width:calc(100vw - 18px - var(--safe-left) - var(--safe-right));padding:7px}
+  #viewportShell.combat .maneuvers button{min-width:0;padding:0 2px}
+  #viewportShell.combat .maneuvers{gap:3px}
+}

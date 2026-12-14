@@ -97,6 +97,7 @@
           <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button></div>
           <label class="quality">芬里尔性格<select id="temper"><option value="bold">狂飙</option><option value="calm">冷静</option><option value="wry">戏谑</option></select></label>
           <label class="quality">驾驶转向<select id="steering"><option value="classic">原速</option><option value="quick" selected>灵活</option><option value="fast">快速</option></select></label>
+          <button class="pill-btn" id="solarPreview" aria-pressed="false">日冕外观预览</button>
           <button class="pill-btn" id="showActor">行人动作预览 · 求饶</button>
           <button class="pill-btn" id="curb">主角 · 前往斑马线</button>
           <button class="pill-btn" id="focusUnit">看向芬里尔</button>
@@ -184,6 +185,9 @@
         <button class="pill-btn" data-cast="0" title="右手弧光 · Z">弧光<kbd>Z</kbd></button>
         <button class="pill-btn" data-cast="1" title="左手飞星 · X">飞星<kbd>X</kbd></button>
         <button class="pill-btn" data-cast="2" title="两颗晶体点亮后双臂共鸣 · C">共鸣<kbd>C</kbd></button>
+        <button class="pill-btn" id="solar" aria-keyshortcuts="R" disabled title="命中蓄能，满能按 R 过载 12 秒，得分翻倍">
+          <span>过载<kbd>R</kbd></span><small id="solarLabel">0%</small>
+        </button>
         <button class="pill-btn" id="fun" aria-pressed="false" title="和平互动 · 再点关闭免伤">玩心</button>
         <button class="pill-btn" id="hunt" aria-pressed="false">接管</button>
         <button class="pill-btn" id="callUnit" title="开启免伤并呼叫芬里尔">呼叫</button>

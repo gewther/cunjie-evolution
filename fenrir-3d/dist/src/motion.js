@@ -164,7 +164,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     if(kind==='pulse'){
       phase.cast=pending.cast;
       phase.linked=pending.linked;
-      phase.duration=[.83,1.02,1.48][phase.cast];
+      // Latch the tempo at the start of the action. Changing the mode
+      // mid-gesture must never skip the contact boundary or extend recovery.
+      phase.solar=!!input.overdrive;
+      phase.duration=[.83,1.02,1.48][phase.cast]*(phase.solar?.8:1);
     }
     if(sprint)runTime=phase.duration;
     if(kind==='leap'){
@@ -310,22 +313,23 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const wind=ramp(0,.28)*(1-ramp(.28,.51));
     const release=ramp(.27,.51)*(1-ramp(.58,.97));
     const recoil=ramp(.5,.63)*(1-ramp(.63,1));
+    const flare=p.solar?wind+recoil*.58:0;
     const twist=both?0:side*(.23*wind-.37*release+.11*recoil);
     const axis=lateral.clone().applyQuaternion(root.quaternion);
-    pelvis.position.y-=(both?1.37:.62)*wind+.32*release+.21*recoil;
+    pelvis.position.y-=.48*flare+(both?1.37:.62)*wind+.32*release+.21*recoil;
     pelvis.position.x+=both?0:side*(.43*wind-.31*release);
     spine.rotateX((both?.18:.08)*wind+.12*release-.11*recoil);
     chest.rotateY(twist);
     chest.rotateZ(both?0:side*(.1*wind-.08*release));
     head.rotateY(-twist*.8);
-    head.rotateX(.09*wind-(both?.26:.11)*release);
+    head.rotateX(-.13*flare+.09*wind-(both?.26:.11)*release);
     for(const l of legs){
       const s=Math.sign(l.home.x);
       if(both||side===s){
         // Wind the elbow in, then lead with the wrist. Right: rising arc.
         // Left: outward flourish. The last chord opens both arms together.
         const rise=both?1.58:side<0?1.38:1.03;
-        l.arm.rotateZ(-s*((both?.08:.42)*wind+(both?.52:side>0?.46:.12)*release));
+        l.arm.rotateZ(-s*(.32*flare+(both?.08:.42)*wind+(both?.52:side>0?.46:.12)*release));
         pitchBone(l.arm,axis,(both?-.61:.34)*wind-rise*release+.18*recoil);
         pitchBone(l.forearm,axis,-(both?1.58:1.23)*wind-.32*release-.55*recoil);
       }else{
@@ -335,7 +339,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
     tails.forEach((b,i)=>{
       const wave=ramp(.13+i*.055,.4+i*.055)*(1-ramp(.57+i*.04,1));
-      b.rotateX(-(both?.16:.07)*wave);
+      b.rotateX(-(both?.16:.07)*wave-.074*flare);
       b.rotateZ((both?.075:side*.135)*wave);
     });
     fitReach();

@@ -1,4 +1,4 @@
-// Node 24+, run with node tests/agility.mjs from the checkout.
+// Node 24+, run with node tests/pulse.mjs from the checkout.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -53,7 +53,7 @@ for(const hz of [10,30,60,120])for(const spec of Object.values(profiles)){
   const pos=name=>unit.getObjectByName(name).getWorldPosition(new T.Vector3());
   function tick(dt){
     motion.restore();rig.restore();mixer.update(dt);rig.apply();
-    field.advance(dt);motion.update(dt,input,false);field.follow();
+    field.advance(dt);input.overdrive=field.drive.active;motion.update(dt,input,false);field.follow();
   }
   const advance=d=>{while(d>1e-9){const dt=Math.min(1/hz,d);tick(dt);d-=dt;}};
   tick(0);
@@ -111,6 +111,27 @@ for(const hz of [10,30,60,120])for(const spec of Object.values(profiles)){
     assert.equal(field.wave,i+2);
   }
   assert.equal(layer.children.length,count);
+  const d=field.drive;
+  assert(d.ready&&d.activate()&&!d.activate()&&d.active);
+  tick(0);assert.equal(d.seconds,12);
+  assert(motion.cast(0));advance(.35);
+  assert.equal(hits.at(-1)[0],0);
+  assert(!field.ready(0)&&d.energy===0);
+  advance(.33);assert(!motion.busy);
+  assert(motion.cast(1));advance(.83);
+  assert(field.ready(2));
+  assert(motion.cast(2));advance(1.94);
+  assert(field.wave===5);
+  const oldScore=field.score;
+  advance(8.15);
+  assert(d.active&&motion.cast(0));
+  advance(.38);
+  assert.equal(field.score,oldScore+200);
+  advance(.31);
+  assert(!motion.busy&&!d.active&&d.energy===0);
+  assert(motion.cast(1));advance(1.1);
+  assert.equal(d.energy,25);
+  field.reframe();assert(!d.ready&&d.energy===0&&field.score===0);
   field.end();
 }
 console.log('Starstring: 4 simulation rates × 5 rig profiles with GLB idle track passed');

@@ -1,3 +1,4 @@
+import {corona} from './corona.js';
 import {pulseField} from './pulse.js';
 import {stampControls} from './stamps.js';
 import {courier} from './courier.js';
@@ -96,7 +97,9 @@ let size={height:30,scale:1,foot:1};
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.08, 600);
 
 const closeup=legView();
-let legCamera=0;
+let legCamera=0,sunKit;
+const query=new URLSearchParams(location.search);
+let previewSun=!shortStory&&query.get('form')==='corona'&&query.get('view')!=='hero'&&query.get('combat')!=='1';
 function legPose(side){
   return closeup(unit,ankles[side>0?0:1],side,size,camera.aspect);
 }
@@ -113,6 +116,13 @@ function getPresetPose(key) {
     pos.sub(target).multiplyScalar(zoomOut).add(target);
     pos.y = Math.max(2.0, pos.y - 1.2);
     fov = 48;
+  }
+  if(key==='wide'&&(field?.active||previewSun)){
+    // Reserve the swept wing span even before ignition, so the camera
+    // never snaps during a combo. Manual orbit still takes precedence.
+    target.y=15.6;
+    pos.z=Math.max(pos.z,49.5,Math.min(83,33.6/aspect));
+    pos.x=8.5;
   }
   const ratio=size.height/30;
   if(key==='sole'){
@@ -447,18 +457,52 @@ function onShow(label){
   radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，七号！往上看，再往上！'})[label]);
 };
 field=pulseField(scene,unit,(id,point,chain)=>{
+  if(field.drive.active)sunKit.flare();
   sound(listener(camera,point),id===2?1:.78,{note:id});
   state.shakeAge=0;
   state.shakePower=Math.max(state.shakePower,id===2?.16:.042);
-  if(id===2)radio.quip(chain>=3?'嘿，三颗全亮！跟上我的拍子了嘛。':'好，再来一圈。这回换只手起。');
+  if(id===2&&field.drive.ready)radio.quip('充满啦！点一下过载，看我把太阳拽下来！');
+  else if(id===2)radio.quip(chain>=3?'嘿，三颗全亮！跟上我的拍子了嘛。':'好，再来一圈。这回换只手起。');
 });
 const pulseButtons=[...document.querySelectorAll('[data-cast]')];
 const hint=document.getElementById('pulseHint'),points=document.getElementById('pulsePoints');
 const streak=document.getElementById('pulseStreak'),clockBar=document.getElementById('pulseClock');
 let priorPeace=false,priorDrive=false;
+const solarBtn=document.getElementById('solar'),solarLabel=document.getElementById('solarLabel');
+const solarPreview=document.getElementById('solarPreview');
+
+function preview(on){
+  previewSun=on;
+  solarPreview.setAttribute('aria-pressed',String(on));
+  solarPreview.textContent=on?'收起日冕光翼':'日冕外观预览';
+}
+solarPreview.onclick=()=>{
+  if(!sunKit||field.active||shortStory)return;
+  preview(!previewSun);
+  transitionToPreset('wide');
+  prepare();
+};
+function ignite(){
+  if(!field.active||state.paused||!field.drive.activate())return;
+  sunKit.flare();
+  sound(listener(camera,unit.position),.9,{corona:true});
+  radio.quip('十二秒，跟紧啦！这回可别眨眼。');
+  refreshPulse();
+}
+solarBtn.onclick=ignite;
+function solarHud(){
+  const d=field.drive;
+  solarBtn.disabled=state.paused||!d.ready;
+  solarBtn.classList.toggle('charged',d.ready);
+  solarBtn.classList.toggle('burning',d.active);
+  solarBtn.style.setProperty('--fill',(d.fraction*100).toFixed(1)+'%');
+  const text=d.active?Math.ceil(d.seconds)+' 秒':d.ready?'启动':d.energy+'%';
+  if(solarLabel.textContent!==text)solarLabel.textContent=text;
+}
 function refreshPulse(){
   if(!field.active)return;
-  const label=state.paused?'已暂停':motion.buffered!==null?'已衔接':field.hint;
+  solarHud();
+  const label=state.paused?'已暂停':motion.buffered!==null?'已衔接':field.drive.ready?'日冕就绪':field.hint;
   resetPulse.disabled=state.paused||motion.airborne;
   if(hint.textContent!==label)hint.textContent=label;
   const score='第 '+field.wave+' 组 · '+field.score;
@@ -476,6 +520,7 @@ function refreshPulse(){
 function combat(on){
   if(!motion||shortStory||on===field.active)return;
   if(on){
+    preview(false);
     priorPeace=crowd.peace;priorDrive=nav.driving;
     hunting(false);patrol(false);motion.cancel();prepare();
     if(!document.getElementById('extras').hidden)document.getElementById('more').click();
@@ -489,6 +534,7 @@ function combat(on){
     crowd.peace=priorPeace;radio.peace(priorPeace);
     shell.classList.remove('combat');
     nav.pilot(priorDrive);
+    if(!priorDrive&&framedWide)transitionToPreset('wide');
     hunting(false);
   }
 }
@@ -513,6 +559,7 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();combat(!field.active);return;
   }
   if(field.active){
+    if(e.code==='KeyR'){e.preventDefault();ignite();return;}
     const index=['KeyZ','KeyX','KeyC'].indexOf(e.code);
     if(index>=0){e.preventDefault();cast(index);}
     if(e.code==='KeyJ'){e.preventDefault();command('leap');}
@@ -699,6 +746,7 @@ gltfLoader.load(
     }
     unit.add(env.reactorLight);
     rig=bodyRig(unit);
+    sunKit=corona(unit,env.reactorLight);
 
     const mixer = new THREE.AnimationMixer(model);
     state.mixer = mixer;
@@ -764,6 +812,7 @@ gltfLoader.load(
       story=episode({scene,env,unit,camera,nav,state,sound,canvas});
     }else if(new URLSearchParams(location.search).get('combat')==='1')combat(true);
     else if(directHero)nav.startActor();
+    else if(previewSun)preview(true);
     else if(state.night)radio.enter();
     requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
   },
@@ -910,6 +959,7 @@ renderer.setAnimationLoop(() => {
     if(field.active){
       field.advance(step);
       input.onPulse=field.sample;
+      input.overdrive=field.drive.active;
     }
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
     if(field.active)field.follow();
@@ -998,8 +1048,9 @@ renderer.setAnimationLoop(() => {
     state.shakePower = 0;
   }
 
-  // Subtle chest core pulse
-  env.reactorLight.intensity = armor.update(state.paused?0:dt*state.speed,env.rainGroup.visible,motion?.running);
+  const effectDt=state.paused||state.scrubbing?0:dt*state.speed;
+  sunKit?.update(effectDt,previewSun||field.drive.active,motion?.running);
+  env.reactorLight.intensity=armor.update(effectDt,env.rainGroup.visible,motion?.running,sunKit?.strength);
 
   contacts(ankles,footPoints,size,!state.night);
   // Sample the planted sole between impacts, without replaying step effects.
@@ -1030,7 +1081,6 @@ renderer.setAnimationLoop(() => {
     fx.update(dt*state.speed);
     env.wear.update(dt*state.speed);
   }
-  const effectDt=state.paused||state.scrubbing?0:dt*state.speed;
   mist.update(effectDt,camera);
   env.updateAtmosphere(effectDt, controls.target);
   if(refresh){camera.updateMatrixWorld();updateScalePins();}
