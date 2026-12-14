@@ -750,12 +750,11 @@ function beginOpening(){
   try{seen=sessionStorage.getItem('fenrir.arrived')==='1';}catch{}
   if(!shouldPlay(query,matchMedia('(prefers-reduced-motion: reduce)').matches,seen))return false;
   const wet=env.rainGroup.visible;
-  opening=arrival({scene,unit,camera,controls,shell,motion,rig,size,
+  opening=arrival({scene,unit,camera,controls,shell,motion,rig,size,crowd,
     wide:()=>getPresetPose('wide'),
     cue:()=>sound(listener(camera,unit.position),.91,{incoming:true}),
     land(){
-      // Visual prologue only. Neither scoring nor street damage depends on
-      // watching the film. Read the feet after the contact pose is solved.
+      showStats();
       for(const foot of ankles){
         const p=foot.getWorldPosition(new THREE.Vector3());
         p.y=.04;p.z+=1.5*size.scale*size.foot;

@@ -11,6 +11,7 @@ const T=await import('three');
 const {createMotion}=await import(asset('src/motion.js'));
 const file=readFileSync(asset('assets/fenrir_v3_rigged_web.glb'));
 const {nodes}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+const {crowd}=await import(asset('src/crowd.js'));
 const {arrival,contact,duration,shouldPlay}=await import(asset('src/arrival.js'));
 const {bodyRig,profiles}=await import(asset('src/body.js'));
 for(const q of ['story=blackout','story=lights','view=hero','combat=1','form=corona','intro=off']){
@@ -27,7 +28,8 @@ globalThis.document={getElementById(name){
 }};
 const shell={classList:new Set()};shell.classList.remove=shell.classList.delete;
 globalThis.window=new EventTarget();
-function run(hz,aspect,profile,skipAt=Infinity){
+globalThis.fetch=async()=>({arrayBuffer:async()=>new Uint8Array(readFileSync(asset('assets/crew.bin'))).buffer});
+async function run(hz,aspect,profile,skipAt=Infinity,mode="street"){
   const parts=nodes.map(n=>{
     const b=new T.Bone();
     b.name=T.PropertyBinding.sanitizeNodeName(n.name);
@@ -49,8 +51,24 @@ function run(hz,aspect,profile,skipAt=Infinity){
   const controls={target:new T.Vector3(),enabled:true,update(){camera.lookAt(this.target);}};
   const wide=()=>({pos:new T.Vector3(11,11,45).add(unit.position),target:new T.Vector3(0,14,0).add(unit.position),fov:45});
   let impacts=0,cues=0,planted;
-  const next=arrival({unit,scene,camera,controls,shell,motion,rig,size,wide,
-    cue(){cues++;},land(){impacts++;planted=pos('FootL');}});
+  const group=new T.Group(),batch=crowd(group,hz!==30);
+  batch.map(mode==='plaza');batch.peace=mode==='peace';
+  await new Promise(r=>setImmediate(r));
+  const original=batch.people.map(p=>p.root.position.clone());
+  const hits=[],strike=batch.strike;
+  batch.strike=(...args)=>{
+    hits.push(strike(...args));
+    return hits.at(-1);
+  };
+  const next=arrival({crowd:batch,unit,scene,camera,controls,shell,motion,rig,size,wide,
+    cue(){cues++;},
+    land(){
+      impacts++;planted=pos('FootL');
+      if(mode==='miss')assert(cast[0].root.position.equals(original[cast[0].variant]));
+    }
+  });
+  const cast=batch.people.filter(p=>p.entry);
+  assert.equal(cast.length,batch.peace?0:2);
   let maxSlip=0,peak=0,minY=100,kneeGap=0;
   for(let i=1;i<=hz*(duration+1);i++){
     const t=i/hz;
@@ -58,8 +76,16 @@ function run(hz,aspect,profile,skipAt=Infinity){
       if(skipAt===2)window.dispatchEvent(Object.assign(new Event('keydown'),{code:'Escape'}));
       else id.get('skipArrival').onclick();
     }
+    if(mode==='miss'&&i===2*hz)cast[0].root.position.x+=6;
     if(!next(1/hz))break;
-    if(t>=1.08&&t<=4.48){
+    batch.update(1/hz,unit.position,[],size.scale,null,true,camera);
+    if(t<contact-1e-6)assert.equal(batch.stats.deaths,0);
+    if(t>=2.58&&t<=3.21&&cast.length&&mode!=='miss'){
+      const screen=cast.map(p=>p.root.position.clone().project(camera));
+      assert(screen.every(p=>Math.abs(p.x)<.98&&Math.abs(p.y)<.98&&Math.abs(p.z)<1),JSON.stringify([aspect,t,profile,screen]));
+      assert(Math.abs(screen[0].x-screen[1].x)>.15);
+    }
+    if(t>=1.08&&t<=4.48&&(!cast.length||t<2.55||t>3.24)){
       const head=pos('Head').project(camera);
       peak=Math.max(peak,Math.abs(head.x),Math.abs(head.y));
     }
@@ -69,6 +95,16 @@ function run(hz,aspect,profile,skipAt=Infinity){
     if(i===2*hz)camera.aspect=1/aspect;
   }
   assert.equal(cues,skipAt>1.22?1:0);assert.equal(impacts,skipAt>contact?1:0);
+  const expected=skipAt<=contact||batch.peace?[]:mode==='miss'?[0,1]:[1,1];
+  assert.deepEqual(hits,expected);
+  assert.equal(batch.stats.steps,expected.length);
+  assert.equal(batch.stats.deaths,expected.filter(Boolean).length);
+  assert.equal(batch.people.filter(p=>p.dead).length,batch.stats.deaths);
+  assert(!batch.people.some(p=>p.entry));
+  for(const p of cast){
+    if(p.dead)assert(p.press.scale.y<.2);
+    else if(skipAt<contact)assert(p.root.position.equals(original[p.variant]));
+  }
   assert.equal(unit.position.y,0);assert(controls.enabled);
   assert(camera.position.equals(wide().pos));assert(controls.target.equals(wide().target));
   assert.equal(scene.children.length,1);assert.equal(shell.classList.size,0);
@@ -79,7 +115,8 @@ function run(hz,aspect,profile,skipAt=Infinity){
   assert(minY>0);
   if(skipAt>3.69)assert(kneeGap>2*size.scale);
 }
-run(60,.46,profiles.标准);
-for(const hz of [10,30,120])for(const profile of Object.values(profiles))run(hz,1.78,profile);
-for(const t of [.2,2,3.4,5])run(30,.5,profiles.标准,t);
-console.log('Arrival: profiles, frame rates, shot framing, anchored foot, knee drop, skip and handoff PASS');
+await run(60,.46,profiles.标准);
+for(const hz of [10,30,120])for(const profile of Object.values(profiles))await run(hz,1.78,profile);
+for(const t of [.2,2,3.4,5])await run(30,.5,profiles.标准,t);
+for(const mode of ['peace','miss','plaza'])await run(30,2.25,profiles.标准,Infinity,mode);
+console.log('Arrival: paired hits, miss, peace, framing, profiles, grounded pose, skip and handoff PASS');
