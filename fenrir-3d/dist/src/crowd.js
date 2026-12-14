@@ -133,14 +133,14 @@ export function crowd(group,compact,solo=false){
   drop.rotation.x=-Math.PI/2;
   let heightAt=()=>0;
   let peace=false;
-  function strike(ankle,toe,scale,width,length,slide=false,power=1,travel=null){
+  function strike(ankle,toe,scale,width,length,slide=false,power=1,travel=null,candidates=people){
     if(!slide)stats.steps++;
     if(peace)return 0;
     const dx=toe.x-ankle.x,dz=toe.z-ankle.z;
     const len=Math.hypot(dx,dz);
     if(len<.001||ankle.y>3.35*scale)return 0;
     let hits=0;
-    for(const p of people){
+    for(const p of candidates){
       if(p.dead&&(!travel||p.age>2))continue;
       const x=p.root.position.x-ankle.x,z=p.root.position.z-ankle.z;
       const along=(x*dx+z*dz)/len,across=(x*dz-z*dx)/len;
@@ -312,15 +312,17 @@ export function crowd(group,compact,solo=false){
       let speed=reacting||solo||reply>0||p.delay>0?0:run?4.25:p.pace*(1-.38*p.look);
       if(!solo)speed*=p.clearance*(1-.8*sky);
       if(flow&&cross)speed=flow.crossingSpeed(p,speed,dt);
+      if(p.entry)speed=p.entry.speed;
       p.waiting=!!flow&&cross&&!speed&&!reply&&!p.delay&&Math.abs(v.x)>11.8;
       p.still=T.MathUtils.damp(p.still||0,speed===0?1:0,12,dt);
-      if(!solo)paths.walk(p,dt,speed);
-      const target=reacting||solo||reply>0?Math.atan2(dx,dz):cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0;
+      if(!solo&&!p.entry)paths.walk(p,dt,speed);
+      const target=p.entry?p.entry.yaw:reacting||solo||reply>0?Math.atan2(dx,dz):cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0;
       const yaw=root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-11*dt));
       const gaze=(sky?Math.atan2(p.skyX-v.x,p.skyZ-v.z):Math.atan2(dx,dz))-root.rotation.y;
       head.rotation.y=T.MathUtils.clamp(Math.atan2(Math.sin(gaze),Math.cos(gaze)),-1.12,1.12)*p.look;
       head.rotation.x=-.6*p.look-.53*sky;
+      if(p.entry)head.rotation.x=-1.19*p.entry.alarm;
       p.phase+=dt*speed*(run?2.96:5.6);
       const wave=Math.sin(p.phase)*(1-p.still), flinch=p.delay/.17;
       let support=0;
@@ -336,6 +338,10 @@ export function crowd(group,compact,solo=false){
         support=Math.max(support,.414*Math.cos(a)+.458*Math.cos(b)+.048*Math.sin(b)+.132*Math.abs(Math.sin(b)));
         arm.rotation.x=umbrella&&rain&&s===1?.16:-swing*(run?.78:.37);
         elbow.rotation.x=umbrella&&rain&&s===1?-1.47:run?-1.24:-.28;
+        if(s===-1&&p.entry){
+          arm.rotation.x-=p.entry.alarm*1.12;
+          elbow.rotation.x-=p.entry.alarm*1.45;
+        }
         if(s===-1&&sky){
           arm.rotation.x-=sky*1.06;
           elbow.rotation.x-=sky*(1.63+.14*Math.sin(p.phase));

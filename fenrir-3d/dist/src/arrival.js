@@ -25,14 +25,87 @@ export function sample(t){
   };
 }
 
-function shot(t,camera,target,height,wide,frame,head){
+// Rehearse the contact pose once to stage two existing walkers. The pose
+// never renders and never changes the gait anchors. Resolve from live bones
+// a second time at touchdown, so a missed footprint cannot score a hit.
+function streetPair(unit,motion,rig,size,crowd){
+  if(!crowd||crowd.peace)return null;
+  const people=crowd.people.filter(p=>!p.dead&&!p.locked&&!p.umbrella);
+  if(people.length<2)return null;
+  const width=size.foot*size.scale;
+  rig.apply();
+  motion.arrive(sample(contact));
+  const pair=['L','R'].map((side,i)=>{
+    const foot=unit.getObjectByName('Foot'+side),toe=unit.getObjectByName('Toes'+side);
+    const point=foot.getWorldPosition(new T.Vector3());
+    const axis=toe.getWorldPosition(new T.Vector3()).sub(point);
+    axis.y=0;
+    point.addScaledVector(axis.normalize(),2.35*width);
+    point.y=0;
+    const walker=people[i];
+    const origin=walker.root.position.clone(),yaw=walker.root.rotation.y;
+    walker.entry={speed:2,alarm:0,yaw:i?Math.PI:0};
+    walker.root.rotation.y=walker.entry.yaw;
+    return {foot,toe,walker,origin,yaw,point};
+  });
+  motion.restore();rig.restore();
+  const center=pair[0].point.clone().lerp(pair[1].point,.5);
+  let released=false;
+  function release(){
+    if(released)return;
+    released=true;
+    for(const {walker,origin,yaw} of pair){
+      delete walker.entry;
+      if(!walker.dead){
+        walker.root.position.copy(origin);
+        walker.root.rotation.y=yaw;
+        walker.root.updateMatrixWorld(true);
+      }
+    }
+  }
+  return {
+    center,release,
+    advance(t){
+      if(released)return;
+      pair.forEach(({walker,point},i)=>{
+        if(walker.entry.speed===0)return;
+        const stop=1.35+i*.4;
+        const u=Math.min(1,t/stop),s=i?1:-1;
+        walker.root.position.copy(point);
+        walker.root.position.z+=s*stop*(1-u)**2;
+        walker.entry.speed=2*(1-u);
+        walker.entry.alarm=ramp(.55+i*.21,stop,t);
+      });
+    },
+    hit(){
+      for(const {walker,foot,toe} of pair){
+        crowd.strike(foot.getWorldPosition(new T.Vector3()),toe.getWorldPosition(new T.Vector3()),
+          size.scale,size.foot,size.toe,false,1,null,[walker]);
+      }
+      release();
+    }
+  };
+}
+
+function shot(t,camera,target,height,wide,frame,head,center){
   const ratio=height/30,portrait=1-ramp(.45,1,camera.aspect);
   const handoff=ramp(3.94,duration,t);
   const {height:rise,kneel}=frame;
   if(t<1.08){
-    camera.position.set(-3.4,.62,15-2*t);
+    camera.position.set(-3.4,.62,15-2*t+portrait*4);
     target.set(-.3,1.4,-3);
     camera.fov=62;
+  }else if(center&&t>=2.56&&t<3.23){
+    // Look across the staggered feet, keeping the rear contact clear of
+    // the leading leg. Stay inside the avenue even with a tall body preset.
+    const age=Math.max(0,t-contact);
+    const jolt=Math.exp(-6.4*age)*Math.sin(48*age)*.28;
+    const distance=Math.max(7,(11.5+6*portrait)*ratio);
+    const x=-Math.min(10.5,distance*.83);
+    camera.position.set(x,Math.max(2.6,3.6*ratio)+jolt,center.z+Math.sqrt(distance**2-x**2));
+    target.copy(center);
+    target.y=1.05+.42*ratio+jolt*.4;
+    camera.fov=2*T.MathUtils.radToDeg(Math.atan(Math.max(.48,(6.65*ratio+.58)/(distance*camera.aspect))));
   }else if(t>=3.23){
     // Cut on the settling dust. Follow the head joint through the glance,
     // then dolly out to the exact current landscape/portrait orbit preset.
@@ -98,7 +171,8 @@ function accents(scene){
   };
 }
 
-export function arrival({scene,unit,camera,controls,shell,motion,rig,size,wide,land,cue}){
+export function arrival({scene,unit,camera,controls,shell,motion,rig,size,wide,land,cue,crowd}){
+  const pair=streetPair(unit,motion,rig,size,crowd);
   const panel=document.getElementById('arrival'),skip=document.getElementById('skipArrival');
   const audio=document.getElementById('foley'),slot=audio.parentNode;
   const title=document.getElementById('arrivalTitle');
@@ -119,7 +193,7 @@ export function arrival({scene,unit,camera,controls,shell,motion,rig,size,wide,l
   skip.onclick=finish;
   function finish(){
     if(done)return;
-    done=true;
+    done=true;pair?.release();
     motion.restore();rig.restore();unit.position.y=0;
     const pose=wide();
     camera.position.copy(pose.pos);controls.target.copy(pose.target);
@@ -140,11 +214,12 @@ export function arrival({scene,unit,camera,controls,shell,motion,rig,size,wide,l
     motion.restore();rig.restore();rig.apply();
     unit.position.y=frame.height*ratio;
     motion.arrive(frame);
-    shot(clock,camera,controls.target,size.height,clock>=3.23?wide():null,frame,head.getWorldPosition(focus));
+    pair?.advance(clock);
+    shot(clock,camera,controls.target,size.height,clock>=3.23?wide():null,frame,head.getWorldPosition(focus),pair?.center);
     details.update(clock,unit.position.y,ratio);
     title.style.opacity=String(ramp(4.27,4.63,clock)*(1-ramp(5.62,6.19,clock)));
     if(prev<1.22&&clock>=1.22)cue();
-    if(prev<contact&&clock>=contact)land();
+    if(prev<contact&&clock>=contact){pair?.hit();land();}
     return true;
   };
 }
