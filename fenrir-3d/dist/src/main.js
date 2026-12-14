@@ -463,7 +463,7 @@ function command(kind){
   }
   hunting(false);
   prepare();
-  if(kind==='rage')patrol(false);
+  if(kind==='rage'||kind==='about')patrol(false);
   motion?.command(kind,stamps.level,kind==='rage'?{people:crowd.peace?[]:crowd.people}:nav.input);
 }
 document.getElementById('flair').onclick=()=>{
