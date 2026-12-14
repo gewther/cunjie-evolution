@@ -51,3 +51,24 @@ check(a,b,false);assert(wall.visible);
 check(a,new T.Vector3(0,1,4),true);assert(wall.visible);
 check(new T.Vector3(),b,true);assert(!wall.visible);
 console.log('occlusion PASS');
+let passes=0;
+const water={visible:true,onBeforeRender(){passes++;}};
+const lens=new T.PerspectiveCamera();
+const phone=graphics(renderer,{setDetail(){},reflector:water},true,()=>{});
+for(const [level,shadows,mirrors] of [[1,20,15],[2,30,30]]){
+  ui.value=String(level);ui.onchange();
+  let maps=0;passes=0;
+  for(let i=0;i<120;i++){
+    renderer.shadowMap.needsUpdate=false;
+    phone.frame(1/120,true);
+    maps+=Number(renderer.shadowMap.needsUpdate);
+    water.onBeforeRender(renderer,null,lens);
+  }
+  assert.equal(maps,shadows);assert.equal(passes,mirrors);
+  lens.aspect+=.4;lens.updateProjectionMatrix();
+  water.onBeforeRender(renderer,null,lens);
+  assert.equal(passes,mirrors+1);
+  water.visible=false;phone.frame(.001,false);water.visible=true;
+  water.onBeforeRender(renderer,null,lens);
+  assert.equal(passes,mirrors+2);
+}

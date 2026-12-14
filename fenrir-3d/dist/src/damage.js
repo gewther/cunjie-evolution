@@ -36,15 +36,49 @@ export function pavement(mesh,square,compact){
     return u+v<=1?(1-u-v)*position.getZ(i)+u*right+v*below:
       (u+v-1)*position.getZ(i+stride+1)+(1-v)*right+(1-u)*below;
   }
-  function commit(){
-    position.needsUpdate=color.needsUpdate=true;
-    geo.computeVertexNormals();
+  // A changed vertex affects only its incident faces and their corners.
+  // Rebuild the one-ring with PlaneGeometry's actual diagonal and the
+  // same area weighting as computeVertexNormals, including the outer skirt.
+  const vertices=position.array,indices=geo.index.array;
+  const rows=position.count/stride;
+  function commit(left,right,top,bottom){
+    if(left>right)return;
+    left--;right++;top--;bottom++;
+    for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
+      const i=row*stride+col;
+      let x=0,y=0,z=0;
+      for(let r=Math.max(0,row-1);r<=Math.min(row,rows-2);r++){
+        for(let c=Math.max(0,col-1);c<=Math.min(col,stride-2);c++){
+          const first=6*(r*(stride-1)+c);
+          for(let k=first;k<first+6;k+=3){
+            const a=indices[k],b=indices[k+1],d=indices[k+2];
+            if(i!==a&&i!==b&&i!==d)continue;
+            const ax=vertices[3*a]-vertices[3*b],ay=vertices[3*a+1]-vertices[3*b+1],az=vertices[3*a+2]-vertices[3*b+2];
+            const dx=vertices[3*d]-vertices[3*b],dy=vertices[3*d+1]-vertices[3*b+1],dz=vertices[3*d+2]-vertices[3*b+2];
+            x+=dy*az-dz*ay;y+=dz*ax-dx*az;z+=dx*ay-dy*ax;
+          }
+        }
+      }
+      const inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      normal.setXYZ(i,x*inv,y*inv,z*inv);
+    }
+    // Keep both footprints if they landed before the same GPU upload.
+    const start=(top*stride+left)*3,end=(bottom*stride+right+1)*3;
+    for(const attr of [position,color,normal]){
+      const old=attr.updateRanges[0];
+      if(old){
+        const hi=Math.max(end,old.start+old.count);
+        old.start=Math.min(start,old.start);old.count=hi-old.start;
+      }else attr.addUpdateRange(start,end-start);
+      attr.needsUpdate=true;
+    }
   }
   function press(p,yaw,size,power){
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const r=5.6*size;
     const lo=Math.max(-nx,Math.floor((p.x-r)/step)),hi=Math.min(nx,Math.ceil((p.x+r)/step));
     const front=Math.max(-nz,Math.floor((p.z-r)/step)),back=Math.min(nz,Math.ceil((p.z+r)/step));
+    let left=stride,right=-1,top=rows,bottom=-1;
     for(let row=front;row<=back;row++)for(let col=lo;col<=hi;col++){
       const i=(row+nz+1)*stride+col+nx+1;
       const dx=col*step-p.x,dz=row*step-p.z;
@@ -55,6 +89,8 @@ export function pavement(mesh,square,compact){
         d=Math.min(d,Math.hypot((u-toe*1.32)/.62,(v-2.64+Math.abs(toe)*.23)/1.48));
       }
       if(d>1.4)continue;
+      left=Math.min(left,col+nx+1);right=Math.max(right,col+nx+1);
+      top=Math.min(top,row+nz+1);bottom=row+nz+1;
       const inner=1-T.MathUtils.smoothstep(d,.55,1.08);
       const rim=Math.max(0,1-Math.abs(d-1.15)*4.5);
       const rough=.6+.4*Math.sin(i*17.51);
@@ -64,14 +100,16 @@ export function pavement(mesh,square,compact){
       const shade=clamp(1+Math.min(0,y)*3.6-rim*.28*rough,.14,1);
       color.setXYZ(i,shade,shade,shade);
     }
-    commit();
+    commit(left,right,top,bottom);
   }
   function reset(){
     if(!depth)return;
     for(let i=0;i<position.count;i++){
       position.setZ(i,0);normal.setXYZ(i,0,0,1);color.setXYZ(i,1,1,1);
     }
-    normal.needsUpdate=color.needsUpdate=position.needsUpdate=true;
+    for(const attr of [position,color,normal]){
+      attr.clearUpdateRanges();attr.addUpdateRange(0,attr.array.length);attr.needsUpdate=true;
+    }
     depth=0;
   }
   return {press,reset,heightAt,get depth(){return depth;}};
