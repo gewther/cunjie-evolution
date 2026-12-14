@@ -120,3 +120,38 @@ for(const aspect of [320/740,390/844,16/9,844/390]){
  assert(bounds.max.x<.95&&bounds.min.x>-.95&&bounds.max.y<.78&&bounds.min.y>-.52);
 }
 console.log('keyboard + assist + replay + pause + final capture wiring PASS');
+
+// Use the same DOM, street, GLB joints and escort camera for the second route.
+gait.cancel();unit.position.set(2,0,stops[0].park);unit.rotation.y=face(stops[0]);
+state.paused=false;
+let outages=0;
+const darkStory=episode({dark:true,scene,unit,camera,canvas,env,nav,state,sound:(_,v,o)=>{if(o.outage)outages++;}});
+function runDark(done){
+ for(let i=0;i<1100;i++){
+  const dt=state.paused?0:1/30;
+  darkStory.advance(dt);nav.update(dt);
+  gait.restore();gait.update(dt,{brain:darkStory.brain,scripted:true},false);
+  env.wear.update(dt);darkStory.render(dt);scene.updateMatrixWorld();
+  assert(camera.position.toArray().every(Number.isFinite));
+  if(done())return;
+ }
+ assert.fail('dark route timed out at '+get('station').textContent+' '+get('nightLine').textContent);
+}
+get('autoWalk').click();
+for(let i=0;i<3;i++){
+ runDark(()=>!get('verdict').hidden);
+ assert.equal(get('station').textContent,stops[i].name);
+ get('nightPause').click();
+ get('choiceA').click();assert(!get('verdict').hidden);
+ get('nightPause').click();
+ if(i===1)keyboard('keydown','Digit2');else get('choiceA').click();
+ assert(get('verdict').hidden);
+}
+runDark(()=>!get('lastLight').hidden);
+assert.equal(get('result').textContent,'全街停电');
+assert.equal(outages,3);
+assert(env.wear.damaged>=3&&env.wear.depth>0);
+assert(lamps.every(l=>l.children[3].material.opacity===0));
+assert(env.traffic.flow.cars.every(c=>c.powerLost));
+assert.equal(env.pedestrians.stats.deaths,0);
+console.log('Blackout route, pause, dialogue, circuits and traffic PASS');

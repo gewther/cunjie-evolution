@@ -41,6 +41,12 @@
       </div>
       <div id="nightLine" aria-live="polite"></div>
       <div class="nightDeck">
+        <div id="verdict" hidden>
+          <strong id="question"></strong>
+          <button id="choiceA" aria-keyshortcuts="1"></button>
+          <button id="choiceB" aria-keyshortcuts="2"></button>
+        </div>
+        <div id="lastLight" hidden><strong id="result"></strong><a href="?story=blackout">重选</a><a href="?story=lights">借一盏灯</a></div>
         <div id="lead">
           <div><span id="meters"></span><strong id="direction"></strong></div>
           <button id="autoWalk" aria-pressed="false">自动走</button>
@@ -92,6 +98,7 @@
         <button class="pill-btn" id="views" aria-expanded="false" aria-controls="panel">菜单 ▾</button>
         <button class="pill-btn" id="full">全屏</button>
         <section id="panel" hidden>
+          <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
           <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
           <label class="quality">场景<select id="place"><option value="avenue">晴昼大道</option><option value="night">雨夜街区</option><option value="day">晴昼广场</option></select></label>
           <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button></div>
