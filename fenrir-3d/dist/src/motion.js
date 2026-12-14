@@ -230,6 +230,18 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     if(!kind)return;
     // Pick one reachable mark after braking. Flight tracking ends on the
     // first downswing. Later strokes never retarget a passing pedestrian.
+    if(kind==='devour'){
+      if(pending.crowd.peace){pending.notify?.('免伤模式中，吞噬已关闭。');return;}
+      let best=Infinity;
+      for(const n of pending.crowd.people){
+        if(n.dead||n.locked)continue;
+        const v=root.worldToLocal(n.root.position.clone());
+        const score=(Math.abs(v.x)-3.4)**2+(v.z-6)**2;
+        if(v.z<3||score>12.25||score>=best)continue;
+        best=score;aimAt=n;next=v.x>=0?0:1;
+      }
+      if(!aimAt){pending.notify?.('够不着。让路人站在我前方六米左右。');return;}
+    }
     if(pending?.rage){
       let best=Infinity;
       for(const person of pending.people){
@@ -291,6 +303,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       phase.duration=phase.touch+.57;
     }
     if(gesture){phase.gesture=gesture;phase.duration=gesture.duration;}
+    if(kind==='devour'){
+      aimAt.locked=true;
+      phase.devour=pending;
+      phase.tease={start:aimAt.root.position.clone(),size:aimAt.root.scale.clone()};
+      phase.duration=6.2;
+    }
     if(aimAt&&tease){
       aimAt.locked=true;
       const land=root.localToWorld(new V(phase.sign*2.4,0,4.55*(shape.leg||1)));
@@ -301,6 +319,21 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     velocity=delta;spin=omega;drive=signed;effort=amount;
   }
   // Solve shoulder and elbow against the actual wrist joint of the loaded rig.
+  let halo=head.getObjectByName('IntakeHalo');
+  function intake(s){
+    if(!halo){
+      halo=new T.Mesh(new T.RingGeometry(.88,1,40),new T.MeshBasicMaterial({
+        color:0x52eeff,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending
+      }));
+      halo.name='IntakeHalo';
+      halo.position.set(0,.48,2.05);
+      head.add(halo);
+    }
+    halo.visible=s>3.78&&s<4.94;
+    halo.material.opacity=.85*ease((s-3.78)/.35)*(1-ease((s-4.55)/.39));
+    halo.scale.setScalar(1.18-.98*ease((s-4.04)/.76));
+    return halo.getWorldPosition(new V());
+  }
   function pickup(p){
     const {time:s,sign,leg,aimAt:n,tease:h}=p;
     const axis=lateral.clone().applyQuaternion(root.quaternion);
@@ -322,6 +355,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const shoulder=arm.getWorldPosition(new V());
     const goal=root.localToWorld(new V(sign*3.4,23.3+(shape.rise||0),7.1));
     goal.lerp(h.start.clone().addScaledVector(up,1.6*scale),dip);
+    const mouth=p.devour?intake(s):null;
+    if(mouth){
+      const offer=mouth.clone().addScaledVector(up,1.02*scale)
+        .add(new V(sign*1.08,0,1.55).applyQuaternion(root.quaternion).multiplyScalar(scale));
+      goal.lerp(offer,ease((s-3.29)/1.06)*(1-ease((s-4.76)/.86)));
+    }
     const line=goal.sub(shoulder);
     const d=clamp(line.length(),Math.abs(a-b)+.001,a+b-.001);
     line.normalize();
@@ -335,10 +374,22 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     arm.quaternion.slerp(qa,1-hold);
     forearm.quaternion.slerp(qb,1-hold);
     const v=n.root.position;
-    if(s<4.9){
+    if(mouth&&p.hit)return;
+    if(mouth||s<4.9){
       const grip=hand.getWorldPosition(new V()).addScaledVector(up,-1.6*scale);
       grip.y=Math.max(0,grip.y);
       v.lerpVectors(h.start,grip,ease((s-1.32)/.24));
+      if(mouth){
+        const pull=ease((s-4.02)/.53);
+        v.lerp(mouth,pull);
+        n.root.scale.copy(h.size).multiplyScalar(1-.98*pull);
+        if(s>=4.55-1e-9){
+          p.hit=true;
+          n.root.scale.copy(h.size);
+          if(p.devour.crowd.consume(n))p.devour.finish?.(mouth);
+          else release(p);
+        }
+      }
     }else{
       h.release??=v.clone();
       const t=clamp((s-4.9)/1.2,0,1);
@@ -348,7 +399,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   function release(p){
     const n=p.aimAt;
     n.locked=false;
-    n.root.position.y=0;
+    if(p.devour){
+      n.root.position.copy(p.tease.start);
+      n.root.scale.copy(p.tease.size);
+    }else n.root.position.y=0;
     n.panic=2;
   }
   function perform(p,t){
@@ -759,7 +813,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       dt-=slice;p.time+=slice;
       const elapsed=p.grind?p.time-clamp(p.time-p.slideStart,0,p.extra):p.time;
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
-      if(p.tease){
+      if(p.tease&&!p.devour){
         const s=p.time-6.3;
         if(s<0){style.reset();pickup(p);break;}
         if(!p.hit)p.aimAt.root.position.copy(p.tease.land);
@@ -773,12 +827,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const acc=.5*travel*travel;
         root.position.copy(p.from).addScaledVector(p.initial,travel-acc).addScaledVector(p.delta,acc);
         root.rotation.y=p.yaw+p.spin*(travel-acc)+p.omega*acc;
-        if(p.kind==='pulse')pulse(p,t,input);
+        if(p.devour)pickup(p);
+        else if(p.kind==='pulse')pulse(p,t,input);
         else if(p.kind==='leap')leap(p);
         else if(p.gesture&&p.gesture.act!=='splash')perform(p,t);
         else pose(p,t);
       }
-      style.update(slice,input,p,idleWeight);
+      if(p.devour)style.reset();else style.update(slice,input,p,idleWeight);
       if(p.time<p.duration-1e-9){
         if(dt<=1e-9)break;
         restore();posed=true;
@@ -793,7 +848,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         continue;
       }
       if(!p.scripted&&!input.brain)style.finish(p);
-      if(p.tease?.brain.playful)p.tease.brain.done=true;
+      if(p.tease?.brain?.playful)p.tease.brain.done=true;
       phase=null;
       if(dt>1e-9){
         start(input,auto);
@@ -851,6 +906,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(!phase?.gesture?.personal)return null;
       return {act:phase.gesture.act,t:phase.time/phase.duration};
     },get responding(){return !!phase?.gesture?.personal;},get supportFoot(){return legs[phase?.leg===legs[0]?1:0].foot;},get running(){return !!phase?.sprint;},get grinding(){return !!phase?.grind&&phase.progress<1;},get raisedFoot(){return phase?.kind==='heavy'?phase.leg.foot:null;},command(kind,level=2,input={}){
+      if(kind==='devour'){
+        if(input.crowd&&!phase?.devour)queued=[{kind,stroke:kind,crowd:input.crowd,notify:input.notify,finish:input.finish}];
+        return;
+      }
       if(kind==='leap'){
         const vector={turn:input.turn??0,forward:input.forward??0};
         queued=[{kind,vector}];
@@ -870,6 +929,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       return s<1.55?'俯身':s<3.1?'拾起':s<4.9?'对视':s<6.3?'抛落':s<7.51?'抬足':s<10?'悬停':s<12.31?'缓降':'收势';
     },
     cancel(){
+      if(halo)halo.visible=false;
       if(phase?.tease&&!phase.hit)release(phase);
       style.reset();restore();phase=null;queued=[];flick=0;velocity=new V();spin=drive=effort=0;runIn=false;
       for(const l of legs){l.pos.copy(home(l,root.position,root.rotation.y));l.orientation.copy(facing(root.rotation.y+l.toeIn));}

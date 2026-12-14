@@ -55,4 +55,39 @@ for(const hz of [30,60,120]){
   assert(brain.done&&victim.dead&&!victim.locked);
   assert.equal(contacts.length,1);
   console.log(hz,'Hz pickup, pause, cancel, slow contact PASS');
+  gait.cancel();
+  const group=crowd(new T.Group(),true);
+  const target=group.people[0];
+  const origin=new T.Vector3(side*3,0,6);
+  const dt=1/hz;
+  let finished=0,miss=0;
+  const trigger=()=>gait.command('devour',2,{crowd:group,finish:()=>finished++,notify:()=>miss++});
+  const step=t=>{
+    gait.restore();gait.update(t,{turn:0,forward:0},false);
+    group.update(t,unit.position,[],1);
+  };
+  for(const p of group.people)p.root.position.set(2,0,-10);
+  trigger();step(dt);assert(!gait.busy&&miss===1);
+  group.peace=true;target.root.position.copy(origin);
+  trigger();step(dt);assert(!target.locked&&!gait.busy&&miss===2);
+  group.peace=false;
+  target.root.position.copy(origin);
+  trigger();step(4.3);
+  const halo=unit.getObjectByName('IntakeHalo');
+  assert(halo.visible&&target.locked&&target.root.position.y>20&&target.root.scale.x<1);
+  const paused=target.root.position.clone();
+  step(0);assert(target.root.position.distanceTo(paused)<1e-6);
+  gait.cancel();
+  assert(!halo.visible&&!target.locked&&!target.dead&&target.root.position.equals(origin)&&target.root.scale.x===1);
+  trigger();
+  for(let i=0;i<7*hz;i++){
+    step(dt);
+    if(i===3*hz)trigger();
+    if(i===Math.floor(4.48*hz))assert(target.root.position.distanceTo(halo.getWorldPosition(new T.Vector3()))<.4);
+  }
+  assert(target.consumed&&target.culled&&target.dead&&!target.locked);
+  assert(!gait.busy&&!halo.visible&&finished===1);
+  assert.equal(group.stats.deaths,1);assert.equal(group.stats.steps,0);
+  assert.equal(contacts.length,1);
+  console.log(hz,'Hz intake, miss, peace, pause, cancel, finish PASS');
 }

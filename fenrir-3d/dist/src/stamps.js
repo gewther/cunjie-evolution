@@ -35,6 +35,7 @@ export function stampControls(container,command){
     },
     key(code){
       if(/^Digit[123]$/.test(code))choose(Number(code[5])-1);
+      else if(code==='KeyH')command('devour');
       else if(code==='KeyT')command('about');
       else if(code==='KeyJ')command('leap');
       else if(code==='KeyF')command('rage');
