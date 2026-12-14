@@ -1,3 +1,4 @@
+import {architecture} from './architecture.js';
 import {harbor} from './horizon.js';
 import {damage} from './damage.js';
 import {street,crossings} from './traffic.js';
@@ -558,7 +559,7 @@ export function buildRainyCityScene(scene, renderer) {
   const cityGroup = new THREE.Group();
   const atlases=[facadeTexture(false),facadeTexture(true)];
   const walls=[];
-  const darkRoofMat = new THREE.MeshStandardMaterial({ color: 0x0b121b, roughness: 0.9 });
+  const structure = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.74, metalness:.17 });
 
   const bldgSpecs = [
     [-24, -26, 13, 18.0, 18],
@@ -573,7 +574,7 @@ export function buildRainyCityScene(scene, renderer) {
   for (const [bx, bz, bw, bh, bd] of bldgSpecs) {
     const maps=atlases.map(atlas=>{
       const tex=atlas.clone();
-      tex.repeat.set(Math.round((bw+bd)/5)/8,Math.round(bh/3.3)/8);
+      tex.repeat.set(1,Math.round(bh/3.3)/8);
       tex.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
       return tex;
     });
@@ -585,11 +586,11 @@ export function buildRainyCityScene(scene, renderer) {
       roughness: 0.84,
     });
     walls.push({wallMat,maps});
-    // Combine adjacent face groups that use the same material.
-    const box=new THREE.BoxGeometry(bw,bh,bd);
-    box.clearGroups();
-    box.addGroup(0,12,0);box.addGroup(12,12,1);box.addGroup(24,12,0);
-    const bldg=new THREE.Mesh(box,[wallMat,darkRoofMat]);
+    const index=walls.length-1;
+    const box=architecture(bldgSpecs[index],index);
+    const bldg=new THREE.Mesh(box,[wallMat,structure]);
+    bldg.name='Rainport • '+box.userData.type+' '+index;
+    walls[index].geometry=box;
     bldg.position.set(bx, bh * 0.5, bz);
     bldg.castShadow = true;
     bldg.receiveShadow = true;
@@ -839,6 +840,7 @@ export function buildRainyCityScene(scene, renderer) {
     }
   }
   function setDetail(level){
+    for(const {geometry:g} of walls)g.setDrawRange(0,level===0?g.userData.low:g.index.count);
     traffic.setDetail(level);
     pedestrians.setDetail(level);
     moonKey.castShadow=level!==0;

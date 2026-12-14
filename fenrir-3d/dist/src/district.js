@@ -86,8 +86,7 @@ export function streetFronts(group,specs){
   for(const [x,z,w,h,d] of specs.slice(0,6)){
     const s=Math.sign(x), edge=x-s*w/2;
     // Set windows into a dark plinth, with narrow structural fins and a projecting canopy.
-    metal.push([edge,1.95,z,.25,3.9,d],[edge-s*.62,3.65,z,1.55,.25,d+.2],
-      [x,h+.83,z-1,4,1.66,5],[x+s*2,h+.52,z+3,2,1.04,1.6]);
+    metal.push([edge,1.95,z,.25,3.9,d],[edge-s*.62,3.65,z,1.55,.25,d+.2]);
     const bays=Math.floor(d/3);
     for(let i=0;i<bays;i++){
       const cz=z-d/2+(i+.5)*d/bays;
@@ -95,7 +94,7 @@ export function streetFronts(group,specs){
       metal.push([edge-s*.23,1.67,cz,.12,2.92,.055],[edge-s*.24,2.57,cz,.13,.08,d/bays]);
       (i%3===0?amber:light).push([edge-s*.85,3.48,cz,.25,.08,d/bays-.2]);
     }
-    for(let i=0;i<3;i++)metal.push([x-s*(w/2-.75),h+.7,z-4+i*2,1,1.4,1.2]);
+
     for(const side of [-1,1]){
       const cz=z+side*(d/2-.24);
       metal.push([edge-s*.16,h/2,cz,.38,h,.46]);

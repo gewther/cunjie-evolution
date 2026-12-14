@@ -103,3 +103,26 @@ assert(shards.instanceMatrix.array.every(Number.isFinite));
 assert(wear.depth<=.24);
 wear.reset();assert.equal(shards.count,0);
 console.log('compact debris cap PASS');
+
+// A building is a single bounded mesh with contiguous windows and structure.
+assert.deepEqual(new Set(facades.map(m=>m.geometry.userData.type)),new Set(['works','office','terrace']));
+for(const level of [0,1,2,0]){
+  env.setDetail(level);
+  let triangles=0;
+  for(const {geometry:g,position} of facades){
+    assert.equal(g.groups.length,2);
+    assert.equal(g.groups[1].start,g.groups[0].count);
+    assert.equal(g.groups[1].start+g.groups[1].count,g.index.count);
+    assert(g.index.array.every(i=>i<g.attributes.position.count));
+    for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
+    g.computeBoundingBox();
+    assert(Math.abs(g.boundingBox.min.y+position.y)<.001);
+    assert(g.boundingBox.max.y>position.y+2);
+    if(Math.abs(position.z)<40)assert(Math.abs(position.x)-Math.max(-g.boundingBox.min.x,g.boundingBox.max.x)>15);
+    assert.equal(g.drawRange.count,level?g.index.count:g.userData.low);
+    assert(g.userData.low<g.index.count);
+    triangles+=g.drawRange.count/3;
+  }
+  assert(triangles<6500);
+  console.log('Buildings',level,triangles,'triangles');
+}
