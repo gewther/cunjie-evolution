@@ -161,3 +161,11 @@ nav.leave();frame(1/60);assert(hero.root.visible);
 nav.resetActor();assert(!hero.shield&&hero.position.z===22);
 
 console.log('camera framing, input cancel, NPC isolation and reset PASS');
+state.under={point:new T.Vector3(0,0,22),yaw:0};
+nav.stage(state.under);
+key('keydown','KeyW');frame(.2,soles);
+assert(!nav.thirdPerson&&!hero.root.visible&&hero.position.z===22&&hero.position.x===0);
+state.under=null;nav.release();
+key('keydown','KeyW');frame(.2);
+assert(hero.position.z<22);
+console.log('Underfoot pin and free movement recovery PASS');

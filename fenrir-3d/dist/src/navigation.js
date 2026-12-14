@@ -228,7 +228,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   }
   function settle(dt,feet,points,shape){
     if(!actor)return;
-    actor.protect(dt,feet,points,shape,clear);
+    if(!state.under)actor.protect(dt,feet,points,shape,clear);
     const displaced=x!==actor.position.x||z!==actor.position.z;
     x=actor.position.x;z=actor.position.z;
     actor.animate(dt,state.unit.position,active&&!thirdPerson());
@@ -239,7 +239,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if (!active) return false;
     const u = side + keys.has('KeyD') - keys.has('KeyA');
     const v = forward + keys.has('KeyW') - keys.has('KeyS');
-    if(route?.locked||(actor&&state.paused))dt=0;
+    if(state.under||route?.locked||(actor&&state.paused))dt=0;
     if(dt&&(u||v))route?.manual();
     const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
     const pace=actor?(run?4.5:moveId===undefined?2.18:3.65):3.4;
@@ -259,7 +259,15 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     return true;
   }
   el('photoReview').addEventListener('close',reset);
-  return {update,settle,pilot:drive,get driving(){return driving;},resetActor(){
+  return {update,settle,clear,
+    stage(view){
+      third=false;mode(true);
+      x=view.point.x;z=view.point.z;yaw=view.yaw;pitch=.94;
+      clearTimeout(timeout);el('tip').textContent='';
+      update(0);
+    },
+    release(){reset();focus();placeCamera();},
+    pilot:drive,get driving(){return driving;},resetActor(){
     x=0;z=22;actor?.reset();
   },startActor(){mode(true);update(0);},ready(){
     if(active){syncView();focus();}else shell.classList.toggle('hasActor',true);

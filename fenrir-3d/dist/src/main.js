@@ -1,3 +1,4 @@
+import {frameUnder} from './under.js';
 import {fitJaw} from './jaw.js';
 import {initialMarks} from './spatter.js';
 import {arrival,shouldPlay} from './arrival.js';
@@ -344,6 +345,11 @@ function mechanism(cue){
 function impact(foot,power,event){
   const point=foot.getWorldPosition(new THREE.Vector3());
   const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
+  if(event==='under'){
+    sound(listener(camera,point),1,{landing:true,wet:env.rainGroup.visible});
+    env.triggerStompWave(point.x,point.z,power*size.scale);
+    return {hits:0};
+  }
   const hits=crowd.strike(point,toe,size.scale,size.foot,size.toe||1,false,power);
   const yaw=Math.atan2(toe.x-point.x,toe.z-point.z);
   const length=size.scale*size.foot;
@@ -911,6 +917,7 @@ gltfLoader.load(
       crowd.peace=true;radio.peace(true);
       story=episode({dark,scene,env,unit,camera,nav,state,sound,canvas});
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
+    else if(query.get('view')==='under')underStart.click();
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);
     else if(!beginOpening() && state.night)radio.enter();
@@ -975,6 +982,39 @@ timer.connect(document);
 
 const bodyPanel=document.getElementById('bodyPanel');
 const shell=document.getElementById('viewportShell');
+const underStart=document.getElementById('underStart'),underHUD=document.getElementById('underHUD');
+const underPause=document.getElementById('underPause'),underLabel=document.getElementById('underLabel');
+function leaveUnder(){
+  if(!state.under)return;
+  if(motion.busy)motion.cancel();
+  state.under=null;
+  if(state.paused)pauseBtn.click();
+  shell.classList.remove('underView');underHUD.hidden=true;
+  canvas.style.opacity='';
+  nav.release();
+}
+underStart.onclick=()=>{
+  if(!motion||opening||field.active||shortStory||state.under)return;
+  hunting(false);patrol(false);motion.cancel();prepare();
+  const view=motion.underfoot(nav.clear);
+  if(!view){underStart.textContent='空间不足 · 请移至开阔处';return;}
+  underStart.textContent='脚下视角 · 第一人称免伤';
+  state.under=view;
+  nav.stage(view);
+  shell.classList.add('underView');underHUD.hidden=false;
+  underPause.textContent='暂停';
+};
+document.getElementById('underExit').onclick=leaveUnder;
+underPause.onclick=()=>{
+  pauseBtn.click();underPause.textContent=state.paused?'继续':'暂停';
+};
+window.addEventListener('keydown',e=>{
+  if(!state.under||e.ctrlKey||e.metaKey||e.altKey||e.code==='Tab'||e.code==='Enter')return;
+  e.stopImmediatePropagation();e.preventDefault();
+  if(e.repeat)return;
+  if(e.code==='Escape')leaveUnder();
+  if(e.code==='Space')underPause.click();
+},true);
 const menuPanel=document.getElementById('panel');
 const drawActor=actorView(renderer,shell);
 let hudTime=1,lastBusy=false;
@@ -1148,6 +1188,7 @@ renderer.setAnimationLoop(() => {
     camera.lookAt(controls.target);
   }
   ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
+  if(state.under&&!motion.busy)leaveUnder();
   if(hero){
     nav.settle(state.paused||state.scrubbing?0:dt*state.speed,ankles,footPoints,size);
     const hidden=!nav.pedestrian||!hero.shield;
@@ -1205,6 +1246,12 @@ renderer.setAnimationLoop(() => {
   if(!state.paused&&!state.scrubbing){
     fx.update(dt*state.speed);
     env.wear.update(dt*state.speed);
+  }
+  if(state.under){
+    const v=state.under;
+    const label=frameUnder(v,footPoints[ankles.indexOf(v.foot)],size.scale,
+      env.wear.heightAt(v.point.x,v.point.z),camera,controls.target,canvas);
+    if(underLabel.textContent!==label)underLabel.textContent=label;
   }
   mist.update(effectDt,camera);
   env.updateAtmosphere(effectDt, controls.target);

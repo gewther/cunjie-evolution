@@ -279,6 +279,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
+    if(pending?.under){
+      phase.under=pending.under;
+      phase.duration=8;
+    }
     if(pending?.rage)phase.beat=0;
     if(kind==='pulse'){
       phase.cast=pending.cast;
@@ -600,7 +604,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     // Load the support leg first. Hold the raised sole still before accelerating down.
     const liftUp=ease((t-.105)/.325);
     const fall=clamp((t-stamp.drop)/(contact-stamp.drop),0,1);
-    const raised=liftUp*(1-(p.tease?smooth(fall):fall**stamp.curve));
+    const raised=liftUp*(1-(p.tease||p.under?smooth(fall):fall**stamp.curve));
     const reach=ease((t-.2)/.26);
     const driveDown=ease(fall);
     const repeat=p.beat>0;
@@ -757,6 +761,11 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     fitReach();
     for(const l of legs)plant(l,l.contact,root,heavy&&l===leg?sign*.23*raised:0);
     if(!p.hit&&!squat&&t>=contact-1e-9){
+      if(p.under){
+        p.hit=true;
+        impact(leg.foot,1,'under');
+        return;
+      }
       const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':p.beat!=null?'rage':undefined)?.hits;
       if(p.tease)release(p);
       if(heavy&&p.beat==null&&!p.gesture&&!p.tease&&(p.stroke||(stamp===full&&typeof count==='number'&&count>0))){
@@ -813,7 +822,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(p.kind==='about'&&!p.hit)until=p.duration*.77;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
-      if(p.kind==='heavy'&&!p.gesture&&!p.tease){
+      if(p.under&&!p.hit)until=5.25;
+      if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
           const turnAt=p.slideStart+p.extra*.53;
@@ -835,6 +845,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
       const elapsed=p.grind?p.time-clamp(p.time-p.slideStart,0,p.extra):p.time;
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
+      if(p.under){
+        // Run the actual lift in reverse to clear the observer before retraction.
+        const s=p.time;
+        t=s<1.85?.48*s/1.85:s<5.25?.48+.2*(s-1.85)/3.4:
+          s<6.05?.68:s<6.95?.68-.2*(s-6.05)/.9:.48*(8-s)/1.05;
+        p.under.time=s;
+      }
       if(p.tease&&!p.devour){
         const s=p.time-6.3;
         if(s<0){style.reset();pickup(p);break;}
@@ -912,6 +929,21 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     for(const l of legs)plant(l,l.contact,root,Math.sign(l.home.x)*.19*kneel);
   }
   return {restore,update,arrive,show:style.show,
+    underfoot(clear){
+      if(phase||effort||queued.length)return null;
+      const yaw=root.rotation.y,dir=forward(yaw);
+      const length=scale*(shape.leg||1),width=scale*(shape.foot||1);
+      for(const land of [5.7,4.7,3.8])for(const index of [next,1-next]){
+        const leg=legs[index];
+        const point=leg.pos.clone().addScaledVector(dir,land*length+1.5*width);
+        if(!clear(point.x,point.z)||land*length<3.8*width)continue;
+        next=index;
+        const under={point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
+        queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,toe:.32}});
+        return under;
+      }
+      return null;
+    },
     get linking(){return !!phase?.connected&&phase.cast!==2;},
     get casting(){return phase?.cast??null;},
     get buffered(){return queued[0]?.cast??null;},
