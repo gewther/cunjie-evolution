@@ -31,7 +31,7 @@ const make=r=>hunt(cast.people,false,'wry',cast,()=>r);
 const act=b=>b.decide(new T.Vector3(),0,1,4.48,false);
 const free=make(.01);
 assert.equal(act(free).gesture.act,'dismiss');
-assert.equal(act(free).gesture.act,'turnAway');
+assert.equal(act(free).gesture.act,'scan');
 assert(!free.done&&!free.marked);
 free.advance(19);assert.equal(act(free).gesture.spectator,mark);
 const fake=make(.2);

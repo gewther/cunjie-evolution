@@ -112,7 +112,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   // Both arcs are sampled from their original anchors, never from last frame.
   function turnPose(p,t,input,dt){
     const hop=p.kind==='about';
-    if(dt>0&&!hop&&t<.27&&!queued.length&&input.turn*p.angle>0&&Math.abs(input.forward)<.3){
+    if(dt>0&&!hop&&!p.guided&&t<.27&&!queued.length&&input.turn*p.angle>0&&Math.abs(input.forward)<.3){
       // A thumb often starts near the centre. Accept the rest of that flick.
       if(Math.abs(input.turn)>Math.abs(p.stick)){
         p.stick=input.turn;
@@ -121,7 +121,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
     const weight=wave(t)**2,dir=Math.sign(p.angle);
     const travel=t*(2-t)*.5;
-    const spin=ease((t-.08)/.81),finish=p.yaw+p.spin*.5+p.angle;
+    const spin=p.guided?ease((t-.145)/.76):ease((t-.08)/.81);
+    const finish=p.yaw+p.spin*.5+p.angle;
     root.rotation.y=p.yaw+p.spin*travel+p.angle*spin;
     root.position.copy(p.from).addScaledVector(p.initial,travel);
     const flight=clamp((t-.16)/.61,0,1);
@@ -148,7 +149,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     pelvis.position.y+=rise/scale-.65*weight-.46*settle-(hop?.85*wave(clamp(t/.24,0,1))**2:0);
     pelvis.position.x-=p.sign*.58*Math.sin(2*Math.PI*t)*weight;
     chest.rotateY(lead*(.36*anticipation-.16*settle));
-    head.rotateY(lead*.43*wave(clamp(t/.57,0,1))**2);
+    const glance=p.guided?ease(t/.18)*(1-ease((t-.23)/.43)):wave(clamp(t/.57,0,1))**2;
+    head.rotateY(lead*.43*glance);
     chest.rotateX(.16*weight+.09*settle);
     tail.rotateZ(-lead*.6*weight);
     tail.rotateX(.33*weight);
@@ -167,12 +169,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   function start(input,auto){
     let {turn,forward:push}=input;
     const yaw=root.rotation.y,from=root.position.clone();
-    let aiTurn=0;
+    let aiTurn=0,tempo=1,look=null;
     let gesture=null,aimAt=null,tease=false,run=!!input.run&&!auto;
     if(input.brain&&!queued.length){
       const choice=input.brain.decide(from.clone().addScaledVector(velocity,.5),yaw+spin*.5,scale,stride,effort>0);
       run=!!choice.run;turn=choice.turn;push=choice.forward;
-      aiTurn=choice.pivot||0;
+      aiTurn=choice.pivot||0;tempo=choice.tempo??1;
+      look=choice.look?.root.position.clone()??null;
       if(choice.gesture&&!effort){
         gesture=choice.gesture;next=choice.side;
         queued.push(gesture.act==='bluff'||gesture.act==='splash'?'heavy':'gesture');
@@ -202,9 +205,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const index=effort?next:sign>0?0:1;
       const center=from.clone().addScaledVector(velocity,.5);
       const fast=input.steering==='fast';
-      phase={kind:reverse||Math.abs(aiTurn)>2?'about':'pivot',stroke:reverse?'about':null,leg:legs[index],
+      // The head acquires the heading first. A larger turn needs more
+      // time for a single weight transfer, not a sequence of tiny steps.
+      const aiDuration=(.58+.16*Math.abs(aiTurn))*tempo;
+      phase={guided:!!aiTurn,kind:reverse||Math.abs(aiTurn)>2?'about':'pivot',stroke:reverse?'about':null,leg:legs[index],
         sign:index?-1:1,angle,stick:turn,center,from,yaw,initial:velocity,spin,time:0,
-        duration:reverse||Math.abs(aiTurn)>2?.84:fast?.48:.62,
+        duration:aiTurn?aiDuration:reverse?.84:fast?.48:.62,
         anchors:legs.map(leg=>({leg,pos:leg.pos.clone(),rot:leg.orientation.clone()}))};
       next=1-index;
       velocity=new V();spin=drive=effort=0;runIn=false;
@@ -275,7 +281,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const sprint=kind==='walk'&&run&&signed>.53&&(Math.abs(turn)<.72||corner);
     const brake=runIn&&kind==='close'&&!input.scripted;
     runIn=sprint;
-    phase={stamp,brake,runTime,stroke:pending?.stroke,scripted:input.scripted,sprint,aimAt,kind,leg,sign:next?-1:1,from,yaw,dest,origin:leg.pos.clone(),orientation:leg.orientation.clone(),
+    phase={stamp,brake,look,runTime,stroke:pending?.stroke,scripted:input.scripted,sprint,aimAt,kind,leg,sign:next?-1:1,from,yaw,dest,origin:leg.pos.clone(),orientation:leg.orientation.clone(),
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
@@ -431,6 +437,25 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const w=ease(t/.28)*(1-ease((t-.69)/.31));
     const beat=Math.sin(t*Math.PI*6);
     const axis=lateral.clone().applyQuaternion(root.quaternion);
+    if(act==='scan'||act==='listen'||act==='breathe'){
+      const look=ease(t/.22)*(1-ease((t-.56)/.44));
+      const lag=ease((t-.12)/.31)*(1-ease((t-.64)/.36));
+      const sweep=act==='scan'?.63:act==='listen'?.19:0;
+      head.rotateY(p.sign*sweep*look);
+      head.rotateX((act==='listen'?.33:.08)*w);
+      head.rotateZ(p.sign*(act==='listen'?.21:.035)*look);
+      chest.rotateY(p.sign*sweep*.4*lag);
+      chest.rotateX(-.06*w);
+      pelvis.position.y-=.18*lag;
+      tail.rotateZ(-p.sign*.18*lag);
+      for(const l of legs){
+        l.arm.rotateZ(-Math.sign(l.home.x)*.055*w);
+        l.forearm.rotateX(-.14*lag);
+      }
+      fitReach();
+      for(const l of legs)plant(l,l.contact,root);
+      return;
+    }
     let gaze=0;
     if(spectator){
       const v=spectator.root.position.clone().sub(root.position).applyAxisAngle(up,-p.yaw);
@@ -710,6 +735,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         chest.rotateZ(-.11*lean);
         head.rotateZ(.14*lean);
         tail.rotateZ(-.22*lean);
+      }
+      if(p.look){
+        // Keep the eyes on the selected position as the chassis decelerates.
+        const angle=Math.atan2(p.look.x-root.position.x,p.look.z-root.position.z)-root.rotation.y;
+        const glance=ease(t/.31)*(1-ease((t-.66)/.34));
+        head.rotateY(clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-.55,.55)*glance);
+        head.rotateX(.34*glance);
       }
       const intensity=Math.max(p.oldEffort,p.amount);
       pelvis.position.x-=sign*.42*weight*intensity;
