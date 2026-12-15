@@ -72,3 +72,6 @@ for(const [level,shadows,mirrors] of [[1,20,15],[2,30,30]]){
   water.onBeforeRender(renderer,null,lens);
   assert.equal(passes,mirrors+2);
 }
+const edge=new T.Vector3(1.68,1,0),away=new T.Vector3(1.68,1,-10);
+check(edge,away,true,.28);assert(!wall.visible);
+check(edge,away,true,.12);assert(wall.visible);

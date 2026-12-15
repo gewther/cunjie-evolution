@@ -239,10 +239,10 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if (!active) return false;
     const u = side + keys.has('KeyD') - keys.has('KeyA');
     const v = forward + keys.has('KeyW') - keys.has('KeyS');
-    if(state.under||route?.locked||(actor&&state.paused))dt=0;
+    if(state.under||state.escape&&state.paused||route?.locked||(actor&&state.paused))dt=0;
     if(dt&&(u||v))route?.manual();
     const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
-    const pace=actor?(run?4.5:moveId===undefined?2.18:3.65):3.4;
+    const pace=route?.pace?route.pace(dt,run,Math.hypot(u,v)>.1):actor?(run?4.5:moveId===undefined?2.18:3.65):3.4;
     const step = dt*pace/Math.max(1,Math.hypot(u,v));
     const nx = x + step*(u*Math.cos(yaw)-v*Math.sin(yaw));
     const nz = z - step*(v*Math.cos(yaw)+u*Math.sin(yaw));
@@ -273,7 +273,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if(active){syncView();focus();}else shell.classList.toggle('hasActor',true);
   },get thirdPerson(){return thirdPerson();},escort(guide){
     route=guide;mode(true);
-    x=guide.start.x;z=guide.start.z;yaw=-.11;pitch=.055;
+    x=guide.start.x;z=guide.start.z;yaw=guide.startYaw??-.11;pitch=.055;
     clearTimeout(timeout);el('tip').textContent='';
     update(0);
   },follow(){following=true;focus();clearTimeout(timeout);el('tip').textContent='';},stopRun:()=>setRun(false), get pedestrian(){return active;}, get input(){

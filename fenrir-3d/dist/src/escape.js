@@ -1,0 +1,146 @@
+import {steer} from './hunt.js';
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export function escapeRun(side=1){
+  const stops=[{x:13.6*side,z:15},{x:-13.6*side,z:-6},{x:13.6*side,z:-28}];
+  const player={x:-12*side,z:31},last={x:0,z:0};
+  const patrol=[{x:2,z:19},{x:-4,z:2},{x:4,z:-22},{x:-3,z:4}];
+  let waypoint=0,search=0,spent=false,seen=0;
+  const run={
+    start:{...player},player,stops,index:0,time:90,energy:1,sprint:false,visible:false,
+    cover:false,danger:0,result:'',locked:true,manual(){},
+    get threatened(){return seen>0;},
+    get goal(){return stops[Math.min(2,this.index)];},
+    view(x,z,yaw,pitch){player.x=x;player.z=z;this.yaw=yaw;return {x,z,yaw,pitch};},
+    pace(dt,key,moving){
+      const fast=(key||this.sprint)&&moving&&!spent;
+      this.energy=clamp(this.energy+dt*(fast?-.23:.118),0,1);
+      if(!this.energy)spent=true;
+      if(this.energy>=.25)spent=false;
+      return fast?6.4:3.25;
+    },
+    sense(dt,pos,yaw){
+      if(this.locked||!dt)return;
+      this.time=Math.max(0,this.time-dt);
+      this.cover=stops.some(s=>Math.abs(player.x-s.x)<2.1&&Math.abs(player.z-s.z)<3);
+      if(range(player,this.goal)<2.05)this.index++;
+      const d=range(pos,player);
+      const front=((player.x-pos.x)*Math.sin(yaw)+(player.z-pos.z)*Math.cos(yaw))/Math.max(.01,d);
+      this.visible=!this.cover&&d<32&&(front>.28||d<10);
+      if(this.visible){Object.assign(last,player);search=3.8;}
+      else search=Math.max(0,search-dt);
+      const close=this.visible&&d<8.6&&front>.45;
+      seen=close?seen+dt:0;
+      const fear=this.cover?0:clamp(1-d/29+(this.visible?.22:0),0,1);
+      this.danger+=(fear-this.danger)*(1-Math.exp(-dt*3));
+      this.result=this.index===3?'safe':!this.time?'late':seen>=1.45?'caught':'';
+      if(this.result)this.locked=true;
+    },
+    decide(pos,yaw,scale,stride,braking){
+      if(this.locked)return {forward:0,turn:0};
+      if(!search&&range(pos,patrol[waypoint])<5)waypoint=(waypoint+1)%patrol.length;
+      const dest=search?last:patrol[waypoint];
+      const dx=clamp(dest.x,-8,8)-pos.x,dz=dest.z-pos.z;
+      const diff=Math.atan2(dx,dz)-yaw;
+      const angle=Math.atan2(Math.sin(diff),Math.cos(diff));
+      if(Math.abs(angle)<.55&&Math.hypot(dx,dz)<(search?5:2))return {forward:0,turn:0};
+      return steer(angle,braking,1,!!(this.visible&&range(player,pos)>13));
+    }
+  };
+  return run;
+}
+
+// Keep rendering and input separate from the deterministic route simulation.
+export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
+  const side=Math.random()<.5?1:-1,run=escapeRun(side);
+  const el=id=>document.getElementById(id),hud=el('escapeHUD'),sheet=el('escapeSheet');
+  const go=el('runGo'),dash=el('runDash'),status=el('runStatus'),aim=el('runAim');
+  const ear={gain:1,delay:0,pan:0,cutoff:4800};
+  let pointer,beat=0,stage=-1,started=false;
+  const release=()=>{pointer=undefined;run.sprint=false;dash.classList.remove('pressed');};
+  dash.onpointerdown=e=>{
+    if(pointer!==undefined||run.locked)return;
+    pointer=e.pointerId;dash.setPointerCapture(pointer);run.sprint=true;dash.classList.add('pressed');
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])dash.addEventListener(type,e=>{if(e.pointerId===pointer)release();});
+  const restart=()=>location.reload();
+  function pause(){
+    if(!started||run.result)return;
+    release();run.locked=true;sheet.hidden=false;
+    el('runTitle').textContent='撤离暂停';go.textContent='继续';
+  }
+  el('runPause').onclick=pause;
+  go.onclick=()=>{
+    if(run.result)return restart();
+    if(!started&&audio.getAttribute('aria-pressed')!=='true')audio.click();
+    started=true;run.locked=false;sheet.hidden=true;
+    go.blur?.();
+  };
+  window.addEventListener('blur',pause);
+  window.addEventListener('orientationchange',release);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+  window.addEventListener('keydown',e=>{
+    if(run.result==='caught'||e.repeat||e.target.matches?.('button,a'))return;
+    if(e.code==='Escape'||e.code==='Space'){e.preventDefault();run.locked?go.click():pause();}
+  });
+  run.startYaw=-side*.94;
+  nav.escort(run);
+  const box=new T.BoxGeometry(),metal=new T.MeshStandardMaterial({color:0x263d48,roughness:.67});
+  const lamps=run.stops.map((s,i)=>{
+    env.circuit(i,.035);
+    const light=new T.MeshBasicMaterial({color:0x537381});
+    function block(x,y,z,w,h,d,mat){
+      const part=new T.Mesh(box,mat);
+      part.scale.set(w,h,d);part.position.set(s.x+x,y,s.z+z);scene.add(part);
+    }
+    // Open-sided emergency awning. The luminous boundary is the safe footprint.
+    block(0,3.62,0,4.2,.28,6,metal);
+    for(const z of [-2.94,2.94]){
+      block(0,3.46,z,4.2,.1,.09,light);
+      block(0,.06,z,4.2,.04,.1,light);
+      block(Math.sign(s.x)*2,1.76,z,.16,3.5,.16,metal);
+    }
+    block(-Math.sign(s.x)*2.07,3.46,0,.09,.12,6,light);
+    block(-Math.sign(s.x)*2.07,.06,0,.1,.04,6,light);
+    const ring=new T.Mesh(new T.TorusGeometry(.72,.065,6,28),light);
+    ring.position.set(s.x,1.6,s.z);scene.add(ring);
+    const halo=new T.Mesh(new T.RingGeometry(1.96,2.04,40),light);
+    halo.rotation.x=-Math.PI/2;halo.position.set(s.x,.075,s.z);scene.add(halo);
+    return {ring,halo,light};
+  });
+  function tick(dt){
+    if(run.result||run.locked)return;
+    run.sense(dt,unit.position,unit.rotation.y);
+    if(stage!==run.index){
+      if(stage>=0){env.circuit(stage,1);sound(ear,1,{cue:'lock'});}
+      stage=run.index;
+      lamps.forEach(({light,ring,halo},i)=>{
+        light.color.setHex(i===stage?0x49fff1:i<stage?0x8bc789:0x53697a);
+        ring.visible=halo.visible=i===stage;
+      });
+    }
+    if(run.result){
+      release();
+      if(run.result==='caught'){
+        el('viewportShell').classList.remove('escaping');
+        hud.hidden=true;onCaught();return;
+      }
+      sheet.hidden=false;el('runTitle').textContent=run.result==='safe'?'撤离成功':'撤离窗口关闭';
+      el('runHelp').textContent='已点亮 '+Math.min(stage,2)+' / 2 座信号站 · 用时 '+(90-run.time).toFixed(1)+' 秒';
+      go.textContent='再来一局';sound(ear,1,{cue:'signal'});return;
+    }
+    const bpm=Math.round(78+run.danger*73+(run.sprint?7:0));
+    beat-=dt;if(beat<=0){beat=60/bpm;sound(ear,1,{cue:'heart'});}
+    const a=Math.atan2(run.goal.x-run.player.x,run.player.z-run.goal.z)+run.yaw;
+    lamps[stage].ring.rotation.y=run.yaw;
+    const dist=Math.ceil(range(run.player,run.goal));
+    const label=Math.ceil(run.time)+' s　'+(stage===2?'撤离口':'信号站 0'+(stage+1))+' · '+dist+' m';
+    if(aim.textContent!==label)aim.textContent=label;
+    el('runArrow').style.transform='rotate('+a+'rad)';
+    const line=(run.cover?'屋檐隐蔽':run.threatened?'快离开脚下':run.visible?'已被发现':'未暴露')+'　'+bpm+' BPM';
+    if(status.textContent!==line)status.textContent=line;
+    el('runFuel').value=run.energy;
+    hud.style.setProperty('--risk',(run.danger*.76).toFixed(2));
+  }
+  return {run,tick};
+}

@@ -635,6 +635,31 @@ export function buildRainyCityScene(scene, renderer) {
   sedanSilver.position.set(9.4, 0, 24.0);
   scaleGroup.add(sedanSilver);
 
+  let rainNight=true;
+  const parked=[sedanDark,sedanSilver].map(car=>({
+    car,alarm:0,lamps:car.children.filter(o=>['tail','headlight'].includes(o.name))
+  }));
+  const streetLights=scaleGroup.children.filter(o=>o.name==='lamp');
+  let gust=0,gx=0,gz=0;
+  function contactCar(x,z,radius,tail=false){
+    if(!scaleGroup.visible)return false;
+    let alarm=false;
+    for(const p of parked){
+      const dx=Math.max(0,Math.abs(x-p.car.position.x)-.94);
+      const dz=Math.max(0,Math.abs(z-p.car.position.z)-2.2);
+      if(dx*dx+dz*dz>radius*radius)continue;
+      if(!p.alarm)alarm=true;
+      p.alarm=2.25;
+      p.car.scale.y=Math.min(p.car.scale.y,tail?.65:.23);
+    }
+    return alarm;
+  }
+  function air(x,z){gust=.32;gx=x;gz=z;}
+  function restoreStreet(){
+    for(const p of parked){p.car.scale.y=1;p.alarm=0;}
+    for(const l of streetLights){l.visible=true;l.userData.brownout=0;}
+    gust=0;
+  }
   const traffic=street(scene,buildSedan(),isTouchCompact);
   const pedestrians=crowd(scene,isTouchCompact);
 
@@ -709,6 +734,10 @@ export function buildRainyCityScene(scene, renderer) {
 
   function triggerStompWave(x = -2.2, z = 1.6, power = 1) {
     traffic.shock(x,z,power);
+    if(power>=.7)for(const lamp of streetLights){
+      const d=Math.hypot(x-lamp.position.x,z-lamp.position.z);
+      if(d<25)lamp.userData.brownout=.35+.64*(1-d/25);
+    }
     pedestrians.shock(x,z,power);
     if(!rainGroup.visible||!roadMaps.pooled(x,z))return;
     let spawned = 0;
@@ -729,6 +758,17 @@ export function buildRainyCityScene(scene, renderer) {
 
   function updateAtmosphere(dt, focusPoint) {
     sky.update(dt);
+    gust=Math.max(0,gust-dt);
+    for(const lamp of streetLights){
+      const t=lamp.userData.brownout=Math.max(0,(lamp.userData.brownout||0)-dt);
+      const on=!t||t<.26&&t>.17;
+      for(let i=2;i<5;i++)lamp.children[i].visible=on&&(i===2||rainNight);
+    }
+    for(const p of parked){
+      p.alarm=Math.max(0,p.alarm-dt);
+      const blink=p.alarm&&Math.floor(p.alarm*5)%2;
+      for(const m of p.lamps)m.material.color.setHex(blink?0xff9900:m.name==='tail'?0xff3b47:0xffe4b8);
+    }
     if (rainGroup.visible) {
     // Center rain volume lightly around target focus so streaks fill low-angle & wide views alike
     const cx = THREE.MathUtils.clamp(focusPoint.x, -10, 10);
@@ -740,6 +780,14 @@ export function buildRainyCityScene(scene, renderer) {
     for (let i = 0; i < activeRain; i++) {
       const idx = i * 6;
       const fall = rainVel[i] * dt;
+      if(gust&&arr[idx+1]<4){
+        const x=arr[idx]+cx-gx,z=arr[idx+2]+cz-gz,d=x*x+z*z;
+        if(d<64){
+          const wind=(1-d/64)*gust*dt*28;
+          arr[idx]+=x*wind;arr[idx+2]+=z*wind;
+          arr[idx+3]+=x*wind*.87;arr[idx+5]+=z*wind*.87;
+        }
+      }
       arr[idx + 1] -= fall;
       arr[idx + 4] -= fall;
       arr[idx + 0] -= fall * 0.05;
@@ -808,6 +856,7 @@ export function buildRainyCityScene(scene, renderer) {
   traffic.surface(wear.heightAt);pedestrians.surface(wear.heightAt);
   const sky=harbor(scene);
   function daylight(square,on=square){
+    rainNight=!on;
     wear.map(square);
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
     plaza.visible=square;sky.setDay(on);
@@ -849,7 +898,8 @@ export function buildRainyCityScene(scene, renderer) {
     ambientRipples.forEach((r,i)=>r.mesh.visible=i<[4,9,16][level]);
   }
   return {
-    sightline:sightline(blockers),setDetail,daylight,pedestrians,traffic,wear,
+    air,contactCar,restoreStreet,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
+    sightline:sightline(blockers.concat(streetLights,sedanDark,sedanSilver)),setDetail,daylight,pedestrians,traffic,wear,
     // A pair of shops, street lamps and lit windows per district circuit.
     circuit(index,power){
       wear.circuit(index,power);

@@ -118,13 +118,13 @@ export function footShadows(scene,heightAt=()=>0){
 export function sightline(objects){
   const boxes=objects.map(object=>new T.Box3().setFromObject(object));
   const ray=new T.Ray(),hit=new T.Vector3();
-  return (eye,focus,enabled)=>{
+  return (eye,focus,enabled,clearance=0)=>{
     ray.origin.copy(eye);
     ray.direction.subVectors(focus,eye);
     const distance=ray.direction.lengthSq();
     ray.direction.normalize();
     boxes.forEach((box,i)=>{
-      objects[i].visible=!enabled||!(box.containsPoint(eye)||
+      objects[i].visible=!enabled||!(box.distanceToPoint(eye)<=clearance||
         (ray.intersectBox(box,hit)&&eye.distanceToSquared(hit)<distance));
     });
   };

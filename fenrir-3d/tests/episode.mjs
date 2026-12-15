@@ -197,3 +197,41 @@ runDark(()=>get('result').textContent==='尾声 · 两碗面');
 assert.equal(outages,3);
 assert(back.hidden&&!get('toLights').hidden);
 console.log('Return walk, window switch, portrait framing, tape and pause PASS');
+
+// Use the same scene, real navigation and GLB skeleton for the escape HUD.
+{
+ const {escapeGame}=await import('../dist/src/escape.js');
+ const streetLamp=lamps[0];
+ env.daylight(false,false);env.circuit(0,1);
+ env.triggerStompWave(streetLamp.position.x,streetLamp.position.z,1);
+ env.updateAtmosphere(.04,new T.Vector3());
+ assert(!streetLamp.children[3].visible);
+ env.updateAtmosphere(1,new T.Vector3());
+ assert(streetLamp.children[3].visible);
+ assert(!env.contactCar(0,0,1));
+ assert(env.contactCar(-9.4,7.4,.5,true)&&env.carDamage);
+ assert(!env.contactCar(-9.4,7.4,.5));
+ env.restoreStreet();assert(!env.carDamage);
+ unit.position.set(0,0,-10);unit.rotation.y=0;gait.cancel();
+ state.escape=true;state.paused=false;
+ const fresh=navigation({camera,canvas,controls:{target:new T.Vector3()},state});
+ const cues=[];
+ const mode=escapeGame(T,scene,env,unit,fresh,(_,v,o)=>cues.push(o.cue),get('foley'),()=>{});
+ const r=mode.run;
+ assert.equal(camera.position.y,1.7);
+ assert(r.locked);get('runGo').click();assert(!r.locked);
+ get('runDash').onpointerdown({pointerId:2});assert(r.sprint);
+ get('runDash').dispatchEvent(Object.assign(new Event('lostpointercapture'),{pointerId:2}));
+ assert(!r.sprint);
+ window.dispatchEvent(Object.assign(new Event('keydown'),{code:'KeyW',repeat:false}));
+ for(let i=0;i<20;i++){
+   fresh.update(.033);mode.tick(.033);gait.restore();gait.update(.033,{brain:r},false);
+ }
+ assert(cues.includes('heart'));assert(camera.position.z<31);
+ get('runPause').click();const frozen=r.time;
+ fresh.update(.1);mode.tick(.1);assert.equal(r.time,frozen);
+ get('runGo').click();
+ for(const s of r.stops){r.view(s.x,s.z,0,0);mode.tick(.033);}
+ assert.equal(r.result,'safe');assert(!get('escapeSheet').hidden);
+ console.log('Escape input, lights, vehicle, HUD, signal and extraction PASS');
+}

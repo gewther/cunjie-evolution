@@ -1,3 +1,4 @@
+import {escapeGame} from './escape.js';
 import {viewerControls} from './controls.js';
 import {frameUnder} from './under.js';
 import {fitJaw} from './jaw.js';
@@ -35,7 +36,8 @@ import { buildRainyCityScene } from './environment.js';
 const chapter=new URLSearchParams(location.search).get('story');
 const dark=chapter==='blackout';
 const shortStory=dark||chapter==='lights';
-let story=null;
+let story=null,escape=null;
+const escaping=chapter==='escape';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
 // Camera scale presets calibrated to real world coordinates (Fenrir faces +Z, 0..30.02m tall)
@@ -100,7 +102,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const unit = new THREE.Group();
-const ankles=[],footPoints=[];
+const ankles=[],footPoints=[],previousY=[0,0];
+const tailPoint=new THREE.Vector3();
+let tailTip=null;
 scene.add(unit);
 let motion,rig,field,patrolling=false,updateLinkage;
 let size={height:30,scale:1,foot:1};
@@ -109,7 +113,7 @@ const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerH
 const closeup=legView();
 let legCamera=0,sunKit;
 const query=new URLSearchParams(location.search);
-let previewSun=!shortStory&&query.get('form')==='corona'&&query.get('view')!=='hero'&&query.get('combat')!=='1';
+let previewSun=!escaping&&!shortStory&&query.get('form')==='corona'&&query.get('view')!=='hero'&&query.get('combat')!=='1';
 function legPose(side){
   return closeup(unit,ankles[side>0?0:1],side,size,camera.aspect);
 }
@@ -232,7 +236,7 @@ const radio=dialogue(voice);
 const moodLight={暴怒:new THREE.Color(0xff2410),冷酷:new THREE.Color(0x647eff),傲慢:new THREE.Color(0xb458ff)};
 document.addEventListener('visibilitychange',()=>voice.pause(document.hidden||state.paused));
 const photos=photoMode(canvas,camera,unit);
-const hero=shortStory?null:courier(scene,env.wear.heightAt);
+const hero=shortStory||escaping?null:courier(scene,env.wear.heightAt);
 state.hero=hero;
 const ward=document.getElementById('ward');
 const nav = navigation({camera, controls, canvas, state, transitionToPreset});
@@ -299,7 +303,7 @@ function showStats(){
   const {depth,damaged,shattered}=env.wear;
   damageStats.textContent='最深压痕 '+Math.round(depth*100)+' cm'+(state.plaza?'':' · 受损 '+damaged+' 栋 · 破窗 '+shattered+' 栋');
   repair.textContent=state.plaza?'修复广场':'修复街区';
-  repair.disabled=!depth&&!damaged;
+  repair.disabled=!depth&&!damaged&&!env.carDamage;
   incident.textContent='行人 '+(crowd.people.length-deaths)+' / '+crowd.people.length+' · 落脚 '+steps+' · 死亡 '+deaths+' · 脱险 '+escaped+' 次';
 }
 let savedMarks;
@@ -321,7 +325,7 @@ showStats();
 const fx=scuffs(scene,env.wear.heightAt);
 const mist=plumes(scene,mobile);
 repair.onclick=()=>{
-  env.wear.reset();fx.clear();mist.clear();showStats();
+  env.restoreStreet();env.wear.reset();fx.clear();mist.clear();showStats();
   renderer.shadowMap.needsUpdate=true;
 };
 const sound=foley(document.getElementById("foley"),document.getElementById("crowdSound"));
@@ -360,6 +364,7 @@ function impact(foot,power,event){
   hero?.impact(point,power,size.scale);
   const splash=crowd.peace&&env.rainGroup.visible;
   const wet=state.night&&(env.rainGroup.visible||env.pooled(point.x,point.z));
+  if(!shortStory&&!state.plaza&&env.contactCar(point.x,point.z,1.95*length))sound(listener(camera,point),.75,{cue:"alarm"});
   const broken=!splash&&env.wear.hit(point,power,yaw,length);
   // Each pad deforms its own patch. Mix one sound and recoil for a paired landing.
   const pair=event==='leap'&&foot.name==='FootL';
@@ -627,7 +632,7 @@ resetPulse.onclick=()=>{
 };
 const stamps=stampControls(document.querySelector('.hud-dock'),command);
 window.addEventListener('keydown',e=>{
-  if(photos.reviewing||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  if(photos.reviewing||escaping||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   if(shell.classList.contains('viewActor')||shell.classList.contains('tuning')||
       e.target.matches('input,select,textarea,[contenteditable]'))return;
   if(e.code==='KeyL'&&!field.active){
@@ -718,6 +723,7 @@ document.getElementById('replayArrival').onclick=()=>{
   location.search=new URLSearchParams({map:place.value,intro:'drop'}).toString();
 };
 function setMap(map){
+  env.restoreStreet();
   voice.stop();
   if(motion?.stroke==="devour")motion.cancel();
   fx.clear();mist.clear();state.shakePower=0;
@@ -749,7 +755,7 @@ function setMap(map){
 }
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
-setMap(initialMap(shortStory,query.get('map'),map));
+setMap(escaping?'night':initialMap(shortStory,query.get('map'),map));
 place.onchange=()=>{
   radio.resetMood();
   setMap(place.value);
@@ -847,6 +853,8 @@ gltfLoader.load(
     armor.detail(quality.level);
     fitJaw(model);
     unit.add(model);
+    tailTip=unit.getObjectByName("Tail_05");
+    if(escaping)unit.position.set(0,0,-10);
     if(shortStory){
       unit.position.set(2,0,stops[0].park);
       unit.rotation.y=face(stops[0]);
@@ -888,7 +896,7 @@ gltfLoader.load(
     installPanel(values=>{
       const previousHeight=size.height;
       motion?.cancel();
-      rig.resize(shortStory?null:values,dimensions=>{
+      rig.resize(shortStory||escaping?null:values,dimensions=>{
         size=dimensions;
         state.height=size.height;
         motion=createMotion(unit,impact,dimensions,scrape,env.wear.heightAt);
@@ -918,7 +926,23 @@ gltfLoader.load(
       .catch(err=>console.warn('Lower limb details unavailable',err));
     loadProgress.style.width = '100%';
     loadText.textContent = '30M 骨骼模型就绪';
-    if(shortStory){
+    if(escaping){
+      shell.classList.add('escaping');
+      document.getElementById('escapeHUD').hidden=false;
+      state.escape=true;radio.peace(true);
+      escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton,()=>{
+        const origin=camera.position.clone(),rotation=camera.quaternion.clone();
+        escape=null;
+        beginUnder(true);
+        if(!state.under){
+          // At a dead end, turn back toward the open street before staging the shot.
+          unit.rotation.y=Math.atan2(-unit.position.x,-unit.position.z);
+          motion.cancel();beginUnder(true);
+        }
+        if(!state.under)location.reload();
+        else state.under.transition={origin,rotation};
+      });
+    }else if(shortStory){
       crowd.peace=true;radio.peace(true);
       story=episode({dark,scene,env,unit,camera,nav,state,sound,canvas});
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
@@ -1016,6 +1040,7 @@ function monitor(v){
 }
 function leaveUnder(){
   if(!state.under)return;
+  if(escaping){location.search='?map=night';return;}
   if(motion.busy)motion.cancel();
   state.under=null;
   if(state.paused)pauseBtn.click();
@@ -1045,6 +1070,7 @@ function beginUnder(fatal){
 };
 document.getElementById('underExit').onclick=leaveUnder;
 underPause.onclick=()=>{
+  if(escaping&&state.under?.dead){location.reload();return;}
   if(state.under?.dead){leaveUnder();beginUnder(true);return;}
   pauseBtn.click();underPause.textContent=state.paused?'继续':'暂停';
 };
@@ -1115,6 +1141,7 @@ renderer.setAnimationLoop(() => {
 
   story?.advance(state.paused?0:dt);
   if (!nav.update(dt,brain?.calling||motion?.responding)) controls.update();
+  escape?.tick(dt);
   if (camera.position.y < 0.22) camera.position.y = 0.22;
 
   motion?.restore();
@@ -1150,14 +1177,14 @@ renderer.setAnimationLoop(() => {
   if(motion){
     const old=unit.position.clone();
     if(!nav.pedestrian&&brain?.calling)brain.dismiss();
-    input.brain=story?.brain??brain;
+    input.brain=escape?.run??story?.brain??brain;
     input.plaza=state.plaza;
     input.onShow=onShow;
     input.onMechanism=mechanism;input.onIntake=finishIntake;
     input.onReaction=radio.reaction;
     input.scripted=!!shortStory;
     input.observer=nav.pedestrian?hero?.position:null;
-    const step=state.paused||state.scrubbing?0:dt*state.speed;
+    const step=state.paused||state.scrubbing||escape?.run.locked?0:dt*state.speed;
     if(field.active){
       const previous=field.wave;
       field.advance(step);
@@ -1230,6 +1257,21 @@ renderer.setAnimationLoop(() => {
     camera.lookAt(controls.target);
   }
   ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
+  if(!state.paused&&!state.plaza&&!shortStory){
+    if(tailTip){
+      tailTip.getWorldPosition(tailPoint);
+      if(tailPoint.y<1.55&&env.contactCar(tailPoint.x,tailPoint.z,.5,true))
+        sound(listener(camera,tailPoint),.62,{cue:'alarm'});
+    }
+    for(let i=0;i<footPoints.length;i++){
+      const p=footPoints[i],gate=5*size.scale;
+      if(env.rainGroup.visible&&previousY[i]>gate&&p.y<=gate){
+        env.air(p.x,p.z);
+        mist.emit(p,unit.rotation.y,size.scale,.42,true,quality.level,false);
+      }
+      previousY[i]=p.y;
+    }
+  }
   if(state.under&&!motion.busy){
     if(!state.under.fatal||!state.under.contact)leaveUnder();
     else if(!state.under.dead){
@@ -1282,13 +1324,13 @@ renderer.setAnimationLoop(() => {
       if(crowd.strike(ankle,toe,size.scale,size.foot,size.toe||1,true,.56))showStats();
     }
   }else supportTime=0;
-  if(state.paused)crowd.reframe(camera,env.reflector.visible);
+  if(state.paused||escape?.run.locked)crowd.reframe(camera,env.reflector.visible);
   else{
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
     const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading)radio.appeal();
-    if(!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
+    if(!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);
     }
     if(!menuPanel.hidden && incident.dataset.escaped!==String(crowd.stats.escaped)){incident.dataset.escaped=String(crowd.stats.escaped);showStats();}
@@ -1304,6 +1346,13 @@ renderer.setAnimationLoop(() => {
     const v=state.under;
     const label=frameUnder(v,footPoints[ankles.indexOf(v.foot)],size.scale,
       env.wear.heightAt(v.point.x,v.point.z),camera,controls.target,canvas);
+    if(v.transition){
+      const t=Math.min(1,v.elapsed/.85),weight=1-t*t*(3-2*t);
+      camera.position.lerp(v.transition.origin,weight);
+      camera.quaternion.slerp(v.transition.rotation,weight);
+      camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
+      if(t===1)v.transition=null;
+    }
     if(v.fatal)monitor(v);
     const phase=v.fatal?(v.dead?'结局':v.contact?'失联':v.elapsed<3?'抬脚':v.elapsed<5||v.elapsed>=11&&v.elapsed<12?'悬停':'缓降'):label;
     if(underLabel.textContent!==phase)underLabel.textContent=phase;
@@ -1319,7 +1368,7 @@ renderer.setAnimationLoop(() => {
     if(telemetryEl.textContent!==label)telemetryEl.textContent=label;
   }
 
-  if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian);
+  if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
   updateLinkage?.(camera,quality.level,!!legCamera);
   story?.render(effectDt);
   renderer.render(scene, camera);

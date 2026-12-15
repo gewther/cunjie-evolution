@@ -42,6 +42,18 @@
     <div class="vignette-overlay" aria-hidden="true"></div>
     <div id="scalePins" class="scale-pins" aria-hidden="true"></div>
 
+    <section id="escapeHUD" hidden>
+      <div id="runNav"><b id="runArrow">↑</b><div><strong id="runAim">雨港 · 07</strong><small id="runStatus"></small></div></div>
+      <button id="runPause" aria-label="暂停">Ⅱ</button>
+      <div id="runPad"><button id="runDash">冲刺</button><progress id="runFuel" max="1" value="1" aria-label="耐力"></progress></div>
+      <div id="escapeSheet"><article>
+        <small>雨港调度台　 /　 信使 07</small>
+        <h2 id="runTitle">停电后，九十秒</h2>
+        <p id="runHelp">跟着箭头进入两处青色光圈，恢复供电，再赶到撤离口。躲进站棚能避开芬里尔的视线。</p>
+        <p>左手移动 · 右手环顾 · 按住冲刺<br>键盘 WASD · Shift 冲刺 · 空格暂停</p>
+        <button id="runGo">出发并开启声音</button><a href="?map=night">返回街区</a>
+      </article></div>
+    </section>
     <section hidden id="night" aria-label="雨港短篇 · 借一盏灯">
       <div class="nightTop">
         <div class="nightTitle">
@@ -118,6 +130,7 @@
         <button class="pill-btn" id="full">全屏</button>
         <section id="panel" hidden>
           <button type="button" class="pill-btn" id="autoStart" aria-pressed="false">开局自动接管 · 关</button>
+          <a class="nightLink" href="?story=escape"><span>90 秒 · 第一人称</span>雨港逃生</a>
           <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
           <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
           <button class="pill-btn" id="underStart" type="button">脚下视角 · 第一人称免伤</button>

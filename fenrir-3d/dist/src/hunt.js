@@ -1,3 +1,7 @@
+export function steer(angle,braking,tempo,run){
+  if(Math.abs(angle)>.74)return braking?{forward:0,turn:0}:{forward:0,turn:0,pivot:angle,tempo};
+  return {turn:Math.max(-1,Math.min(1,angle/.55)),forward:1,run:run&&Math.abs(angle)<.29};
+}
 // NPC steering is evaluated once per stride. The committed downswing can miss.
 export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.random){
   let attempts=0;
@@ -118,21 +122,13 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     // A committed charge follows the current lane until the next footfall.
     const aligned=Math.abs(angle)<.29;
     const rush=!playful&&aligned&&distance>stride*(temper==='calm'?(autonomous?2.8:3.8):temper==='wry'?2.6:1.65);
+    if(autonomous){
+      status=rush?'冲锋':Math.abs(angle)>.74?(braking?'收步':'转向'):'跨步';
+      return steer(angle,braking,tempo,rush);
+    }
     if(rush){
       status='冲锋';
       return {turn:angle/.55,forward:1,run:true};
-    }
-    if(autonomous){
-      if(Math.abs(angle)>.74&&!braking){
-        status='转向';
-        return {...rest,pivot:angle,tempo};
-      }
-      if(braking&&Math.abs(angle)>.74){
-        status='收步';
-        return rest;
-      }
-      status='跨步';
-      return {turn:Math.max(-1,Math.min(1,angle/.55)),forward:Math.abs(angle)>.74?0:1};
     }
     if(z>=(playful?2.5:-.2)*scale&&z<8.6*scale&&Math.abs(x)<4.9*scale){
       status='蓄力';

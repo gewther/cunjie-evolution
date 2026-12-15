@@ -237,7 +237,7 @@ body {
   background: rgba(5, 10, 16, 0.86);
   backdrop-filter: blur(10px);
   z-index: 30;
-  transition: opacity 0.45s ease, visibility 0.45s ease;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
 }
 
 .load-overlay.is-done {
@@ -913,3 +913,26 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #viewportShell.smallControls:not(.compact,.combat,.walking,.driving) #huntStatus{bottom:calc(133px + var(--safe-bottom))}
 #viewportShell.smallControls.extra-actions:not(.walking,.driving) #huntStatus{display:none}
 #viewportShell.smallControls:not(.walking,.driving) #extras{max-height:calc(100dvh - 210px - var(--safe-top) - var(--safe-bottom))}
+
+#pulseRead{background:#07121cb8;border-radius:99px;padding:5px 10px;text-shadow:0 1px 3px #000}
+#viewportShell.escaping>:not(#sceneCanvas,#escapeHUD,#stick,#loadOverlay){display:none!important}
+#viewportShell.escaping #stick{bottom:calc(var(--safe-bottom) + 24px);z-index:12}
+#escapeHUD:not([hidden]){position:absolute;inset:0;pointer-events:none;z-index:14;color:white;box-shadow:inset 0 0 19vmin rgba(0,5,12,var(--risk,0))}
+#escapeHUD button,#escapeHUD a{color:white;background:#061925e8;border:1px solid #6fdad1aa;border-radius:15px;min-height:48px;font:600 15px system-ui;pointer-events:auto;touch-action:none}
+#runNav,#runPause{position:absolute;top:calc(14px + var(--safe-top));background:#051421de;display:flex;align-items:center;border-radius:16px}
+#runNav{left:calc(12px + var(--safe-left));padding:9px 13px;gap:12px;font:14px system-ui}
+#runNav small{display:block;color:#9dd4e5;font:12px monospace;margin-top:4px}
+#runArrow{font:28px monospace;color:#6cffee}
+#runPause{right:calc(12px + var(--safe-right));width:48px;justify-content:center}
+#runPad{position:absolute;bottom:calc(32px + var(--safe-bottom));right:calc(22px + var(--safe-right));display:grid;gap:9px}
+#escapeHUD #runDash{width:82px;height:82px;border-radius:50%;color:#b1fff7;user-select:none;-webkit-user-select:none}
+#escapeHUD #runDash.pressed{background:#29636b}
+#runFuel{width:82px;height:9px;accent-color:#63ffe0}
+#escapeSheet:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:#030c18a8;pointer-events:auto;overflow:auto;padding:14px}
+#escapeSheet article{width:min(360px,90vw);padding:24px;border-radius:22px;background:#071722f5;border:1px solid #72f2ff4a}
+#escapeSheet small{color:#78e9da;letter-spacing:.12em}
+#escapeSheet h2{font-size:26px;margin:8px 0}
+#escapeSheet p{font-size:14px;line-height:1.7;color:#c2d8e1;margin:12px 0}
+#escapeSheet a{display:grid;place-items:center;margin-top:6px;text-decoration:none}
+#escapeSheet #runGo{background:#8df2df;color:#042232;width:100%}
+#escapeHUD:has(#escapeSheet:not([hidden])) :is(#runNav,#runPad,#runPause){visibility:hidden}

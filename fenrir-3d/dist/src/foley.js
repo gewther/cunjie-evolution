@@ -129,6 +129,10 @@ export function foley(btn,reactions){
       src.onended=()=>active.delete(src);
       src.start(t+offset,start,length);
     }
+    if(cue==='alarm'){
+      for(const offset of [0,.35,.84,1.19])layer('tone',690,1120,.095,.23,offset);
+      return;
+    }
     if(cue==='heart'){
       layer('tone',103,53,.19,.19);
       layer('tone',84,45,.12,.16,.125);
