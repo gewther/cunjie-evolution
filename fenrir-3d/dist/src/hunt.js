@@ -5,6 +5,20 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
   const skip=new Map();
   const rest={forward:0,turn:0};
   let clock=0,previous='',follow=null,goal=null;
+  // Cooldowns are measured in simulated seconds. A committed look survives
+  // braking, but is valid only while that person is still within reach.
+  let stoppingFor=null,prior='',lastRest='',penultimateRest='',scanSide=0;
+  const tempo=temper==='calm'?1.13:temper==='wry'?1:.88;
+  function survey(){
+    const choices=['scan','listen','breathe'].filter(act=>act!==lastRest);
+    // Break ABAB loops. Two expressive beats always resolve into stillness.
+    const settle=lastRest&&penultimateRest&&![lastRest,penultimateRest].includes('breathe');
+    const act=settle?'breathe':choices[Math.floor(random()*choices.length)];
+    if(act==='scan'||!lastRest)scanSide=1-scanSide;
+    penultimateRest=lastRest;lastRest=act;
+    const duration=({scan:2.3,listen:1.65,breathe:3.6})[act]*tempo*(.9+.2*random());
+    return {...rest,side:scanSide,gesture:{act,duration}};
+  }
   const weights={
     bold:[8,13,6,28,12,19,14],
     calm:[30,7,18,8,12,20,5],
@@ -13,7 +27,7 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
   const moves=['spare','fake','watch','roll','pull','heavy','devour'];
   function pick(canGrab){
     const odds=weights[temper]??weights.bold;
-    const pool=moves.map((m,i)=>m===previous||m==='devour'&&!canGrab?0:odds[i]);
+    const pool=moves.map((m,i)=>m===previous||m==='devour'&&!canGrab?0:odds[i]*(m===prior ? .28 : 1));
     let draw=random()*pool.reduce((a,b)=>a+b,0);
     return moves[pool.findIndex(n=>(draw-=n)<0)]??'heavy';
   }
@@ -23,14 +37,14 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     if(action==='fake')action=canGrab&&random()<.62?'devour':'roll';
     else if(action==='watch')action=random()<.55?'spare':'pull';
     else action=pick(canGrab);
-    previous=action;
+    prior=previous;previous=action;
     status=({spare:'放行',fake:'佯退',watch:'打量',roll:'横碾',pull:'后拖',heavy:'重踏',devour:'拾取'})[action];
     const act=({spare:'dismiss',fake:'turnAway',watch:'inspect'})[action];
     target=goal=null;last=person;age=0;
     if(action==='fake'||action==='watch')follow={person,action};
     else skip.set(person,clock+(action==='spare'?18:6));
     if(action==='spare')marked=null;
-    if(act)return {...rest,gesture:{act,spectator:person,duration:action==='fake'?1.65:2.15},side};
+    if(act)return {...rest,gesture:{act,spectator:person,duration:(action==='fake'?1.65:2.15)*tempo},side};
     return {...rest,strike:person,side,action,crowd};
   }
   let marked=null,target=null,age=0,last=null,status='搜索';
@@ -52,6 +66,8 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
       }
       // Commit to a street location, never chase a moving coordinate.
       // Reconsider everyone within reach before spending another stride.
+      const committed=stoppingFor;
+      stoppingFor=null;
       let best=null,cost=Infinity,live=false;
       for(const p of people){
         if(p.dead||p.locked)continue;
@@ -59,21 +75,22 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
         if(skip.get(p)>clock)continue;
         const {x,z}=relative(p);
         if(z<0||z>=8.6*scale||Math.abs(x)>=4.9*scale)continue;
+        if(p===committed){best=p;break;}
         const rank=Math.abs(z-5*scale)+Math.abs(Math.abs(x)-2.8*scale);
         if(rank<cost){best=p;cost=rank;}
       }
       if(best){
         marked=best;
-        if(braking){status='收步';return rest;}
+        if(braking){stoppingFor=best;status='收步';return {...rest,look:best};}
         const {x,z}=relative(best);
         return encounter(best,x,z,scale);
       }
-      if(goal&&(age>=4||relative(goal).distance<4.5*scale||target.dead)){
+      if(goal&&(age>=4||relative(goal).distance<4.5*scale||target.dead||target.locked)){
         skip.set(target,clock+8);last=target;goal=target=null;
       }
       if(live&&!target&&!people.some(p=>!p.dead&&!p.locked&&!(skip.get(p)>clock))){
         status='巡视';marked=null;
-        return braking?rest:{...rest,side:0,gesture:{act:'turnAway',duration:2.6}};
+        return braking?rest:survey();
       }
     }
     if(!target||target.dead||age>9){
@@ -108,7 +125,11 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     if(autonomous){
       if(Math.abs(angle)>.74&&!braking){
         status='转向';
-        return {...rest,pivot:angle};
+        return {...rest,pivot:angle,tempo};
+      }
+      if(braking&&Math.abs(angle)>.74){
+        status='收步';
+        return rest;
       }
       status='跨步';
       return {turn:Math.max(-1,Math.min(1,angle/.55)),forward:Math.abs(angle)>.74?0:1};
