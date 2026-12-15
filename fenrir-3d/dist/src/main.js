@@ -426,6 +426,8 @@ try{
   const t=localStorage.getItem('fenrir.temper');
   if(['bold','calm','wry'].includes(t))temper.value=t;
 }catch{}
+// A shared preview link must not overwrite the saved preference.
+if(['bold','calm','wry'].includes(query.get('temper')))temper.value=query.get('temper');
 temper.onchange=()=>{
   try{localStorage.setItem('fenrir.temper',temper.value);}catch{}
   if(brain&&!brain.playful)hunting(true);
@@ -436,6 +438,7 @@ document.getElementById('sprint').addEventListener('click',()=>{
 document.getElementById('drive').addEventListener('click',()=>hunting(false));
 function hunting(enabled,playful=false){
   if(brain&&motion?.busy)motion.cancel();
+  if(brain&&!brain.peace)radio.resetMood();
   lastIntent='';
   if(enabled)nav.stopRun();
   lastBeat='';
@@ -1224,10 +1227,12 @@ renderer.setAnimationLoop(() => {
       if(statusEl.textContent!==text)statusEl.textContent=text;
     }else if(brain){
       const beat=motion.sceneBeat;
-      if(beat!==lastBeat){radio.scene(beat);lastBeat=beat;}
+      const taunt=brain.takeLine?.();
+      if(taunt)radio.taunt(brain.temper,taunt);
+      if(beat!==lastBeat){if(!taunt)radio.scene(beat);lastBeat=beat;}
       if(!brain.playful&&lastIntent!==brain.status){
         lastIntent=brain.status;
-        radio.intent(brain.temper,lastIntent);
+        if(!taunt)radio.intent(brain.temper,lastIntent);
       }
       const target=brain.marked;
       marker.visible=!target?.locked&&!!target&&!target.dead;

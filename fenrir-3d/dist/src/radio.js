@@ -138,6 +138,16 @@ export function dialogue(voice){
       voice.speak(line,panel.dataset.source==='people');
       until=clock+3.1;panel.hidden=false;
     },
+    taunt(temper,line){
+      if(peace||!enabled||!line)return;
+      const tone=temper==='calm'?'冷酷':temper==='wry'?'傲慢':'暴怒';
+      panel.dataset.source='mind';
+      panel.querySelector('b').textContent='芬里尔';
+      panel.querySelector('span').textContent=line;
+      panel.hidden=false;quiet=clock;
+      hold=until=clock+Math.max(2,line.length*.15);
+      voice.speak(line,false,tone);
+    },
     intent(temper,status){
       if(!peace&&(status==='接管'||status==='完成'))resetMood();
       if(!peace&&['放行','打量','佯退','重踏','后拖','横碾','拾取'].includes(status)){
