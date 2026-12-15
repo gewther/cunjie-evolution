@@ -437,6 +437,42 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const w=ease(t/.28)*(1-ease((t-.69)/.31));
     const beat=Math.sin(t*Math.PI*6);
     const axis=lateral.clone().applyQuaternion(root.quaternion);
+    if(p.gesture.dare){
+      // Feet stay anchored. The eyes turn back before the shoulders do.
+      const style=p.gesture.dare,side=p.sign;
+      const turn=ease((t-.1)/.26)*(1-ease((t-.63)/.34));
+      const peek=ease((t-.5)/.17)*(1-ease((t-.82)/.18));
+      const hand=ease((t-.05)/.23)*(1-ease((t-.57)/.32));
+      const nod=ease((t-.14)/.22)*(1-ease((t-.52)/.3));
+      if(style==='wry'){
+        chest.rotateY(-side*.56*turn);
+        head.rotateY(side*(-.65*turn+1.08*peek));
+        head.rotateZ(side*.26*peek);
+        head.rotateX(.36*peek);
+        pitchBone(p.leg.arm,axis,-.8*hand);
+        pitchBone(p.leg.forearm,axis,-1.58*hand);
+        p.leg.forearm.rotateZ(.4*beat*hand);
+      }else if(style==='calm'){
+        pelvis.position.y-=1.76*turn;
+        chest.rotateX(.34*turn);
+        head.rotateX(.4*nod+.24*peek);
+        head.rotateZ(-side*.17*nod);
+        pitchBone(p.leg.arm,axis,-.58*hand);
+        pitchBone(p.leg.forearm,axis,-1.2*hand);
+        p.leg.forearm.rotateZ(side*(.25*hand-.65*peek));
+      }else{
+        const count=Math.sin(4*Math.PI*t)*hand;
+        head.rotateX(.25*w+.15*count);
+        chest.rotateX(.22*peek);
+        pitchBone(p.leg.arm,axis,-1.12*hand);
+        pitchBone(p.leg.forearm,axis,-1.62*hand+.36*count);
+        p.leg.forearm.rotateZ(side*.28*count);
+      }
+      tail.rotateZ(side*(.32*turn-.52*peek));
+      fitReach();
+      for(const l of legs)plant(l,l.contact,root);
+      return;
+    }
     if(act==='encore'){
       // Open both arms, dip into a bow, then flick one wrist on the rise.
       const spread=ease(t/.22)*(1-ease((t-.31)/.27));

@@ -23,10 +23,27 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     const duration=({scan:2.3,listen:1.65,breathe:3.6})[act]*tempo*(.9+.2*random());
     return {...rest,side:scanSide,gesture:{act,duration}};
   }
+  // A promise is made at a footfall. Its answer depends on who is still
+  // there at the next decision, never on a timer outside the simulation.
+  const taunts={
+    bold:[
+      ['让你先跑。一、二……','三！嫌快？我可没说慢慢数。','嘿，真跑掉了。下次我从二开始。'],
+      ['数两下。跑吧。','两下了。你怎么还在这儿？','啧，早知道只数一下。']
+    ],
+    calm:[
+      ['嗯，听完了。你可以走了。','我说你可以走。没说会放过你。','走得倒干脆。'],
+      ['别怕，我记住你的名字了。','算了。下一个叫什么？','名字？已经忘了。']
+    ],
+    wry:[
+      ['嘘。我就当没看见你。','骗你的。你还真信啦？','咦？这回真看不见了。'],
+      ['好，我转过去。','我又没说不转回来呀。','跑这么快？我还没笑完呢。']
+    ]
+  };
+  let nextDare=0,round=0,line='';
   const weights={
-    bold:[8,13,6,28,12,19,14],
-    calm:[30,7,18,8,12,20,5],
-    wry:[14,31,9,11,8,5,22]
+    bold:[4,24,8,24,10,16,14],
+    calm:[10,12,33,8,12,20,5],
+    wry:[6,39,9,11,8,5,22]
   };
   const moves=['spare','fake','watch','roll','pull','heavy','devour'];
   function pick(canGrab){
@@ -38,17 +55,28 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
   function encounter(person,x,z,scale,action){
     const side=x>=0?0:1;
     const canGrab=z>=3*scale&&(Math.abs(x)/scale-3.4)**2+(z/scale-6)**2<=12.25;
+    const opening=!action;
     if(action==='fake')action=canGrab&&random()<.62?'devour':'roll';
-    else if(action==='watch')action=random()<.55?'spare':'pull';
+    else if(action==='watch')action=random()<.25?'spare':'pull';
+    else if(!round&&clock>=3)action=temper==='calm'?'watch':'fake';
     else action=pick(canGrab);
+    let dare=null;
+    if(opening&&clock>=nextDare&&(action==='fake'||action==='watch')){
+      const script=taunts[temper]??taunts.bold;
+      dare=script[round++%script.length];
+      line=dare[0];nextDare=clock+14;
+    }
     prior=previous;previous=action;
     status=({spare:'放行',fake:'佯退',watch:'打量',roll:'横碾',pull:'后拖',heavy:'重踏',devour:'拾取'})[action];
     const act=({spare:'dismiss',fake:'turnAway',watch:'inspect'})[action];
     target=goal=null;last=person;age=0;
-    if(action==='fake'||action==='watch')follow={person,action};
+    if(action==='fake'||action==='watch')follow={person,action,dare};
     else skip.set(person,clock+(action==='spare'?18:6));
     if(action==='spare')marked=null;
-    if(act)return {...rest,gesture:{act,spectator:person,duration:(action==='fake'?1.65:2.15)*tempo},side};
+    if(act){
+      const duration=dare?({bold:1.85,calm:2.85,wry:1.65}[temper]??2.15):(action==='fake'?1.65:2.15)*tempo;
+      return {...rest,gesture:{act,spectator:person,duration,dare:dare?temper:null},side};
+    }
     return {...rest,strike:person,side,action,crowd};
   }
   let marked=null,target=null,age=0,last=null,status='搜索';
@@ -62,11 +90,18 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     }
     if(autonomous){
       if(follow){
-        const {person,action}=follow;follow=null;
+        const {person,action,dare}=follow;follow=null;
         const {x,z}=relative(person);
-        if(!person.dead&&!person.locked&&z>=0&&z<8.6*scale&&Math.abs(x)<4.9*scale)
-          return encounter(person,x,z,scale,action);
+        if(!person.dead&&!person.locked&&z>=0&&z<8.6*scale&&Math.abs(x)<4.9*scale){
+          const choice=encounter(person,x,z,scale,action);
+          if(dare)line=status==='放行'?'走吧。换个人陪我玩。':dare[1];
+          return choice;
+        }
         skip.set(person,clock+10);
+        if(dare&&!person.dead&&!person.locked){
+          line=dare[2];marked=null;status='失兴';
+          return {...rest,side:x>=0?0:1,gesture:{act:'scan',duration:1.24*tempo}};
+        }
       }
       // Commit to a street location, never chase a moving coordinate.
       // Reconsider everyone within reach before spending another stride.
@@ -145,6 +180,7 @@ export function hunt(people,playful=false,temper="bold",crowd=null,random=Math.r
     return {turn:Math.max(-1,Math.min(1,angle/.42)),
       forward:Math.abs(angle)>.65?0:Math.max(.24,Math.min(1,(distance-4*scale)/stride))};
   }
-  const controller={temper,playful,done:false,advance(dt){clock+=dt;},decide,get marked(){return marked;},get status(){return status;}};
+  const controller={temper,playful,done:false,advance(dt){clock+=dt;},decide,
+    takeLine(){const out=line;line='';return out;},get marked(){return marked;},get status(){return status;}};
   return controller;
 }
