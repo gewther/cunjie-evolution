@@ -9,7 +9,7 @@ export function frameUnder(view,ankle,scale,floor,camera,target,canvas){
   const impact=Math.max(0,t-5.25);
   const pulse=Math.sin(impact*41)*Math.exp(-impact*7);
   camera.position.set(point.x,floor+1.7-1.51*duck+.05*pulse,point.z);
-  const a=view.fatal?view.elapsed:0;
+  const a=view.fatal?view.elapsed*2:0;
   const breath=view.fatal&&!view.contact?Math.sin(a*3.6)*.012:0;
   const flinch=ease((a-10)/4);
   camera.rotation.set(.94+.61*overhead+breath-.065*flinch,yaw+.034*Math.sin(a*2),.024*pulse-.18*flinch,'YXZ');

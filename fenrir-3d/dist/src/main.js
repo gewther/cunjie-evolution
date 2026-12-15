@@ -1,3 +1,5 @@
+import {film} from './finale.js';
+import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {escapeGame,sheetFrameGate} from './escape.js';
 import {viewerControls} from './controls.js';
 import {frameUnder} from './under.js';
@@ -352,6 +354,11 @@ function impact(foot,power,event){
   const point=foot.getWorldPosition(new THREE.Vector3());
   const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
   if(event==='under'){
+    if(state.under?.hits){
+      point.copy(state.under.landing);
+      fx.hit(point,power*size.scale,env.rainGroup.visible);
+      mist.emit(point,unit.rotation.y,size.scale,power,env.rainGroup.visible,quality.level,state.plaza);
+    }
     sound(listener(camera,point),1,{landing:true,wet:env.rainGroup.visible});
     env.triggerStompWave(point.x,point.z,power*size.scale);
     return {hits:0};
@@ -841,7 +848,15 @@ function beginOpening(){
 // The courier is optional for loading the city. Keep eye-level controls
 // available even if its separate asset fails to decode.
 const directHero=new URLSearchParams(location.search).get('view')==='hero';
-if(hero)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+let fallen=null;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+if(hero||escaping)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+  fallen=new THREE.Group();
+  const suit=hero?cloneRig(gltf.scene):gltf.scene;
+  suit.position.y=-.935;
+  suit.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=true;}});
+  fallen.add(suit);fallen.visible=false;scene.add(fallen);
+  if(!hero)return;
   hero.bind(gltf.scene);
   nav.ready();
 }).catch(error=>{
@@ -1039,7 +1054,7 @@ const underAudio=document.getElementById("underAudio"),mixButton=document.getEle
 function syncAudio(){underAudio.textContent=mixButton.getAttribute("aria-pressed")==="true"?"关声音":"开声音";}
 underAudio.onclick=async()=>{await mixButton.onclick();syncAudio();};
 function monitor(v){
-  const a=v.elapsed;
+  const a=v.elapsed*2;
   const bpm=Math.round(77+Math.min(a,14)*5);
   if(!v.contact&&a>=v.nextBeat&&!state.paused){
     v.nextBeat=a+60/bpm;
@@ -1047,11 +1062,17 @@ function monitor(v){
   }
   const label=v.contact?'—  BPM':bpm+'  BPM';
   if(pulseRead.textContent!==label)pulseRead.textContent=label;
-  const line=v.dead?'信使 07 · 格维 · 已死亡':v.contact?'生命信号中断':
+  const line=v.dead?'信使 07 · 格维 · 已死亡':v.contact?(v.elapsed<8.9?'生命信号中断':''):
     a<2.8?'调度台　｜　格维，报一下位置。':a<5?'格维　｜　他停下了。':
     a<9?'':a<12?'调度台　｜　格维？能听见吗？':a<14?'格维　｜　我在……':'';
   if(lastWords.textContent!==line)lastWords.textContent=line;
-  signal.style.setProperty('--shade',Math.min(.93,a/17).toFixed(2));
+  signal.style.setProperty('--shade',(v.elapsed>8.2?.28:Math.min(.99,a/14)).toFixed(2));
+  const red=Math.min(1,Math.max(0,(v.elapsed-5.65)/.95))*Math.max(0,Math.min(1,(8.18-v.elapsed)/1.38));
+  signal.style.setProperty('--red',(red*.66).toFixed(2));
+  if(v.elapsed>=11&&!v.landed){
+    v.landed=true;sound(listener(camera,v.landing),.25,{wet:env.rainGroup.visible});
+    if(env.rainGroup.visible)mist.emit(v.landing,v.yaw,.42,.26,true,quality.level,false);
+  }
   if(v.contact&&!v.lost){
     v.lost=true;sound(headset,1,{cue:'signal'});
   }
@@ -1059,7 +1080,10 @@ function monitor(v){
 function leaveUnder(){
   if(!state.under)return;
   if(escaping){location.search='?map=night';return;}
-  if(motion.busy)motion.cancel();
+  if(state.under.start)unit.position.copy(state.under.start);
+  motion.cancel();
+  if(fallen)fallen.visible=false;
+  canvas.style.filter='';
   state.under=null;
   if(state.paused)pauseBtn.click();
   shell.classList.remove('underView');underHUD.hidden=true;
@@ -1075,7 +1099,7 @@ function beginUnder(fatal){
   const view=motion.underfoot(nav.clear,fatal);
   if(!view){(fatal?lastStart:underStart).textContent='空间不足 · 请移至开阔处';return;}
   underStart.textContent='脚下视角 · 第一人称免伤';
-  lastStart.textContent='最后的信号 · 第一人称死亡结局';
+  lastStart.textContent='最后的信号 · 死亡结局';
   signal.hidden=!fatal;
   underHUD.classList.toggle("fatal",fatal);
   lastWords.textContent=pulseRead.textContent='';
@@ -1391,8 +1415,11 @@ renderer.setAnimationLoop(() => {
       camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
       if(t===1)v.transition=null;
     }
-    if(v.fatal)monitor(v);
-    const phase=v.fatal?(v.dead?'结局':v.contact?'失联':v.elapsed<3?'抬脚':v.elapsed<5||v.elapsed>=11&&v.elapsed<12?'悬停':'缓降'):label;
+    if(v.fatal){
+      monitor(v);
+      film(v,fallen,size.scale,env.wear.heightAt(v.point.x,v.point.z),camera,controls.target,canvas,reducedMotion.matches);
+    }
+    const phase=v.fatal?(v.dead?'结局':v.elapsed>=12.28?'重踏 '+v.hits+'/3':v.elapsed>=11?'逼近':v.elapsed>=9.9?'坠落':v.elapsed>=8.2?'抬离':v.contact?'失联':v.elapsed<1.5?'抬脚':v.elapsed<2.5||v.elapsed>=5.5&&v.elapsed<6?'悬停':'缓降'):label;
     if(underLabel.textContent!==phase)underLabel.textContent=phase;
   }
   mist.update(effectDt,camera);

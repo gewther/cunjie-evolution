@@ -4,13 +4,26 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const asset=path=>new URL('../dist/'+path,import.meta.url);
 registerHooks({resolve(name,ctx,next){
-  if(name==='three')return {shortCircuit:true,url:asset('vendor/three/three.module.js').href};
+  if(name==='three'||name.startsWith('three/addons/'))
+    return {shortCircuit:true,url:asset('vendor/'+(name==='three'?'three/three.module.js':name)).href};
   return next(name,ctx);
 }});
 const T=await import('three');
+const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+globalThis.self=globalThis;
+globalThis.createImageBitmap=async blob=>{
+ const raw=new Uint8Array(await blob.arrayBuffer());
+ assert.equal(raw[0],137);assert.equal(raw[19],12);
+ return {width:12,height:1};
+};
+const bytes=readFileSync(asset('assets/courier07.glb'));
+const model=(await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer,'')).scene;
+const {clone}=await import('three/addons/utils/SkeletonUtils.js');
+const actor=new T.Group(),skin=clone(model);skin.position.y=-.935;actor.add(skin);
 const {createMotion}=await import(asset('src/motion.js'));
 const file=readFileSync(asset('assets/fenrir_v3_rigged_web.glb'));
 const {nodes}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+const {film}=await import(asset('src/finale.js'));
 const input={forward:0,turn:0};
 const {frameUnder}=await import(asset('src/under.js'));
 for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
@@ -53,8 +66,20 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
       motion.restore();motion.update(1/hz,input,false);
       const ankle=last.foot.getWorldPosition(new T.Vector3());
       frameUnder(last,ankle,scale,0,camera,target,canvas);
-      if(last.elapsed<15.49)assert(!last.contact);
-      if(last.elapsed>15.51)assert(last.contact&&+canvas.style.opacity===0);
+      camera.aspect=retry?390/844:16/9;camera.fov=72;camera.updateProjectionMatrix();
+      film(last,actor,scale,0,camera,target,canvas,false);
+      if(last.elapsed>8.9&&last.elapsed<17){
+        camera.updateMatrixWorld();
+        const q=actor.position.clone().project(camera);
+        assert(Math.abs(q.x)<1&&Math.abs(q.y)<1&&Math.abs(q.z)<1,JSON.stringify([hz,scale,retry,last.elapsed,q]));
+      }
+      if(last.elapsed>6.15&&last.elapsed<6.43&&scale===1)assert(canvas.style.filter&&+canvas.style.opacity>0);
+      assert(Number.isFinite(camera.position.x));
+      if(last.elapsed<7.74)assert(!last.contact);
+      if(last.elapsed>8.95&&last.elapsed<17)assert.equal(+canvas.style.opacity,1);
+      if(last.elapsed>9.88&&last.elapsed<10.02)assert(last.actorPos.y>scale*2);
+      if(last.elapsed>11.1)assert(last.actorPos.distanceTo(last.landing)<1e-6);
+      if(last.elapsed>17.99)assert(last.contact&&+canvas.style.opacity===0);
       if(i===11*hz){
         const a=last.elapsed;
         motion.restore();motion.update(0,input,false);
@@ -62,7 +87,9 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
       }
     }
     assert(!motion.busy&&last.contact);
-    assert.equal(contacts.length,2+retry);
+    assert.equal(last.hits,3);
+    assert.equal(contacts.length,5+retry*4);
+    unit.position.copy(last.start);motion.cancel();
   }
   motion.underfoot(()=>true,true);motion.update(3,input,false);motion.cancel();
   assert(!motion.busy);
