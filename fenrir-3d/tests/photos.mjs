@@ -37,3 +37,14 @@ snap();const stale=resolve;els.resumePhoto.onclick();
 snap();stale(new Blob());assert(!els.print.src);
 resolve(new Blob(['test']));assert(els.savePrint.href.startsWith('blob:'));
 els.resumePhoto.onclick();assert(!els.print.src&&!mode.reviewing);
+// A shutter press only sends pose data and scores to the active controller.
+let received=0;
+els.shutter.onclick();
+mode.capture({act:'inspect',t:.5,take:2},{rememberShot(g,r,book){
+  assert.equal(g.take,2);assert.equal(r.stamp,'inspect');
+  assert.deepEqual(book.missing,['bow','pose']);
+  received++;return '拍摄反馈';
+}});
+assert.equal(received,1);
+assert.equal(els.photoHelp.textContent,'拍摄反馈');
+els.resumePhoto.onclick();

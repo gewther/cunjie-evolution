@@ -27,7 +27,7 @@ export function photoBook(store){
       try{store.setItem(key,JSON.stringify(records));}catch{}
     }
     const count=Object.keys(records).length;
-    return {count,fresh,caption:count===4?'街头摄影师 · 四枚集齐':'街头抓拍 · '+count+'/4',
+    return {count,fresh,missing:ids.filter(id=>!records[id]),caption:count===4?'街头摄影师 · 四枚集齐':'街头抓拍 · '+count+'/4',
       list:ids.map(id=>poses[id]+' '+(records[id]||'—')).join('　')};
   };
 }
@@ -45,7 +45,7 @@ export function photoMode(canvas,camera,unit){
     url=null;
   };
   el('resumePhoto').onclick=()=>panel.close();
-  function capture(gesture){
+  function capture(gesture,brain){
     pending=false;
     const version=++serial;
     const project=name=>{
@@ -58,11 +58,12 @@ export function photoMode(canvas,camera,unit){
     el('photoScores').textContent=book.list;
     el('photoResult').textContent=result.score+' 分 · '+(book.fresh?'收录「'+poses[result.stamp]+'」':result.hint);
     save.hidden=true;image.hidden=true;
-    el('photoHelp').textContent='回应动作展开时拍到头和胸甲，75 分收录';
+    const hint=gesture&&brain?.rememberShot?.(gesture,result,book);
+    el('photoHelp').textContent=hint||'回应动作展开时拍到头和胸甲，75 分收录';
     panel.showModal();
     function preview(blob){
       if(version!==serial)return;
-      if(!blob){el('photoHelp').textContent='图片导出失败，可用设备截图';return;}
+      if(!blob){el('photoHelp').textContent+=' · 图片导出失败，可用设备截图';return;}
       url=URL.createObjectURL(blob);
       image.src=save.href=url;
       save.download='Fenrir-'+(result.stamp||'street')+'-'+Date.now()+'.jpg';
