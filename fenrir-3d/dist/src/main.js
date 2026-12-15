@@ -364,7 +364,7 @@ function impact(foot,power,event){
   hero?.impact(point,power,size.scale);
   const splash=crowd.peace&&env.rainGroup.visible;
   const wet=state.night&&(env.rainGroup.visible||env.pooled(point.x,point.z));
-  if(!shortStory&&!state.plaza&&env.contactCar(point.x,point.z,1.95*length))sound(listener(camera,point),.75,{cue:"alarm"});
+  if(!shortStory&&!state.plaza&&env.contactCar(point.x,point.z,1.95*length))carAlarm(point,.75);
   const broken=!splash&&env.wear.hit(point,power,yaw,length);
   // Each pad deforms its own patch. Mix one sound and recoil for a paired landing.
   const pair=event==='leap'&&foot.name==='FootL';
@@ -389,6 +389,10 @@ marker.visible=false;
 scene.add(marker);
 let brain=null;
 const funBtn=document.getElementById('fun');
+function carAlarm(point,gain){
+  sound(listener(camera,point),gain,{cue:'alarm'});
+  brain?.hear?.(point);
+}
 function makeBrain(playful){
   if(crowd.peace)return mischief(crowd.people,temper.value,()=>env.rainGroup.visible,line=>radio.quip(line));
   return hunt(crowd.people,playful,temper.value,crowd);
@@ -948,7 +952,10 @@ gltfLoader.load(
     }else if(query.get('combat')==='1')combat(true,query.get('range')==='far');
     else if(query.get('view')==='last')lastStart.click();
     else if(query.get('view')==='under')underStart.click();
-    else if(directHero)nav.startActor();
+    else if(directHero){
+      nav.startActor();
+      if(query.get('greet')==='1'&&!crowd.peace)togglePeace();
+    }
     else if(previewSun)preview(true);
     else if(!beginOpening()&&!viewer.begin()&&state.night)radio.enter();
     requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
@@ -1196,6 +1203,7 @@ renderer.setAnimationLoop(() => {
       input.overdrive=field.drive.active;
       input.far=field.far;
     }
+    input.brain?.observe?.(step,input.observer,unit.position,size.scale);
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
     radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
     if(field.active)field.follow();
@@ -1264,7 +1272,7 @@ renderer.setAnimationLoop(() => {
     if(tailTip){
       tailTip.getWorldPosition(tailPoint);
       if(tailPoint.y<1.55&&env.contactCar(tailPoint.x,tailPoint.z,.5,true))
-        sound(listener(camera,tailPoint),.62,{cue:'alarm'});
+        carAlarm(tailPoint,.62);
     }
     for(let i=0;i<footPoints.length;i++){
       const p=footPoints[i],gate=5*size.scale;
