@@ -13,7 +13,7 @@ export function voices(button,temper,synth=globalThis.speechSynthesis){
     button.textContent=enabled?'中文配音 · 开':list().length?'中文配音 · 关':'无本机中文音色';
     button.setAttribute('aria-pressed',String(enabled));
   }
-  function speak(text,people=false){
+  function speak(text,people=false,mood=""){
     if(!enabled||paused||!text)return;
     const options=list(),voice=options[people?1:0]??options[0];
     if(!voice){enabled=false;stop();sync();return;}
@@ -21,7 +21,7 @@ export function voices(button,temper,synth=globalThis.speechSynthesis){
     const u=new SpeechSynthesisUtterance(text);
     u.voice=voice;u.lang=voice.lang;
     const style=people?[1.13,1.16]:({calm:[.97,.93],bold:[1.1,1.04],wry:[1.04,1.1]})[temper.value];
-    [u.rate,u.pitch]=style;
+    [u.rate,u.pitch]=({暴怒:[1.24,1.05],冷酷:[.88,.86],傲慢:[1.02,1.13]})[mood]??style;
     u.volume=people?.73:.92;
     u.onend=()=>{if(current===u)current=null;};
     u.onerror=()=>{

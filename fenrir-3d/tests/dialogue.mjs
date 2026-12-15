@@ -25,3 +25,27 @@ try{
  button.onclick();r.intent('bold','接管');assert.equal(log.length,n);
  assert(log.every(Boolean));
 }finally{Math.random=rng;}
+button.onclick();
+const d=dialogue(voice);
+function pass(dt,stroke=false){d.emotion(dt,stroke);d.tick(dt);}
+pass(2);
+d.intent('bold','重踏');assert.equal(d.mood,'冷酷');
+pass(3);d.intent('bold','后拖');pass(3);d.intent('bold','横碾');
+assert.equal(d.mood,'暴怒');
+const before=log.length;
+pass(0);pass(4);pass(2.1);assert.equal(d.mood,'冷酷');assert.equal(log.length,before+1);
+pass(9.1);assert.equal(d.mood,'');
+pass(.01,true);assert.equal(d.mood,'暴怒');
+const first=log.length;pass(10,true);assert.equal(log.length,first);
+d.peace(true);pass(1,true);assert.equal(d.mood,'');
+d.peace(false);pass(2);d.intent('wry','打量');assert.equal(d.mood,'傲慢');
+pass(11);assert.equal(d.mood,'');
+d.intent('wry','巡视');assert.equal(d.mood,'傲慢');
+d.emotion(.01,false,true);assert.equal(d.mood,'');
+const {voices}=await import('../dist/src/voices.js');
+globalThis.SpeechSynthesisUtterance=class{};
+const audio=[],toggle={setAttribute(){}};
+const v=voices(toggle,{value:'bold'},{getVoices:()=>[{localService:true,lang:'zh-CN'}],cancel(){},speak:u=>audio.push(u.rate)});
+toggle.onclick();
+for(const mood of ['暴怒','冷酷','傲慢'])v.speak('测试',false,mood);
+assert.deepEqual(audio.slice(-3),[1.24,.88,1.02]);

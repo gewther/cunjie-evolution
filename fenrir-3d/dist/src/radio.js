@@ -27,6 +27,40 @@ export function dialogue(voice){
     enabled=localStorage.getItem('fenrir.subtitles')!=='off';
     returning=localStorage.getItem('fenrir.patrol')==='yes';
   }catch{}
+  let mood='',remaining=0,heat=0,rageStroke=false,hold=0,remember=0;
+  function resetMood(){
+    if(hold>clock){voice.stop();panel.hidden=true;until=clock;}
+    mood='';remaining=heat=hold=remember=0;rageStroke=false;
+  }
+  function express(next,seconds,key=next){
+    if(mood===next)return;
+    mood=next;remaining=seconds;
+    if(next==='傲慢')remember=48;
+    if(!enabled||peace||next!=='暴怒'&&(clock<until||key==='傲慢'&&Math.random()>.78))return;
+    const line=draw('mood',key);
+    panel.dataset.source='mind';
+    panel.querySelector('b').textContent='芬里尔 · '+next;
+    panel.querySelector('span').textContent=line;
+    voice.speak(line,false,next);
+    panel.hidden=false;quiet=clock;
+    hold=until=clock+Math.max(2.6,1.3+line.length*.115);
+  }
+  function emotion(dt,raging,blocked=false){
+    if(blocked||peace){resetMood();return;}
+    if(dt<=0)return;
+    heat=Math.max(0,heat-dt*.055);
+    remember=Math.max(0,remember-dt);
+    if(raging&&!rageStroke){
+      rageStroke=true;heat=0;remember=0;
+      express('暴怒',6);
+    }
+    rageStroke=raging;
+    if(!mood||raging)return;
+    remaining-=dt;
+    if(remaining>0)return;
+    if(mood==='暴怒')express('冷酷',9,'余怒');
+    else mood='';
+  }
   function sync(){
     btn.textContent=enabled?'语言包 · 开':'语言包 · 关';
     btn.setAttribute('aria-pressed',String(enabled));
@@ -38,6 +72,7 @@ export function dialogue(voice){
     try{localStorage.setItem('fenrir.subtitles',enabled?'on':'off');}catch{}
   };
   function say(group,key,priority=false){
+    if(clock<hold||mood&&group!=='people')return;
     const id=group+'.'+key;
     if(peace||!enabled||(!priority&&clock<until+.7)||clock<(cooldown.get(id)||0))return;
     let choices=lines[group][key];
@@ -55,7 +90,10 @@ export function dialogue(voice){
     quiet=clock;panel.hidden=false;
   }
   return {
+    emotion,resetMood,
+    get mood(){return mood;},
     peace(on){
+      resetMood();
       voice.stop();peace=on;panel.hidden=true;until=clock;high=false;
     },
     street(viewer,people,flow,rain){
@@ -79,7 +117,7 @@ export function dialogue(voice){
       panel.hidden=false;lastCrossing=walk;until=clock+2.6;chatterAt=clock+4;
     },
     reaction(key){
-      if(!enabled||clock<until||clock<(cooldown.get('moves')||0))return;
+      if(mood||!enabled||clock<until||clock<(cooldown.get('moves')||0))return;
       const lines={
         salute:['看见没？两只脚一起，稳稳的。','落地满分！……给九分也行。'],
         combo:['一跳，二跳！第三跳你来数。','还想看？那就别眨眼！'],
@@ -93,7 +131,7 @@ export function dialogue(voice){
       quiet=clock;until=clock+2.5;panel.hidden=false;
     },
     quip(line,manual=false){
-      if(!enabled||(!peace&&!manual))return;
+      if(clock<hold||!enabled||(!peace&&!manual))return;
       panel.dataset.source='mind';
       panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
@@ -101,6 +139,24 @@ export function dialogue(voice){
       until=clock+3.1;panel.hidden=false;
     },
     intent(temper,status){
+      if(!peace&&(status==='接管'||status==='完成'))resetMood();
+      if(!peace&&['放行','打量','佯退','重踏','后拖','横碾','拾取'].includes(status)){
+        const forceful=['重踏','后拖','横碾'].includes(status);
+        heat+=forceful?1.5:.45;
+        if(heat>=({bold:3,calm:5,wry:4}[temper]??4)){
+          heat=0;
+          if(mood!=='暴怒'){
+            remember=0;express('暴怒',6);
+          }
+        }else if(!mood||forceful&&mood==='傲慢'){
+          if(forceful)express('冷酷',8);
+          else express('傲慢',10);
+        }
+      }
+      if(mood||clock<hold)return;
+      if(status==='巡视'&&remember>0&&clock>=until&&!peace){
+        remember=0;express('傲慢',6,'回想');remember=0;return;
+      }
       const group=banter[temper]?.[status]?temper:'common';
       const repeat=lastIntent===status;
       if(banter[group]?.[status]&&enabled&&!peace&&clock>=until+.65&&clock>=(cooldown.get(status)||0)){
@@ -115,7 +171,7 @@ export function dialogue(voice){
       if(key)say(temper,key,key==='clear'||key==='start');
     },
     scene(beat){
-      if(peace||!enabled||!banter.common[beat]||clock<until+.3||Math.random()<.32)return;
+      if(mood||peace||!enabled||!banter.common[beat]||clock<until+.3||Math.random()<.32)return;
       const line=draw('common',beat);
       panel.dataset.source='hunt';
       panel.querySelector('b').textContent='芬里尔';

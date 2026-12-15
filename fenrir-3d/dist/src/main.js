@@ -228,6 +228,7 @@ function setActiveButton(selector, attrName, activeValue) {
 
 const voice=voices(document.getElementById('speech'),document.getElementById('temper'));
 const radio=dialogue(voice);
+const moodLight={暴怒:new THREE.Color(0xff2410),冷酷:new THREE.Color(0x647eff),傲慢:new THREE.Color(0xb458ff)};
 document.addEventListener('visibilitychange',()=>voice.pause(document.hidden||state.paused));
 const photos=photoMode(canvas,camera,unit);
 const hero=shortStory?null:courier(scene,env.wear.heightAt);
@@ -747,6 +748,7 @@ let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
 setMap(initialMap(shortStory,query.get('map'),map));
 place.onchange=()=>{
+  radio.resetMood();
   setMap(place.value);
   try{localStorage.setItem('fenrir.map',place.value);}catch{}
 };
@@ -1162,6 +1164,7 @@ renderer.setAnimationLoop(() => {
       input.far=field.far;
     }
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
+    radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
     if(field.active)field.follow();
     if(refresh){stamps.show(motion.stroke);refreshPulse();}
     if(nav.pedestrian){
@@ -1188,7 +1191,7 @@ renderer.setAnimationLoop(() => {
       const target=brain.marked;
       marker.visible=!target?.locked&&!!target&&!target.dead;
       if(marker.visible){marker.position.copy(target.root.position);marker.position.y=.055;}
-      const label=(brain.playful?'戏弄':temper.selectedOptions[0].textContent)+' · '+(beat||(motion.grinding?'碾压':motion.raisedFoot?'重踏':brain.status))+'  /  剩余 '+(crowd.people.length-crowd.stats.deaths);
+      const label=(brain.playful?'戏弄':radio.mood||temper.selectedOptions[0].textContent)+' · '+(beat||(motion.grinding?'碾压':motion.raisedFoot?'重踏':brain.status))+'  /  剩余 '+(crowd.people.length-crowd.stats.deaths);
       if(statusEl.textContent!==label)statusEl.textContent=label;
     }
     if(lastBusy!==motion.busy){lastBusy=motion.busy;shell.classList.toggle('moving',lastBusy);}
@@ -1260,6 +1263,10 @@ renderer.setAnimationLoop(() => {
   sunKit?.update(effectDt,previewSun||field.drive.active,motion?.running);
   env.reactorLight.intensity=armor.update(effectDt,env.rainGroup.visible,motion?.running,sunKit?.strength,state.night);
 
+  if(radio.mood&&!sunKit?.strength&&!field.active&&!shortStory&&!story){
+    env.reactorLight.color.lerp(moodLight[radio.mood],.92);
+    if(radio.mood==='暴怒')env.reactorLight.intensity*=1.6;
+  }
   contacts(ankles,footPoints,size,!state.night);
   // Sample the planted sole between impacts, without replaying step effects.
   if(!state.paused&&!state.scrubbing&&motion?.running){
