@@ -23,7 +23,12 @@ const actor=new T.Group(),skin=clone(model);skin.position.y=-.935;actor.add(skin
 const {createMotion}=await import(asset('src/motion.js'));
 const file=readFileSync(asset('assets/fenrir_v3_rigged_web.glb'));
 const {nodes}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
-const {film}=await import(asset('src/finale.js'));
+const {film,signalDialogue}=await import(asset('src/finale.js'));
+assert.match(signalDialogue(11)[2],/求你/);
+assert.equal(signalDialogue(15)[1],"芬里尔");
+assert.equal(signalDialogue(24)[2],"嗯？");
+assert.equal(signalDialogue(34.75)[2],"生命信号中断");
+assert.equal(signalDialogue(44)[1],"调度台");
 const input={forward:0,turn:0};
 const {frameUnder}=await import(asset('src/under.js'));
 for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
@@ -62,7 +67,7 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
   assert.equal(+canvas.style.opacity,1);
   for(let retry=0;retry<2;retry++){
     const last=motion.underfoot(()=>true,true);
-    for(let i=0;i<18*hz;i++){
+    for(let i=0;i<45*hz;i++){
       motion.restore();motion.update(1/hz,input,false);
       const ankle=last.foot.getWorldPosition(new T.Vector3());
       frameUnder(last,ankle,scale,0,camera,target,canvas);
@@ -75,6 +80,9 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
       }
       if(last.elapsed>6.15&&last.elapsed<6.43&&scale===1)assert(canvas.style.filter&&+canvas.style.opacity>0);
       assert(Number.isFinite(camera.position.x));
+      if(last.clock<34.749)assert(!last.contact);
+      if(last.clock>34.751)assert(last.contact);
+      if(last.clock>19&&last.clock<24)assert(last.time<.3&&!last.hits);
       if(last.elapsed<7.74)assert(!last.contact);
       if(last.elapsed>8.95&&last.elapsed<17)assert.equal(+canvas.style.opacity,1);
       if(last.elapsed>9.88&&last.elapsed<10.02)assert(last.actorPos.y>scale*2);

@@ -1,4 +1,4 @@
-import {film} from './finale.js';
+import {film,signalDialogue} from './finale.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {escapeGame,sheetFrameGate} from './escape.js';
 import {viewerControls} from './controls.js';
@@ -1056,16 +1056,19 @@ underAudio.onclick=async()=>{await mixButton.onclick();syncAudio();};
 function monitor(v){
   const a=v.elapsed*2;
   const bpm=Math.round(77+Math.min(a,14)*5);
-  if(!v.contact&&a>=v.nextBeat&&!state.paused){
-    v.nextBeat=a+60/bpm;
+  if(!v.contact&&v.clock>=v.nextBeat&&!state.paused){
+    v.nextBeat=v.clock+60/bpm;
     sound(headset,1,{cue:'heart'});
   }
   const label=v.contact?'—  BPM':bpm+'  BPM';
   if(pulseRead.textContent!==label)pulseRead.textContent=label;
-  const line=v.dead?'信使 07 · 格维 · 已死亡':v.contact?(v.elapsed<8.9?'生命信号中断':''):
-    a<2.8?'调度台　｜　格维，报一下位置。':a<5?'格维　｜　他停下了。':
-    a<9?'':a<12?'调度台　｜　格维？能听见吗？':a<14?'格维　｜　我在……':'';
-  if(lastWords.textContent!==line)lastWords.textContent=line;
+  const [at,speaker,text]=signalDialogue(v.clock);
+  const line=v.dead?'信使 07 · 格维 · 已死亡':speaker?speaker+' ｜ '+text:text;
+  if(lastWords.textContent!==line){
+    lastWords.textContent=line;
+    voice.stop();
+    if(speaker&&!v.dead&&v.clock-at<.6)voice.speak(text,speaker!=='芬里尔');
+  }
   signal.style.setProperty('--shade',(v.elapsed>8.2?.28:Math.min(.99,a/14)).toFixed(2));
   const red=Math.min(1,Math.max(0,(v.elapsed-5.65)/.95))*Math.max(0,Math.min(1,(8.18-v.elapsed)/1.38));
   signal.style.setProperty('--red',(red*.66).toFixed(2));
@@ -1080,6 +1083,7 @@ function monitor(v){
 function leaveUnder(){
   if(!state.under)return;
   if(escaping){location.search='?map=night';return;}
+  if(state.under.fatal)voice.stop();
   if(state.under.start)unit.position.copy(state.under.start);
   motion.cancel();
   if(fallen)fallen.visible=false;
@@ -1240,7 +1244,7 @@ renderer.setAnimationLoop(() => {
     }
     input.brain?.observe?.(step,input.observer,unit.position,size.scale);
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
-    radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
+    if(!state.under?.fatal)radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
     if(field.active)field.follow();
     if(refresh){stamps.show(motion.stroke);refreshPulse();}
     if(nav.pedestrian){
@@ -1391,14 +1395,14 @@ renderer.setAnimationLoop(() => {
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
     const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
-    if(pleading)radio.appeal();
-    if(!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
+    if(pleading&&!state.under?.fatal)radio.appeal();
+    if(!state.under?.fatal&&!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);
     }
     if(!menuPanel.hidden && incident.dataset.escaped!==String(crowd.stats.escaped)){incident.dataset.escaped=String(crowd.stats.escaped);showStats();}
     const raised=motion?.raisedFoot;
     const foot=raised && footPoints[ankles.indexOf(raised)];
-    radio.tick(dt,foot && foot.y>10*size.scale,foot && env.pedestrians.near(foot.x,foot.z,12*size.scale),state.showRain&&state.night);
+    if(!state.under?.fatal)radio.tick(dt,foot && foot.y>10*size.scale,foot && env.pedestrians.near(foot.x,foot.z,12*size.scale),state.showRain&&state.night);
   }
   if(!state.paused&&!state.scrubbing){
     fx.update(dt*state.speed);
@@ -1419,7 +1423,7 @@ renderer.setAnimationLoop(() => {
       monitor(v);
       film(v,fallen,size.scale,env.wear.heightAt(v.point.x,v.point.z),camera,controls.target,canvas,reducedMotion.matches);
     }
-    const phase=v.fatal?(v.dead?'结局':v.elapsed>=12.28?'重踏 '+v.hits+'/3':v.elapsed>=11?'逼近':v.elapsed>=9.9?'坠落':v.elapsed>=8.2?'抬离':v.contact?'失联':v.elapsed<1.5?'抬脚':v.elapsed<2.5||v.elapsed>=5.5&&v.elapsed<6?'悬停':'缓降'):label;
+    const phase=v.fatal?(v.dead?'结局':v.clock>=14.5&&v.clock<18.7?'收脚':v.clock>=18.7&&v.clock<24.5?'停步':v.clock>=24.5&&v.clock<29.5?'抬脚':v.elapsed>=12.28?'重踏 '+v.hits+'/3':v.elapsed>=11?'逼近':v.elapsed>=9.9?'坠落':v.elapsed>=8.2?'抬离':v.contact?'失联':v.elapsed<1.5?'抬脚':v.elapsed<2.5||v.elapsed>=5.5&&v.elapsed<6?'悬停':'缓降'):label;
     if(underLabel.textContent!==phase)underLabel.textContent=phase;
   }
   mist.update(effectDt,camera);

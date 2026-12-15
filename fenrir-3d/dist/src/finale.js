@@ -17,6 +17,9 @@ export function film(v,actor,scale,floor,camera,target,canvas,reduced){
   if(canvas.style.filter!==filter)canvas.style.filter=filter;
   if(a<=8.2){
     const turn=ramp(a,5.75,6.76);
+    const glance=(ramp(v.clock,18,21)-ramp(v.clock,23.8,24.9))*(reduced?.18:1.06);
+    camera.rotation.x-=glance*.65;
+    camera.rotation.y+=glance*v.side;
     camera.rotation.y+=turn*v.side*(reduced?.13:.86);
     camera.rotation.x-=turn*.54;
     camera.rotation.z+=turn*v.side*(reduced?.06:.88);
@@ -65,4 +68,38 @@ export function film(v,actor,scale,floor,camera,target,canvas,reduced){
   camera.position.y=floor+s*(1.32+1.14*follow+.26*shake);
   camera.lookAt(target);
   canvas.style.opacity=String(ramp(a,8.2,8.93)*(1-ramp(a,17.16,17.94)));
+}
+
+// Dialogue follows the forward clock. Only the leg retraces its movement.
+export const pleaDuration=27;
+export function signalTime(t){
+  if(t<2.5)return t;
+  if(t>=2.5+pleaDuration)return t-pleaDuration;
+  return 2.5+2.55*ramp(t,2.5,11)-4.85*ramp(t,14.5,18.7)+2.3*ramp(t,24.5,29.5);
+}
+const lines=[
+  [0,'调度台','格维，报一下位置。'],
+  [2.4,'格维','芬里尔，等一下！是我，格维。'],
+  [5.6,'芬里尔','我知道啊。'],
+  [7.6,'格维','你把脚挪开一点……就一点。'],
+  [10.7,'格维','我害怕。求你了，放我走吧。'],
+  [13.8,'',''],
+  [14.5,'芬里尔','……好。'],
+  [16.4,'',''],
+  [18.5,'格维','谢谢你。'],
+  [20,'格维','调度台，他让我走了。'],
+  [22.6,'芬里尔','格维。'],
+  [23.8,'格维','嗯？'],
+  [25,'芬里尔','你怎么还跟以前一样。'],
+  [27.4,'芬里尔','我一叫，你就回头。'],
+  [29.7,'格维','可你刚才答应我了……'],
+  [32.5,'格维','芬里尔，求你——'],
+  [34.75,'','生命信号中断'],
+  [36,'',''],
+  [38.2,'调度台','格维，听见请回答。'],
+  [40.6,'',''],
+  [42.3,'调度台','……我还在听。']
+];
+export function signalDialogue(t){
+  return lines.findLast(cue=>cue[0]<=t)??lines[0];
 }

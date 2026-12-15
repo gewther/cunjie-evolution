@@ -1,4 +1,4 @@
-import {beat,strikes,release as tossTime} from './finale.js';
+import {signalTime,pleaDuration,beat,strikes,release as tossTime} from './finale.js';
 import {levels,full,fury} from './stamps.js';
 import {flair} from './flair.js';
 import * as T from 'three';
@@ -288,7 +288,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
     if(pending?.under){
       phase.under=pending.under;
-      phase.duration=phase.under.fatal?18:8;
+      phase.duration=phase.under.fatal?18+pleaDuration:8;
     }
     if(pending?.rage)phase.beat=0;
     if(kind==='pulse'){
@@ -699,7 +699,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function finishSignal(p){
-    const v=p.under,a=p.time,leg=p.leg,other=legs.find(l=>l!==leg);
+    const v=p.under,a=v.elapsed,leg=p.leg,other=legs.find(l=>l!==leg);
     const {dir,travel}=v,axis=lateral.clone().applyQuaternion(root.quaternion);
     const rise=ease((a-8.62)/1.2),flick=ease((a-9.46)/.44);
     const down=ease((a-9.9)/.89),step=ease((a-11)/1.25);
@@ -974,8 +974,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(p.kind==='about'&&!p.hit)until=p.duration*.77;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
-      if(p.under&&!p.hit)until=p.under.fatal?7.75:5.25;
-      else if(p.under?.fatal)until=p.time<tossTime-1e-9?tossTime:(strikes[p.under.hits]??p.duration);
+      if(p.under&&!p.hit)until=p.under.fatal?pleaDuration+7.75:5.25;
+      else if(p.under?.fatal)until=pleaDuration+(p.time<pleaDuration+tossTime-1e-9?tossTime:(strikes[p.under.hits]??18));
       if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
@@ -1000,8 +1000,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
       if(p.under){
         // Run the actual lift in reverse to clear the observer before retraction.
-        p.under.elapsed=p.time;
-        const a=p.under.fatal?Math.min(15.5,p.time*2):p.time;
+        p.under.clock=p.time;
+        p.under.elapsed=p.under.fatal?signalTime(p.time):p.time;
+        const a=p.under.fatal?Math.min(15.5,p.under.elapsed*2):p.time;
         // Hold overhead, descend to a second hesitation, then settle.
         const s=!p.under.fatal?a:a<3?1.85*a/3:a<5?1.85:
           a<11?1.85+2.15*(a-5)/6:a<12?4:
@@ -1024,7 +1025,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const acc=.5*travel*travel;
         root.position.copy(p.from).addScaledVector(p.initial,travel-acc).addScaledVector(p.delta,acc);
         root.rotation.y=p.yaw+p.spin*(travel-acc)+p.omega*acc;
-        if(p.under?.fatal&&p.time>8.2)finishSignal(p);
+        if(p.under?.fatal&&p.under.elapsed>8.2)finishSignal(p);
         else if(p.devour)pickup(p);
         else if(p.kind==='pulse')pulse(p,t,input);
         else if(p.kind==='leap')leap(p);
@@ -1097,7 +1098,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const point=leg.pos.clone().addScaledVector(dir,land*length+1.5*width);
         if(!clear(point.x,point.z)||land*length<3.8*width)continue;
         next=index;
-        const under={fatal,elapsed:0,point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
+        const under={fatal,clock:0,elapsed:0,point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
         if(fatal){
           let travel=5.6*scale;
           const landing=point.clone();
