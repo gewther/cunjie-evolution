@@ -1,11 +1,28 @@
-import lines from './corpus.js';
+import lines,{banter} from './corpus.js';
 
 export function dialogue(voice){
   const panel=document.getElementById('radio'),btn=document.getElementById('captions');
   let peace=false;
   let enabled=true,returning=false,clock=0,until=0,quiet=0,high=false,steps=0,last=-10,entered=false;
-  let chatterAt=0,lastCrossing=null,conversation=0;
-  const previous=new Map(),cooldown=new Map();
+  let chatterAt=0,lastCrossing=null,lastIntent=null;
+  const cooldown=new Map(),bags=new Map();
+  // Persist only the last few indices for each authored pool.
+  let memory={};
+  try{memory=JSON.parse(localStorage.getItem('fenrir.lines.v1')||'{}')||{};}catch{}
+  function draw(group,key,base=[]){
+    const id=group+'.'+key;
+    const all=[...new Set([...base,...(banter[group]?.[key]?.split('|')??[])])];
+    const history=Array.isArray(memory[id])?memory[id]:[];
+    let bag=bags.get(id);
+    if(!bag?.length)bag=all.map((_,i)=>i);
+    const fresh=bag.filter(i=>!history.includes(i));
+    const pool=fresh.length?fresh:bag;
+    const index=pool[Math.floor(Math.random()*pool.length)];
+    bags.set(id,bag.filter(i=>i!==index));
+    memory[id]=[index,...history].slice(0,Math.min(4,Math.floor(all.length/2)));
+    try{localStorage.setItem('fenrir.lines.v1',JSON.stringify(memory));}catch{}
+    return all[index];
+  }
   try{
     enabled=localStorage.getItem('fenrir.subtitles')!=='off';
     returning=localStorage.getItem('fenrir.patrol')==='yes';
@@ -26,10 +43,10 @@ export function dialogue(voice){
     let choices=lines[group][key];
     // Use only reactions supported by the viewer's physics.
     if(id==='people.panic')choices=choices.filter(s=>s.includes('路震'));
-    if(choices.length>1)choices=choices.filter(s=>s!==previous.get(id));
-    const line=choices[Math.floor(Math.random()*choices.length)];
+    if(!priority&&Math.random()<.23)return;
+    const line=draw(group,key,choices);
     if(!line)return;
-    previous.set(id,line);cooldown.set(id,clock+(priority?3:9));
+    cooldown.set(id,clock+(priority?3:9));
     panel.dataset.source=group;
     panel.querySelector('b').textContent=group==='people'?'街道 · 行人':'芬里尔';
     panel.querySelector('span').textContent=line;
@@ -55,10 +72,10 @@ export function dialogue(voice){
       const go=['绿了，走吧。别光顾着抬头。','灯变了，跟上！'];
       panel.dataset.source='people';
       panel.querySelector('b').textContent='路口 · 行人';
-      const line=(walk?go:wait)[conversation%2];
+      const line=draw('street',walk?'go':rain?'rain':'dry',walk?go:wait);
       panel.querySelector('span').textContent=line;
       voice.speak(line,true);
-      if(walk)conversation++;
+
       panel.hidden=false;lastCrossing=walk;until=clock+2.6;chatterAt=clock+4;
     },
     reaction(key){
@@ -68,8 +85,8 @@ export function dialogue(voice){
         combo:['一跳，二跳！第三跳你来数。','还想看？那就别眨眼！'],
         brake:['稳住！嘿，正好停在这儿。','这次刹得漂亮吧？']
       }[key];
-      const line=previous.get(key)===lines[0]?lines[1]:lines[0];
-      previous.set(key,line);cooldown.set('moves',clock+5);
+      const line=draw("moves",key,lines);
+      cooldown.set('moves',clock+5);
       panel.dataset.source='mind';panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
       voice.speak(line,panel.dataset.source==='people');
@@ -84,17 +101,22 @@ export function dialogue(voice){
       until=clock+3.1;panel.hidden=false;
     },
     intent(temper,status){
-      const line=({放行:'今天心情好。走吧。',佯退:'好啦，我看别处。',打量:'咦？你怎么还站在这儿？',巡视:'安静一会儿，听听这座城。',横碾:'再拧半圈。',后拖:'往回带一点。'})[status];
-      if(line&&clock>=(cooldown.get(status)||0)){
-        cooldown.set(status,clock+12);
-        this.quip(line,true);
+      const group=banter[temper]?.[status]?temper:'common';
+      const repeat=lastIntent===status;
+      if(banter[group]?.[status]&&enabled&&!peace&&clock>=until+.65&&clock>=(cooldown.get(status)||0)){
+        cooldown.set(status,clock+9);
+        if(Math.random()<(repeat?.36:temper==='calm'?.54:.78)){
+          lastIntent=status;
+          this.quip(draw(group,status),true);
+        }
       }
+      if(status==='接管')lastIntent=null;
       const key=({'接管':'start','冲锋':'dash','转向':'pivot','完成':'clear'})[status];
       if(key)say(temper,key,key==='clear'||key==='start');
     },
     scene(beat){
-      const line=({拾起:'怎么，刚才跑得挺快啊。',对视:'从这里看，你认得回去的路吗？',抬足:'你看，我把你放回原处了。',缓降:'怎么不跑了？'})[beat];
-      if(peace||!enabled||!line)return;
+      if(peace||!enabled||!banter.common[beat]||clock<until+.3||Math.random()<.32)return;
+      const line=draw('common',beat);
       panel.dataset.source='hunt';
       panel.querySelector('b').textContent='芬里尔';
       panel.querySelector('span').textContent=line;
