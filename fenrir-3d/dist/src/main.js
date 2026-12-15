@@ -1,3 +1,4 @@
+import {viewerControls} from './controls.js';
 import {frameUnder} from './under.js';
 import {fitJaw} from './jaw.js';
 import {initialMarks} from './spatter.js';
@@ -436,11 +437,12 @@ function hunting(enabled,playful=false){
   else if(Boolean(brain)!==enabled)radio.control(enabled);
   brain=enabled?makeBrain(playful):null;
   huntBtn.setAttribute('aria-pressed',String(enabled&&!playful));
-  huntBtn.textContent=enabled&&!playful?'停止':'接管';
+  viewer.setActive(enabled&&!playful);
   statusEl.hidden=!enabled&&!crowd.peace;
   if(crowd.peace&&!enabled)statusEl.textContent='玩心 · 免伤 · 手动';
   marker.visible=false;
 }
+const viewer=viewerControls(query,()=>hunting(true));
 huntBtn.onclick=()=>hunting(!brain||brain.playful);
 teaseBtn.onclick=()=>{
   if(crowd.peace){
@@ -666,6 +668,7 @@ pauseBtn.addEventListener('click', () => {
   voice.pause(state.paused||document.hidden);
   pauseBtn.classList.toggle('is-active', state.paused);
   pauseBtn.setAttribute('aria-pressed', String(state.paused));
+  pauseBtn.setAttribute('aria-label',state.paused?'继续':'暂停');
   pauseGlyph.textContent = state.paused ? '▶' : '❚❚';
 });
 
@@ -923,7 +926,7 @@ gltfLoader.load(
     else if(query.get('view')==='under')underStart.click();
     else if(directHero)nav.startActor();
     else if(previewSun)preview(true);
-    else if(!beginOpening() && state.night)radio.enter();
+    else if(!beginOpening()&&!viewer.begin()&&state.night)radio.enter();
     requestAnimationFrame(() => loadOverlay.classList.add('is-done'));
   },
   (xhr) => {
@@ -1082,7 +1085,7 @@ renderer.setAnimationLoop(() => {
       return;
     }
     opening=null;renderer.shadowMap.needsUpdate=true;
-    if(state.night)radio.enter();
+    if(!viewer.begin()&&state.night)radio.enter();
   }
   hudTime+=dt;
   const refresh=hudTime>=1/24;
