@@ -1,5 +1,6 @@
 # 寸界 · Evolution（AJ6 屋顶场景 & 芬里尔雨夜猎场整合版）
 
+- **[芬里尔 3D · 雨港逃生 工程与启动说明](fenrir-3d/README.md)**（独立目录，保留原版入口）
 - **在线游玩（GitHub Pages）**：https://gewther.github.io/cunjie-evolution/
 
 ## 主要内容

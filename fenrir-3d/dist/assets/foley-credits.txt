@@ -1,0 +1,25 @@
+Fenrir V50 · foley.mp3 · 2026-12-15
+All samples CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+Downloaded from OpenGameArt on 2026-12-15 (Asia/Shanghai).
+Trimmed, peak normalized, short edge fades, mono 24 kHz, assembled with
+100 ms gaps into one 80 kbps MP3. Playback speed and spatial filtering vary.
+Cue timings in src/foley.js. No synthetic dialogue audio is distributed.
+
+BMacZero — Mechanical Sounds
+https://opengameart.org/content/mechanical-sounds
+drive   https://opengameart.org/sites/default/files/mechanical1.wav
+open    https://opengameart.org/sites/default/files/mechanical2.wav
+grip    https://opengameart.org/sites/default/files/lightclunk1.wav
+lock    https://opengameart.org/sites/default/files/clank1.wav
+rattle  https://opengameart.org/sites/default/files/rattle1.wav
+
+BMacZero — Metal Impact Sounds
+https://opengameart.org/content/metal-impact-sounds
+thud    https://opengameart.org/sites/default/files/thud3.wav
+chip    https://opengameart.org/sites/default/files/clink2.wav
+bell    https://opengameart.org/sites/default/files/bong1.wav
+
+EZduzziteh — Hurt Sound Effects
+https://opengameart.org/content/hurt-sound-effects
+gasp    https://opengameart.org/sites/default/files/hurt_01_0.mp3
+cry     https://opengameart.org/sites/default/files/hurt_03.mp3

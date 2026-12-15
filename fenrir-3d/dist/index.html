@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>寸界 · FENRIR 30M 实尺观测站</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23071018'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%2348e5ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="viewportShell">
+    <section id="actorView" hidden aria-label="行人动作预览">
+      <div><b>行人动作</b><button id="exitActor" class="pill-btn">返回游戏</button></div>
+      <div><select id="reaction" aria-label="选择求饶动作"></select>
+      <button id="actorRate" class="pill-btn" title="切换播放速度">1×</button></div>
+    </section>
+    <div id="underHUD" hidden>
+      <div id="lastSignal" hidden>
+        <div class="vitals"><b>07　/　信使</b><span id="pulseRead"></span></div>
+        <div id="lastWords" aria-live="polite"></div>
+      </div>
+      <span id="underLabel"></span>
+      <button type="button" class="pill-btn" id="underAudio">开声音</button>
+      <button type="button" class="pill-btn" id="underPause">暂停</button>
+      <button type="button" class="pill-btn" id="underExit">退出</button>
+    </div>
+    <canvas id="sceneCanvas" aria-label="芬里尔 · 30 米机甲街区"></canvas>
+
+    <section hidden id="arrival" aria-label="芬里尔降临">
+      <div id="arrivalTitle" aria-hidden="true"><b>寸界</b><span>FENRIR</span></div>
+      <div id="arrivalTools"><button type="button" class="pill-btn" id="skipArrival">跳过开场 ›</button></div>
+    </section>
+    <!-- Atmospheric scan vignette & 2D projected metric scale pins -->
+    <div class="vignette-overlay" aria-hidden="true"></div>
+    <div id="scalePins" class="scale-pins" aria-hidden="true"></div>
+
+    <section id="escapeHUD" hidden>
+      <div id="runNav"><b id="runArrow">↑</b><div><strong id="runAim">雨港 · 07</strong><small id="runStatus"></small></div></div>
+      <button id="runPause" aria-label="暂停">Ⅱ</button>
+      <div id="runPad"><button id="runDash">冲刺</button><progress id="runFuel" max="1" value="1" aria-label="耐力"></progress></div>
+      <div id="escapeSheet"><article>
+        <small>雨港调度台　 /　 信使 07</small>
+        <h2 id="runTitle">停电后，九十秒</h2>
+        <p id="runHelp">跟着箭头进入两处青色光圈，恢复供电，再赶到撤离口。躲进站棚能避开芬里尔的视线。</p>
+        <p>左手移动 · 右手环顾 · 按住冲刺<br>键盘 WASD · Shift 冲刺 · 空格暂停</p>
+        <button id="runGo">出发并开启声音</button><a href="?map=night">返回街区</a>
+      </article></div>
+    </section>
+    <section hidden id="night" aria-label="雨港短篇 · 借一盏灯">
+      <div class="nightTop">
+        <div class="nightTitle">
+          <strong id="station">借一盏灯</strong>
+          <span id="circuits" aria-label="供电进度"><i></i><i></i><i></i></span>
+        </div>
+        <button id="chime" aria-pressed="false">声音关</button>
+        <button id="nightPause" aria-pressed="false">暂停</button>
+        <button id="nightFull">全屏</button>
+        <a href="./" aria-label="退出短篇，返回自由模式">退出</a>
+      </div>
+      <button id="storyText" hidden>打开剧情字幕</button>
+      <div id="nightLine" aria-live="polite"></div>
+      <div class="nightDeck">
+        <div id="verdict" hidden>
+          <strong id="question"></strong>
+          <button id="choiceA" aria-keyshortcuts="1"></button>
+          <button id="choiceB" aria-keyshortcuts="2"></button>
+        </div>
+        <div id="lastLight" hidden>
+          <strong id="result"></strong>
+          <button id="returnWalk" aria-keyshortcuts="E"></button>
+          <a href="?story=blackout">重选</a><a id="toLights" href="?story=lights">借一盏灯</a>
+        </div>
+        <div id="lead">
+          <div><span id="meters"></span><strong id="direction"></strong></div>
+          <button id="autoWalk" aria-pressed="false">自动走</button>
+        </div>
+        <div id="tuneGame" hidden>
+          <div class="scoreLine">
+            <strong id="listenHint" role="status"></strong>
+            <div id="notes"><i></i><i></i><i></i><i></i></div>
+            <button id="again">重听</button>
+          </div>
+          <div id="keypad">
+            <button aria-keyshortcuts="1" aria-label="低音"><b>◆</b>低</button>
+            <button aria-keyshortcuts="2" aria-label="中音"><b>●</b>中</button>
+            <button aria-keyshortcuts="3" aria-label="高音"><b>▲</b>高</button>
+          </div>
+        </div>
+        <div id="nightEnd" hidden>
+          <strong>雨港复明</strong>
+          <button id="souvenir">保存星图</button>
+          <a href="?story=lights">再走一趟</a>
+        </div>
+      </div>
+    </section>
+    <div id="stick" aria-label="移动摇杆"><i></i></div>
+    <aside id="radio" aria-live="polite" hidden><b></b><span></span></aside>
+    <div id="huntStatus" hidden></div>
+    <div id="ward" role="status" hidden>07 · 护盾生效</div>
+    <div id="tip" role="status"></div>
+    <!-- Top minimal telemetry header -->
+    <header class="hud-top">
+      <div class="brand-cluster">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span class="brand-title">寸界 <strong>FENRIR</strong></span>
+        <span class="divider"></span>
+        <span id="telemetryReadout" class="telemetry">EYE 11.50m · 30.0m UNIT</span>
+      </div>
+
+      <div id="tools">
+        <button class="pill-btn" id="tune" aria-expanded="false" aria-controls="bodyPanel">调校</button>
+        <section id="bodyPanel" hidden aria-label="机体调校">
+          <div class="tuneHead"><b>机体调校</b><button class="done">完成</button></div>
+          <div class="profiles"></div>
+          <div class="sliders"></div>
+          <small>标准型 30 米 · 比例以标准型为基准 · 本机自动保存</small>
+        </section>
+        <button class="pill-btn" id="drive">驾驶</button>
+        <button class="pill-btn" id="walk" title="操控雨港信使，主角免伤">主角</button>
+        <button class="pill-btn" id="viewPerson" title="切换主角视角 · V">第一人称</button>
+        <button class="pill-btn" id="views" aria-expanded="false" aria-controls="panel">菜单 ▾</button>
+        <button class="pill-btn" id="full">全屏</button>
+        <section id="panel" hidden>
+          <button type="button" class="pill-btn" id="autoStart" aria-pressed="false">开局自动接管 · 关</button>
+          <a class="nightLink" href="?story=escape"><span>90 秒 · 第一人称</span>雨港逃生</a>
+          <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
+          <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
+          <button class="pill-btn" id="underStart" type="button">脚下视角 · 第一人称免伤</button>
+          <button class="pill-btn" id="lastStart" type="button">最后的信号 · 第一人称死亡结局</button>
+          <button id="replayArrival" type="button" class="pill-btn">重开并播放「降临」</button>
+          <label class="quality">场景<select id="place"><option value="avenue">晴昼大道</option><option value="night">雨夜街区</option><option value="day">晴昼广场</option></select></label>
+          <div class="preferences"><button id="captions" class="pill-btn" type="button">台词</button><button id="foley" class="pill-btn" type="button" aria-pressed="false">机械音 · 关</button>
+            <button class="pill-btn" id="speech" type="button" aria-pressed="false">中文配音 · 关</button>
+            <button class="pill-btn" id="crowdSound" type="button" aria-pressed="true" title="随机械音播放附近路人的短促反应">人声反应 · 开</button></div>
+          <label class="quality">芬里尔性格<select id="temper"><option value="bold">狂飙</option><option value="calm">冷静</option><option value="wry">戏谑</option></select></label>
+          <label class="quality">驾驶转向<select id="steering"><option value="classic">原速</option><option value="quick" selected>灵活 · 一步转向</option><option value="fast">快速</option></select></label>
+          <button class="pill-btn" id="rangeSwitch">切换远场 · 重新计分</button>
+          <button class="pill-btn" id="solarPreview" aria-pressed="false">日冕外观预览</button>
+          <button class="pill-btn" id="showActor">行人动作预览 · 求饶</button>
+          <button class="pill-btn" id="curb">主角 · 前往斑马线</button>
+          <button class="pill-btn" id="focusUnit">看向芬里尔</button>
+        <div class="btn-group" role="group" aria-label="机位尺度预设">
+          <button type="button" class="dock-btn cam-btn is-active" data-cam="wide">
+            <span class="btn-tag">30m</span>
+            <span>全景</span>
+          </button>
+          <button type="button" class="dock-btn cam-btn" data-cam="eye">
+            <span class="btn-tag">1.7m</span>
+            <span>人眼仰视</span>
+          </button>
+          <button type="button" class="dock-btn cam-btn" data-cam="low">
+            <span class="btn-tag">0.3m</span>
+            <span>贴地机位</span>
+          </button>
+          <button type="button" class="dock-btn cam-btn" data-cam="sole">
+            <span class="btn-tag">SOLE</span>
+            <span>足底特写</span>
+          </button>
+          <button type="button" class="dock-btn cam-btn" data-cam="leftLeg">左腿近景</button>
+          <button type="button" class="dock-btn cam-btn" data-cam="rightLeg">右腿近景</button>
+        </div>
+      <label class="quality">画质<select id="quality">
+        <option value="auto">自动调节</option><option value="0">流畅</option>
+        <option value="1">均衡</option><option value="2">精细</option>
+      </select></label>
+      <output id="perf">正在采样帧率…</output>
+
+      <output id="incidents" style="display:block;padding:9px 0;font-size:12px"></output>
+      <div class="repairs">
+        <output id="damageStats"></output>
+        <button class="pill-btn" id="repair">修复街区</button>
+      </div>
+      <a href="./assets/crew.txt" style="color:#95b5c7;font-size:11px" target="_blank" rel="noopener">Cesium Man · Cesium · CC BY 4.0 · 改编</a>
+      <div class="utility-cluster">
+        <button id="restart" type="button" class="pill-btn">重新开局</button>
+
+        <button id="marks" class="pill-btn" type="button">血迹</button>
+
+        <button id="toggleScaleBtn" type="button" class="pill-btn is-active" aria-pressed="true" title="显示或隐藏实尺参照物与标尺">
+          <span class="dot"></span>实尺参照
+        </button>
+        <button id="toggleRainBtn" type="button" class="pill-btn is-active" aria-pressed="true" title="开关雨幕与路面水花">
+          <span class="dot"></span>雨夜氛围
+        </button>
+        <button id="toggleReflectBtn" type="button" class="pill-btn is-active" aria-pressed="true" title="开关实时积水倒影（关闭可降低手机功耗与发热）">
+          <span class="dot"></span>水洼倒影
+        </button>
+        <button id="speedBtn" type="button" class="pill-btn" title="切换播放速率 (1.0x / 0.5x)">
+          1.0x
+        </button>
+      </div>
+        </section>
+      </div>
+    </header>
+
+    <!-- Minimal floating status toast / stomp readout -->
+    <div id="loadOverlay" class="load-overlay" role="status" aria-live="polite">
+      <div class="load-card">
+        <div class="load-title">FENRIR 30M · ASSET INITIALIZING</div>
+        <div class="load-bar"><div id="loadProgress" class="load-fill"></div></div>
+        <div id="loadText" class="load-sub">正在解码 Draco 网格与骨骼动作...</div>
+      </div>
+    </div>
+
+    <dialog id="photoReview" aria-labelledby="photoTitle">
+      <section><h2 id="photoTitle"></h2>
+        <img id="print" alt="芬里尔街头抓拍，可长按保存" hidden>
+        <div><strong id="photoResult"></strong>
+        <p id="photoScores"></p><p id="photoHelp"></p>
+        <footer><a id="savePrint" hidden>保存照片</a><button id="resumePhoto" autofocus>继续游戏</button></footer></div>
+      </section>
+    </dialog>
+    <!-- Bottom floating dock: Animation state switcher + Camera scale presets -->
+    <nav class="hud-dock" aria-label="动作与视角控制">
+      <div id="pulseBar">
+        <strong id="pulsePoints"></strong><b id="pulseStreak"></b>
+        <span id="pulseHint" role="status"></span>
+        <button id="resetPulse" title="在机体前方重新布置晶体，分数归零">重排</button>
+        <button id="stopPulse" title="退出攻击模式 · K">退出</button>
+        <i id="pulseClock"></i>
+      </div>
+      <div class="maneuvers">
+        <button class="pill-btn" data-cast="0" title="右手弧光 · Z">弧光<kbd>Z</kbd></button>
+        <button class="pill-btn" data-cast="1" title="左手飞星 · X">飞星<kbd>X</kbd></button>
+        <button class="pill-btn" data-cast="2" title="两颗晶体点亮后双臂共鸣 · C">共鸣<kbd>C</kbd></button>
+        <button class="pill-btn" id="solar" aria-keyshortcuts="R" disabled title="命中蓄能，满能按 R 过载 12 秒，得分翻倍">
+          <span>过载<kbd>R</kbd></span><small id="solarLabel">0%</small>
+        </button>
+        <button class="pill-btn" id="fun" aria-pressed="false" title="和平互动 · 再点关闭免伤">玩心</button>
+        <button class="pill-btn" id="hunt" aria-pressed="false">接管</button>
+        <button class="pill-btn" id="callUnit" title="开启免伤并呼叫芬里尔">呼叫</button>
+        <button class="pill-btn" data-motion="leap" id="leap" title="推杆选择方向，松杆原地跃起 · J">跃步</button>
+        <button class="pill-btn" id="sprint" aria-pressed="false">奔跑</button>
+
+        <button class="pill-btn" id="shutter" title="街头抓拍 · 拍齐四种回应">拍照</button>
+        <button class="pill-btn" data-motion="heavy">重踏</button>
+          <button class="pill-btn" id="more" aria-expanded="false" aria-controls="extras">更多</button>
+          <button type="button" class="pill-btn" id="compactToggle">操控</button>
+          <button id="pauseBtn" aria-label="暂停" type="button" class="dock-btn icon-only" title="暂停 / 继续动作" aria-pressed="false">
+            <span id="pauseGlyph">❚❚</span>
+          </button>
+      </div>
+      <div id="extras" hidden>
+        <div class="fields">
+          <button id="startPulse" class="pill-btn" title="星弦演练 · K">近场 · 星弦</button>
+          <button id="startEcho" class="pill-btn" title="远场回响 · L">远场 · 回响</button>
+        </div>
+        <div class="stamp-row" role="group" aria-label="手动踩踏力度与接地动作">
+          <span>力度</span>
+          <button data-force="0" aria-pressed="false" aria-label="轻踏" title="轻踏 · 1">轻</button>
+          <button data-force="1" aria-pressed="false" aria-label="中踏" title="中踏 · 2">中</button>
+          <button data-force="2" aria-pressed="true" aria-label="重踏" title="重踏 · 3">重</button>
+          <button data-motion="rage" title="同一落点连续四踏 · F" aria-keyshortcuts="F">暴怒</button>
+          <button data-motion="roll" title="落脚后向外碾压再回扭 · G">横碾</button>
+          <button data-motion="pull" title="落脚后沿地面向身后拖回 · B">后拖</button>
+        </div>
+      <div class="maneuvers"><button class="pill-btn" data-motion="heavy" id="walkHeavy">重踏</button><button class="pill-btn" id="tease" aria-pressed="false">戏弄</button><button class="pill-btn" id="patrol" aria-pressed="false">巡行</button><button class="pill-btn" data-motion="squat">屈膝</button>
+        <button class="pill-btn" data-motion="about" title="腾跃转身 180° · T" aria-keyshortcuts="T">掉头</button><button class="pill-btn" data-motion="double">双连踏</button><button class="pill-btn" data-motion="devour" title="拾取前方近处的路人 · H" aria-keyshortcuts="H">吞噬</button><button class="pill-btn" id="flair" title="依次表演欢呼、热身、打量和招手">耍帅</button></div>
+      <div class="scrub-track" title="拖动或点击预览动作帧">
+        <div id="scrubFill" class="scrub-fill"></div>
+        <input id="scrubRange" type="range" min="0" max="1" step="0.002" value="0" aria-label="动画进度条" />
+      </div>
+
+      <div class="dock-groups">
+        <div class="btn-group" role="group" aria-label="动作状态切换">
+          <button type="button" class="dock-btn anim-btn is-active" data-anim="Idle_Breathing">
+            <span class="btn-tag">01</span>
+            <span>待机</span>
+          </button>
+          <button type="button" class="dock-btn anim-btn" data-anim="Step_Stomp_SoleReveal">
+            <span class="btn-tag">02</span>
+            <span>抬脚踩踏</span>
+          </button>
+          <button type="button" class="dock-btn anim-btn" data-anim="Tail_Whip_Scan">
+            <span class="btn-tag">03</span>
+            <span>甩尾扫街</span>
+          </button>
+
+        </div>
+
+      </div>
+    </div>
+    </nav>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

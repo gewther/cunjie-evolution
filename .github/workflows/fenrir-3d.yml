@@ -1,0 +1,32 @@
+name: Fenrir 3D
+on:
+  pull_request:
+    paths: ['fenrir-3d/**', '.github/workflows/fenrir-3d.yml']
+  push:
+    branches: [main, feat/fenrir-rainport-escape]
+    paths: ['fenrir-3d/**', '.github/workflows/fenrir-3d.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: fenrir-3d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check modules and run all simulations
+        run: |
+          for file in dist/src/*.js; do node --check "$file"; done
+          for test in tests/*.mjs; do
+            echo "::group::$test"
+            node "$test"
+            echo "::endgroup::"
+          done

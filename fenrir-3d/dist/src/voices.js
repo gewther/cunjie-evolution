@@ -1,0 +1,42 @@
+// Only authored dialogue goes to a local Mandarin voice. Drop stale lines
+// instead of queuing speech across a change of scene or a pause.
+export function voices(button,temper,synth=globalThis.speechSynthesis){
+  let current=null,enabled=false,paused=false;
+  function stop(){
+    if(current){current=null;synth.cancel();}
+  }
+  function list(){
+    return synth?.getVoices().filter(v=>v.localService&&/^(zh|cmn)([-_]|$)/i.test(v.lang)&&
+      !/HK|YUE|MO$/i.test(v.lang)).sort((a,b)=>Number(/CN/i.test(b.lang))-Number(/CN/i.test(a.lang)))??[];
+  }
+  function sync(){
+    button.textContent=enabled?'中文配音 · 开':list().length?'中文配音 · 关':'无本机中文音色';
+    button.setAttribute('aria-pressed',String(enabled));
+  }
+  function speak(text,people=false,mood=""){
+    if(!enabled||paused||!text)return;
+    const options=list(),voice=options[people?1:0]??options[0];
+    if(!voice){enabled=false;stop();sync();return;}
+    stop();
+    const u=new SpeechSynthesisUtterance(text);
+    u.voice=voice;u.lang=voice.lang;
+    const style=people?[1.13,1.16]:({calm:[.97,.93],bold:[1.1,1.04],wry:[1.04,1.1]})[temper.value];
+    [u.rate,u.pitch]=({暴怒:[1.24,1.05],冷酷:[.88,.86],傲慢:[1.02,1.13]})[mood]??style;
+    u.volume=people?.73:.92;
+    u.onend=()=>{if(current===u)current=null;};
+    u.onerror=()=>{
+      if(current!==u)return;
+      current=null;enabled=false;sync();button.textContent='配音失败 · 重试';
+    };
+    current=u;synth.speak(u);
+  }
+  button.onclick=()=>{
+    enabled=!enabled&&!!list().length;
+    sync();
+    if(enabled)speak('驾驶员，听得见吗？芬里尔，在线。');
+    else stop();
+  };
+  synth?.addEventListener?.('voiceschanged',sync);
+  sync();
+  return {speak,stop,pause(value){paused=value;if(value)stop();}};
+}

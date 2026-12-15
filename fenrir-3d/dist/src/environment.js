@@ -1,0 +1,931 @@
+import {architecture} from './architecture.js';
+import {harbor} from './horizon.js';
+import {damage} from './damage.js';
+import {street,crossings} from './traffic.js';
+import {sightline} from './graphics.js';
+import {plazaScene} from './plaza.js';
+import {crowd} from './crowd.js';
+import {shopWindows,roadSurface,addBlocks,streetFronts} from './district.js';
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+
+/**
+ * Generates an offscreen procedural canvas texture helper.
+ */
+function makeCanvas(w, h, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  return c;
+}
+
+/**
+ * Soft radial glow sprite/decal texture for streetlamps & puddles.
+ */
+function createRadialGlowTexture(innerRgba, midRgba, outerRgba = 'rgba(0,0,0,0)') {
+  const canvas = makeCanvas(256, 256, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, w * 0.5);
+    g.addColorStop(0.0, innerRgba);
+    g.addColorStop(0.32, midRgba);
+    g.addColorStop(1.0, outerRgba);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Bakes a cool nocturnal city-sky IBL environment via PMREMGenerator (zero external HDR).
+ */
+export function createRainNightEnvironment(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x060e18);
+
+  const addPanel = (color, intensity, pos, rot, size) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color).multiplyScalar(intensity),
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]), mat);
+    mesh.position.set(...pos);
+    mesh.rotation.set(...rot);
+    envScene.add(mesh);
+  };
+
+  // Cool storm-sky zenith + front moonlight key card
+  addPanel(0x9fcfff, 2.4, [16, 36, 28], [Math.PI * 0.34, 0.3, 0], [34, 24]);
+  // Cyan city horizon rim from behind Fenrir
+  addPanel(0x2caee0, 1.9, [-14, 14, -34], [0, 0.25, 0], [42, 18]);
+  // Muted warm sodium streetlamp ground bounce from below
+  addPanel(0xffaa52, 0.9, [0, -14, 10], [-Math.PI * 0.5, 0, 0], [40, 40]);
+  // Cool ambient side fills
+  addPanel(0x173a55, 1.1, [-32, 12, 4], [0, Math.PI * 0.5, 0], [42, 22]);
+  addPanel(0x133048, 0.95, [32, 12, 4], [0, -Math.PI * 0.5, 0], [42, 22]);
+
+  const rt = pmrem.fromScene(envScene, 0.045);
+  pmrem.dispose();
+  return rt.texture;
+}
+
+/**
+ * Generates paired procedural wet-asphalt diffuse, puddle alpha, roughness & bump maps.
+ * Alpha drops in organic street puddles so the underlying planar Reflector shines through.
+ */
+function createWetRoadMaps() {
+  const size = 1024;
+  // Deterministic pseudo-random helper so puddles always align cleanly with foreground cameras
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const colorCanvas = makeCanvas(size, size, (ctx, w, h) => {
+    ctx.fillStyle = '#05080d';
+    ctx.fillRect(0, 0, w, h);
+
+    // Asphalt grain speckle (dark damp stone)
+    for (let i = 0; i < 24000; i++) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const v = Math.floor(7 + rand() * 14);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    // Tire wear darker longitudinal tracks along 4 lanes (X in [-11.5..+11.5] => 0.418..0.582)
+    for (const tx of [0.442, 0.478, 0.522, 0.558]) {
+      const g = ctx.createLinearGradient(w * (tx - 0.018), 0, w * (tx + 0.018), 0);
+      g.addColorStop(0, 'rgba(2,4,7,0)');
+      g.addColorStop(0.5, 'rgba(2,4,7,0.62)');
+      g.addColorStop(1, 'rgba(2,4,7,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(w * (tx - 0.022), 0, w * 0.044, h);
+    }
+
+    // Sidewalks left & right of 23m boulevard (|x| > 11.5m => 0.5 +/- 0.0821 => < 0.418 or > 0.582)
+    ctx.fillStyle = '#0d141e';
+    ctx.fillRect(0, 0, w * 0.418, h);
+    ctx.fillRect(w * 0.582, 0, w * 0.418, h);
+
+    // Sidewalk concrete tile grid
+    ctx.strokeStyle = 'rgba(3, 6, 10, 0.72)';
+    ctx.lineWidth = 1.5;
+    for (let g = 0; g < w; g += 14) {
+      if (g < w * 0.418 || g > w * 0.582) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0);
+        ctx.lineTo(g, h);
+        ctx.stroke();
+      }
+    }
+    for (let y = 0; y < h; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w * 0.418, y);
+      ctx.moveTo(w * 0.582, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Crisp Japanese road lane markings (white curb lines, lane dashes, warm center line)
+    ctx.fillStyle = 'rgba(180, 198, 214, 0.65)';
+    ctx.fillRect(w * 0.421, 0, 2.5, h);
+    ctx.fillRect(w * 0.579, 0, 2.5, h);
+
+    ctx.fillStyle = 'rgba(175, 195, 212, 0.48)';
+    for (let y = 16; y < h; y += 36) {
+      ctx.fillRect(w * 0.460, y, 2.0, 18);
+      ctx.fillRect(w * 0.540, y, 2.0, 18);
+    }
+
+    ctx.fillStyle = 'rgba(218, 172, 92, 0.68)';
+    ctx.fillRect(w * 0.498, 0, 1.8, h);
+    ctx.fillRect(w * 0.502, 0, 1.8, h);
+    // Paint follows the deformable surface, including the two stop lines.
+    ctx.fillStyle='#babfbc';
+    for(const z of crossings){
+      for(let x=-10;x<=10;x++)ctx.fillRect(w*(.5+(x-.26)/140),h*(.5+(z-1.7)/160),w*.52/140,h*3.4/160);
+      for(const side of [-1,1])ctx.fillRect(w*(.5+(side*5.5-5.3)/140),h*(.5+(z-side*2.75-.16)/160),w*10.6/140,h*.32/160);
+    }
+
+  });
+
+  // Puddle definitions in normalized road UV (centered around Fenrir z=0..+24m)
+  const puddles = [
+    [0.478, 0.538, 0.044, 0.056], // Directly in front-right of Fenrir foot (-X, +Z)
+    [0.522, 0.556, 0.038, 0.050], // Across crosswalk toward east lane
+    [0.468, 0.598, 0.048, 0.064], // Grazing foreground puddle for 0.3m ultra-low cam
+    [0.502, 0.514, 0.036, 0.042], // Under Fenrir center arch
+    [0.482, 0.468, 0.040, 0.048], // Behind heel
+    [0.536, 0.618, 0.036, 0.046], // Front east curb pool
+  ];
+
+  const drawPuddlesOn = (ctx, w, h, baseGray, puddleGray, softMult = 1.0) => {
+    ctx.fillStyle = `rgb(${baseGray},${baseGray},${baseGray})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Overall wet rain sheen streak noise
+    for (let i = 0; i < 36; i++) {
+      const px = w * (0.43 + rand() * 0.14);
+      const py = h * (0.25 + rand() * 0.55);
+      const r = 12 + rand() * 28;
+      const g = ctx.createRadialGradient(px, py, 2, px, py, r);
+      const mid = Math.round(baseGray * 0.65);
+      g.addColorStop(0, `rgba(${mid},${mid},${mid},0.65)`);
+      g.addColorStop(1, `rgba(${baseGray},${baseGray},${baseGray},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Deep hero puddles where planar reflection shines brightly
+    for (const [ux, uy, rx, ry] of puddles) {
+      ctx.save();
+      ctx.translate(ux * w, uy * h);
+      ctx.scale(1.0, ry / rx);
+      const rad = rx * w * softMult;
+      const g = ctx.createRadialGradient(0, 0, rad * 0.15, 0, 0, rad);
+      g.addColorStop(0.0, `rgb(${puddleGray},${puddleGray},${puddleGray})`);
+      g.addColorStop(0.62, `rgba(${puddleGray + 26},${puddleGray + 26},${puddleGray + 26},0.85)`);
+      g.addColorStop(1.0, `rgba(${baseGray},${baseGray},${baseGray},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+
+  // Alpha map: 246 nearly opaque black wet asphalt -> 46 low-alpha puddle window exposing dark Reflector
+  const alphaCanvas = makeCanvas(size, size, (ctx, w, h) => drawPuddlesOn(ctx, w, h, 246, 46, 1.0));
+  // Roughness map: 196 damp aggregate -> 14 glass-smooth puddle water
+  const roughCanvas = makeCanvas(size, size, (ctx, w, h) => drawPuddlesOn(ctx, w, h, 196, 14, 1.08));
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const alphaMap = new THREE.CanvasTexture(alphaCanvas);
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  function pooled(x,z){
+    const u=.5+x/140,v=.5+z/160;
+    return puddles.some(([cx,cy,rx,ry])=>((u-cx)/rx)**2+((v-cy)/ry)**2<1);
+  }
+  return { map, alphaMap, roughnessMap, pooled };
+}
+
+// An 8 x 8 grid of bays. Both atlases share the same architectural details.
+// Only the sky in the glass and the light inside each room change at night.
+function facadeTexture(day) {
+  let seed=517;
+  const rand=()=> (seed=seed*48271%2147483647)/2147483647;
+  const canvas=makeCanvas(512,512,ctx=>{
+    const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+    for(let r=0;r<8;r++)for(let i=0;i<8;i++){
+      const x=i*64,y=r*64;
+      const roll=rand(),blind=rand(),divider=rand()>.38?25:39;
+      const lit=!day&&roll<.31;
+      fill(day?'#80919a':'#1b3043',x,y,64,64);
+      fill(day?'#b3bdbd':'#394857',x,y,4,60);
+      fill('#10213188',x+4,y,3,60);
+      fill('#122131',x+8,y+4,54,46);
+      const glass=ctx.createLinearGradient(0,y+6,0,y+48);
+      const tones=lit?(roll<.21?['#ffe4aa','#c58355','#472d32']:['#b7e9ff','#488aa2','#202945'])
+        :day?['#9ec6d8','#51758b','#20384d']:['#1b354c','#102437','#070f1d'];
+      glass.addColorStop(0,tones[0]);glass.addColorStop(.52,tones[1]);glass.addColorStop(1,tones[2]);
+      fill(glass,x+10,y+6,50,42);
+      if(blind>.54){
+        const length=Math.floor((blind-.5)*54);
+        fill(lit?'#66382988':'#07193266',x+10,y+6,50,length);
+        for(let k=1;k<length;k+=3)fill('#f5e5cd44',x+10,y+6+k,50,1);
+      }
+      if(lit)fill('#fff4d6',x+15,y+8,38,2);
+      fill('#112435',x+divider,y+6,2,42);
+      fill('#142637',x+10,y+17,50,2);
+      fill('#e3f6ff88',x+10,y+19,50,1);
+      fill('#071625aa',x,y,64,6);
+      fill(day?'#bdc9cd':'#4d6272',x,y+50,64,2);
+      fill(day?'#3b5161':'#102030',x,y+52,64,7);
+      fill('#00000077',x,y+59,64,3);
+      if(i%3===1){
+        for(let k=0;k<8;k++)fill('#091b2a99',x+9+3*k,y+53,2,5);
+      }
+    }
+  });
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=2;
+  return map;
+}
+
+/**
+ * Builds a sleek 4.50m modern Japanese sedan with extruded fastback silhouette.
+ */
+function buildSedan(bodyHex = 0x1b2430, facingSign = 1) {
+  const car = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyHex,
+    metalness: 0.82,
+    roughness: 0.24,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x070f17,
+    metalness: 0.25,
+    roughness: 0.08,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0e1116, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b5, metalness: 0.88, roughness: 0.22 });
+
+  // Extrude 2D side silhouette along X (length 4.50m on Z, height 1.44m on Y)
+  const side = new THREE.Shape();
+  side.moveTo(-2.22, 0.22);
+  side.lineTo(2.18, 0.20);
+  side.quadraticCurveTo(2.26, 0.38, 2.20, 0.64);   // front bumper -> nose
+  side.lineTo(1.12, 0.82);                          // sloped hood
+  side.lineTo(0.42, 1.38);                          // raked windshield
+  side.lineTo(-0.78, 1.40);                         // roofline
+  side.lineTo(-1.74, 0.90);                         // fastback rear glass
+  side.lineTo(-2.18, 0.84);                         // short trunk lip
+  side.quadraticCurveTo(-2.26, 0.50, -2.22, 0.22);  // rear bumper
+
+  const bodyGeo = new THREE.ExtrudeGeometry(side, {
+    depth: 1.72,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  bodyGeo.translate(0, 0, -0.86);
+  bodyGeo.rotateY(-Math.PI * 0.5); // profile Z is forward (+Z = +x_shape)
+  const hull = new THREE.Mesh(bodyGeo, bodyMat);
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  hull.name='body';car.add(hull);
+
+  // Tinted upper greenhouse glass wrap
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.37, 1.92), glassMat);
+  cabin.position.set(0, 1.13, -0.22);
+  cabin.rotation.x = 0.03;
+  car.add(cabin);
+
+  // 4 wheels (radius 0.33m)
+  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18);
+  wheelGeo.rotateZ(Math.PI * 0.5);
+  const rimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 12);
+  rimGeo.rotateZ(Math.PI * 0.5);
+  for (const [wx, wz] of [[-0.84, 1.36], [0.84, 1.36], [-0.84, -1.36], [0.84, -1.36]]) {
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
+    tire.position.set(wx, 0.33, wz);
+    tire.castShadow = true;
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(wx, 0.33, wz);
+    car.add(tire, rim);
+  }
+
+  // Sleek LED headlights (+Z front) & full-width red taillight bar (-Z rear)
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b47 });
+  for (const lx of [-0.60, 0.60]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.04), headMat);
+    hl.position.set(lx, 0.56, 2.24);
+    hl.name='headlight';car.add(hl);
+  }
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 0.04), tailMat);
+  tailBar.position.set(0, 0.72, -2.24);
+  tailBar.name='tail';car.add(tailBar);
+
+  const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.97,4.62),
+    new THREE.MeshBasicMaterial({color:0x030912,transparent:true,opacity:.72,depthWrite:false}));
+  contact.rotation.x=-Math.PI*.5;contact.position.y=.022;
+  car.add(contact);
+  // Subtle projected headlight pool on tarmac
+  const beamTex = createRadialGlowTexture('rgba(255,232,188,0.42)', 'rgba(255,220,165,0.12)');
+  const beam = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 7.2),
+    new THREE.MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  beam.rotation.x = -Math.PI * 0.5;
+  beam.position.set(0, 0.018, 5.2);
+  beam.name='beam';car.add(beam);
+
+  if (facingSign < 0) car.rotation.y = Math.PI;
+  return car;
+}
+
+/**
+ * Builds a 6.0m tall Japanese urban streetlamp with glowing warm sodium halo & road pool.
+ */
+function buildStreetlamp(sideSign, glowTex) {
+  const lamp = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e2936, metalness: 0.85, roughness: 0.38 });
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 6.0, 10), poleMat);
+  pole.position.set(0, 3.0, 0);
+  pole.castShadow = true;
+  lamp.add(pole);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 0.09), poleMat);
+  arm.position.set(-sideSign * 0.82, 5.88, 0);
+  lamp.add(arm);
+
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.10, 0.24),
+    new THREE.MeshBasicMaterial({ color: 0xffcf88 }),
+  );
+  head.position.set(-sideSign * 1.56, 5.82, 0);
+  lamp.add(head);
+
+  const halo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xffba66,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  halo.scale.set(5.2, 5.2, 1);
+  halo.position.set(-sideSign * 1.56, 5.75, 0);
+  lamp.add(halo);
+
+  const floorPool = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 7.2),
+    new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffb15a,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  floorPool.rotation.x = -Math.PI * 0.5;
+  floorPool.position.set(-sideSign * 1.56, 0.015, 0);
+  lamp.add(floorPool);
+
+  return lamp;
+}
+
+/**
+ * Builds the 30.0m calibrated laser elevation gauge pole for instant scale verification.
+ */
+function buildHeightGauge() {
+  const gauge = new THREE.Group();
+  const cyanLineMat = new THREE.MeshBasicMaterial({
+    color: 0x48e5ff,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const amberTickMat = new THREE.MeshBasicMaterial({
+    color: 0xe8be74,
+    transparent: true,
+    opacity: 0.85,
+  });
+
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.05, 30.0, 0.05), cyanLineMat);
+  mast.position.set(0, 15.0, 0);
+  gauge.add(mast);
+
+  for (const h of [1.7, 4.5, 6.0, 12.0, 18.0, 24.0, 30.0]) {
+    const isMajor = h === 30.0 || h === 1.7 || h === 6.0;
+    const tick = new THREE.Mesh(
+      new THREE.BoxGeometry(isMajor ? 1.5 : 0.9, isMajor ? 0.09 : 0.05, 0.05),
+      h === 30.0 ? amberTickMat : cyanLineMat,
+    );
+    tick.position.set(-0.75, h, 0);
+    gauge.add(tick);
+  }
+  return gauge;
+}
+
+/**
+ * Populates the 3D rainy-night Japanese city scene, wet puddle reflector, rain particles, & ripples.
+ */
+export function buildRainyCityScene(scene, renderer) {
+  scene.background = new THREE.Color(0x060b12);
+  scene.fog = new THREE.FogExp2(0x071019, 0.0086);
+  scene.environment = createRainNightEnvironment(renderer);
+  scene.environmentIntensity = 0.66;
+
+  // Lighting rig
+  const hemi = new THREE.HemisphereLight(0x7fb4e8, 0x070d14, 0.56);
+  scene.add(hemi);
+
+  const moonKey = new THREE.DirectionalLight(0xd2ebff, 2.65);
+  moonKey.position.set(24, 46, 30);
+  moonKey.castShadow = true;
+  const shadowSize=navigator.maxTouchPoints||innerWidth<=780?1024:2048;
+  moonKey.shadow.mapSize.set(shadowSize,shadowSize);
+  moonKey.shadow.bias = -0.0005;
+  moonKey.shadow.normalBias = 0.035;
+  const sc = moonKey.shadow.camera;
+  sc.left = -26;
+  sc.right = 26;
+  sc.top = 36;
+  sc.bottom = -8;
+  sc.near = 8;
+  sc.far = 115;
+  scene.add(moonKey, moonKey.target);
+
+  const cyanRim = new THREE.DirectionalLight(0x48e5ff, 1.35);
+  cyanRim.position.set(-22, 24, -34);
+  scene.add(cyanRim);
+
+  // Focused chest reactor & warm sodium bounce point lights aligned to 23m avenue
+  const reactorLight = new THREE.PointLight(0x48e5ff, 16, 20, 1.5);
+  reactorLight.position.set(0, 19.6, 3.6);
+  scene.add(reactorLight);
+
+  const lampBounceLeft = new THREE.PointLight(0xffb45a, 34, 36, 1.5);
+  lampBounceLeft.position.set(-10.2, 5.8, 12.0);
+  const lampBounceRight = new THREE.PointLight(0xffb45a, 28, 36, 1.5);
+  lampBounceRight.position.set(10.2, 5.8, -6.0);
+  // Cool wet-puddle bounce fill illuminating raised sole vents, piston & golden toes from below
+  const soleBounceFill = new THREE.PointLight(0x8cd5f2, 24, 24, 1.35);
+  soleBounceFill.position.set(-3.4, 1.3, 8.2);
+  scene.add(lampBounceLeft, lampBounceRight, soleBounceFill);
+
+  // 1. Planar Reflector beneath wet asphalt puddles (capped lower on narrow mobile screens for smooth FPS)
+  const isTouchCompact = window.innerWidth <= 780 || (navigator.maxTouchPoints || 0) > 0;
+  const maxRef = isTouchCompact ? 512 : 1024;
+  const refW = Math.min(maxRef, Math.max(384, Math.floor(window.innerWidth * 0.6)));
+  const refH = Math.min(maxRef, Math.max(384, Math.floor(window.innerHeight * 0.6)));
+  const reflector = new Reflector(new THREE.PlaneGeometry(140, 160), {
+    clipBias: 0.003,
+    multisample:isTouchCompact?0:2,
+    textureWidth: refW,
+    textureHeight: refH,
+    color: 0x202d3b,
+  });
+  reflector.rotation.x = -Math.PI * 0.5;
+  reflector.position.y = -0.02;
+  // The reflective underlay must not clip recessed asphalt.
+  reflector.material.depthWrite=false;
+  scene.add(reflector);
+
+  // 2. Semi-transparent procedural wet asphalt top surface
+  const roadMaps = createWetRoadMaps();
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: roadMaps.map,
+    alphaMap: roadMaps.alphaMap,
+    roughnessMap: roadMaps.roughnessMap,
+    roughness: 0.72,
+    metalness: 0.05,
+    envMapIntensity: 0.45,
+    transparent: true,
+    opacity: 0.99,
+    depthWrite: true,
+  });
+  roadSurface(roadMat);
+  const roadTop = new THREE.Mesh(new THREE.PlaneGeometry(140, 160), roadMat);
+  roadTop.rotation.x = -Math.PI * 0.5;
+  roadTop.position.y = 0.0;
+  roadTop.receiveShadow = true;
+  scene.add(roadTop);
+
+  // Raised concrete curbs along widened 23m boulevard edges X = +/-11.55m
+  const curbs=[];
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0x161f29, roughness: 0.85 });
+  for (const sx of [-11.55, 11.55]) {
+    let start=-75;
+    for(const z of [...crossings,77]){
+      const end=z-2;
+      const curb=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,end-start),curbMat);
+      curb.position.set(sx,.09,(start+end)/2);
+      curb.receiveShadow=true;
+      curbs.push(curb);scene.add(curb);
+      start=z+2;
+    }
+  }
+
+  // City blocks & skyline framing Fenrir cleanly outside sidewalks (|X| >= 16m)
+  const blockers=[];
+  const cityGroup = new THREE.Group();
+  const atlases=[facadeTexture(false),facadeTexture(true)];
+  const walls=[];
+  const structure = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.74, metalness:.17 });
+
+  const bldgSpecs = [
+    [-24, -26, 13, 18.0, 18],
+    [-25, -4, 14, 15.5, 18],
+    [-24, 18, 12, 21.0, 16],
+    [24, -24, 13, 22.0, 18],
+    [24, -2, 13, 16.5, 17],
+    [25, 20, 14, 19.5, 18],
+    [-19, -56, 22, 27.0, 14],
+    [18, -58, 24, 24.0, 14],
+  ];
+  for (const [bx, bz, bw, bh, bd] of bldgSpecs) {
+    const maps=atlases.map(atlas=>{
+      const tex=atlas.clone();
+      tex.repeat.set(1,Math.round(bh/3.3)/8);
+      tex.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
+      return tex;
+    });
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: maps[0],
+      emissiveMap: maps[0],
+      emissive: new THREE.Color(0xf9e9d5),
+      emissiveIntensity: 0.26,
+      roughness: 0.84,
+    });
+    walls.push({wallMat,maps});
+    const index=walls.length-1;
+    const box=architecture(bldgSpecs[index],index);
+    const bldg=new THREE.Mesh(box,[wallMat,structure]);
+    bldg.name='Rainport • '+box.userData.type+' '+index;
+    walls[index].geometry=box;
+    bldg.position.set(bx, bh * 0.5, bz);
+    bldg.castShadow = true;
+    bldg.receiveShadow = true;
+    cityGroup.add(bldg);blockers.push(bldg);
+  }
+
+  // Distant elevated highway overpass viaduct (Z = -44m, deck height ~10.5m)
+  const viaductMat = new THREE.MeshStandardMaterial({ color: 0x131d29, roughness: 0.85 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(92, 1.4, 7.5), viaductMat);
+  deck.position.set(0, 10.6, -44);
+  cityGroup.add(deck);blockers.push(deck);
+  for (const px of [-24, -8, 8, 24]) {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.7, 10.2, 2.2), viaductMat);
+    pier.position.set(px, 5.1, -44);
+    cityGroup.add(pier);blockers.push(pier);
+  }
+  streetFronts(cityGroup,bldgSpecs);
+  shopWindows(cityGroup,bldgSpecs);
+  addBlocks(cityGroup,isTouchCompact).catch(error=>console.warn("District fallback",error));
+  scene.add(cityGroup);
+  // The district is static; animation stays on the mecha, pedestrians and particles.
+  cityGroup.updateMatrixWorld(true);
+  cityGroup.traverse(o=>{o.matrixAutoUpdate=false;});
+
+  // 3. Scale Reference Group (Streetlamps 6m, Sedans 4.5m, Pedestrians 1.7m, Elevation Mast 30m)
+  const scaleGroup = new THREE.Group();
+  const glowTex = createRadialGlowTexture('rgba(255,220,160,0.85)', 'rgba(255,175,85,0.28)');
+
+  for (const lz of [-22, -3, 21]) {
+    for (const sx of [-1, 1]) {
+      const lamp = buildStreetlamp(sx, glowTex);
+      lamp.name="lamp";lamp.position.set(sx * 11.7, 0, lz);
+      scaleGroup.add(lamp);
+    }
+  }
+
+  const sedanDark = buildSedan(0x1b2634, 1);
+  sedanDark.position.set(-9.4, 0, 7.4);
+  scaleGroup.add(sedanDark);
+
+  const sedanSilver = buildSedan(0x4b5867, -1);
+  sedanSilver.position.set(9.4, 0, 24.0);
+  scaleGroup.add(sedanSilver);
+
+  let rainNight=true;
+  const parked=[sedanDark,sedanSilver].map(car=>({
+    car,alarm:0,lamps:car.children.filter(o=>['tail','headlight'].includes(o.name))
+  }));
+  const streetLights=scaleGroup.children.filter(o=>o.name==='lamp');
+  let gust=0,gx=0,gz=0;
+  function contactCar(x,z,radius,tail=false){
+    if(!scaleGroup.visible)return false;
+    let alarm=false;
+    for(const p of parked){
+      const dx=Math.max(0,Math.abs(x-p.car.position.x)-.94);
+      const dz=Math.max(0,Math.abs(z-p.car.position.z)-2.2);
+      if(dx*dx+dz*dz>radius*radius)continue;
+      if(!p.alarm)alarm=true;
+      p.alarm=2.25;
+      p.car.scale.y=Math.min(p.car.scale.y,tail?.65:.23);
+    }
+    return alarm;
+  }
+  function air(x,z){gust=.32;gx=x;gz=z;}
+  function restoreStreet(){
+    for(const p of parked){p.car.scale.y=1;p.alarm=0;}
+    for(const l of streetLights){l.visible=true;l.userData.brownout=0;}
+    gust=0;
+  }
+  const traffic=street(scene,buildSedan(),isTouchCompact);
+  const pedestrians=crowd(scene,isTouchCompact);
+
+  const heightGauge = buildHeightGauge();
+  heightGauge.position.set(12.2, 0, 0.2);
+  scaleGroup.add(heightGauge);
+
+  scene.add(scaleGroup);
+
+  // 4. Rain system & puddle ripples (pooled for zero GC spikes)
+  const rainGroup = new THREE.Group();
+  const dropCount = 900;
+  let activeRain=dropCount;
+  const rainPos = new Float32Array(dropCount * 6);
+  const rainVel = new Float32Array(dropCount);
+  for (let i = 0; i < dropCount; i++) {
+    const rx = (Math.random() - 0.5) * 44;
+    const ry = Math.random() * 32;
+    const rz = (Math.random() - 0.5) * 44;
+    const len = 0.65 + Math.random() * 0.55;
+    rainPos[i * 6 + 0] = rx;
+    rainPos[i * 6 + 1] = ry;
+    rainPos[i * 6 + 2] = rz;
+    rainPos[i * 6 + 3] = rx - 0.06;
+    rainPos[i * 6 + 4] = ry + len;
+    rainPos[i * 6 + 5] = rz - 0.04;
+    rainVel[i] = 24 + Math.random() * 11;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainLines = new THREE.LineSegments(
+    rainGeo,
+    new THREE.LineBasicMaterial({ color: 0x99cfe8, transparent: true, opacity: 0.34, depthWrite: false }),
+  );
+  rainGroup.add(rainLines);
+
+  // Ambient tiny puddle ripples
+  const ambientRipples = [];
+  const rippleGeo = new THREE.RingGeometry(0.14, 0.19, 28);
+  rippleGeo.rotateX(-Math.PI * 0.5);
+  for (let i = 0; i < 16; i++) {
+    const mesh = new THREE.Mesh(
+      rippleGeo,
+      new THREE.MeshBasicMaterial({ color: 0x89cde8, transparent: true, opacity: 0, depthWrite: false }),
+    );
+    mesh.position.set((Math.random() - 0.5) * 14, 0.014, 2 + Math.random() * 20);
+    rainGroup.add(mesh);
+    ambientRipples.push({ mesh, age: Math.random() * 1.4, life: 1.0 + Math.random() * 0.5 });
+  }
+
+  // Heavy foot stomp shockwave rings (triggered on impact phase of Step_Stomp_SoleReveal)
+  const stompRings = [];
+  const stompGeo = new THREE.RingGeometry(0.98, 1.0, 48);
+  stompGeo.rotateX(-Math.PI * 0.5);
+  for (let i = 0; i < 4; i++) {
+    const mesh = new THREE.Mesh(
+      stompGeo,
+      new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x62e8ff : 0xdbf4ff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.visible = false;
+    scene.add(mesh);
+    stompRings.push({ mesh, age: 0, life: 1.1, maxRadius: 8.5, active: false });
+  }
+
+  scene.add(rainGroup);
+
+  function triggerStompWave(x = -2.2, z = 1.6, power = 1) {
+    traffic.shock(x,z,power);
+    if(power>=.7)for(const lamp of streetLights){
+      const d=Math.hypot(x-lamp.position.x,z-lamp.position.z);
+      if(d<25)lamp.userData.brownout=.35+.64*(1-d/25);
+    }
+    pedestrians.shock(x,z,power);
+    if(!rainGroup.visible||!roadMaps.pooled(x,z))return;
+    let spawned = 0;
+    for (const r of stompRings) {
+      if (!r.active) {
+        r.active = true;
+        r.age = -spawned * 0.09;
+        r.life = 1.05 + spawned * 0.15;
+        r.maxRadius = (3.7 + spawned * 1.25) * Math.sqrt(power);
+        r.mesh.position.set(x, 0.022, z);
+        r.mesh.scale.setScalar(0.6);
+        r.mesh.visible = true;
+        spawned++;
+        if (spawned >= 2) break;
+      }
+    }
+  }
+
+  function updateAtmosphere(dt, focusPoint) {
+    sky.update(dt);
+    gust=Math.max(0,gust-dt);
+    for(const lamp of streetLights){
+      const t=lamp.userData.brownout=Math.max(0,(lamp.userData.brownout||0)-dt);
+      const on=!t||t<.26&&t>.17;
+      for(let i=2;i<5;i++)lamp.children[i].visible=on&&(i===2||rainNight);
+    }
+    for(const p of parked){
+      p.alarm=Math.max(0,p.alarm-dt);
+      const blink=p.alarm&&Math.floor(p.alarm*5)%2;
+      for(const m of p.lamps)m.material.color.setHex(blink?0xff9900:m.name==='tail'?0xff3b47:0xffe4b8);
+    }
+    if (rainGroup.visible) {
+    // Center rain volume lightly around target focus so streaks fill low-angle & wide views alike
+    const cx = THREE.MathUtils.clamp(focusPoint.x, -10, 10);
+    const cz = THREE.MathUtils.clamp(focusPoint.z, -8, 16);
+    rainLines.position.set(cx, 0, cz);
+
+    const posAttr = rainGeo.getAttribute('position');
+    const arr = posAttr.array;
+    for (let i = 0; i < activeRain; i++) {
+      const idx = i * 6;
+      const fall = rainVel[i] * dt;
+      if(gust&&arr[idx+1]<4){
+        const x=arr[idx]+cx-gx,z=arr[idx+2]+cz-gz,d=x*x+z*z;
+        if(d<64){
+          const wind=(1-d/64)*gust*dt*28;
+          arr[idx]+=x*wind;arr[idx+2]+=z*wind;
+          arr[idx+3]+=x*wind*.87;arr[idx+5]+=z*wind*.87;
+        }
+      }
+      arr[idx + 1] -= fall;
+      arr[idx + 4] -= fall;
+      arr[idx + 0] -= fall * 0.05;
+      arr[idx + 3] -= fall * 0.05;
+      if (arr[idx + 1] < 0) {
+        const ny = 29 + Math.random() * 4;
+        const len = 0.7 + Math.random() * 0.5;
+        const rx = (Math.random() - 0.5) * 44;
+        const rz = (Math.random() - 0.5) * 44;
+        arr[idx + 0] = rx;
+        arr[idx + 1] = ny;
+        arr[idx + 2] = rz;
+        arr[idx + 3] = rx - 0.06;
+        arr[idx + 4] = ny + len;
+        arr[idx + 5] = rz - 0.04;
+      }
+    }
+    posAttr.clearUpdateRanges();posAttr.addUpdateRange(0,activeRain*6);
+    posAttr.needsUpdate = true;
+
+    for (const ar of ambientRipples) {
+      if(!ar.mesh.visible)continue;
+      ar.age += dt;
+      if (ar.age >= ar.life) {
+        ar.age = 0;
+        ar.mesh.position.set((Math.random() - 0.5) * 14, 0.014, 1.5 + Math.random() * 21);
+      }
+      const p = ar.age / ar.life;
+      ar.mesh.scale.setScalar(1.0 + p * 4.2);
+      ar.mesh.material.opacity = (1 - p) * 0.35;
+    }
+
+    }
+    for (const sr of stompRings) {
+      if (!sr.active) continue;
+      sr.age += dt;
+      if (sr.age < 0) {
+        sr.mesh.visible = false;
+        continue;
+      }
+      sr.mesh.visible = true;
+      const p = Math.min(1, sr.age / sr.life);
+      const ease = 1 - Math.pow(1 - p, 2.4);
+      sr.mesh.scale.setScalar(0.8 + ease * sr.maxRadius);
+      sr.mesh.material.opacity = (1 - p) * 0.28;
+      if (p >= 1) {
+        sr.active = false;
+        sr.mesh.visible = false;
+      }
+    }
+  }
+
+  function setReflectionEnabled(enabled) {
+    reflector.visible = enabled;
+    roadMat.transparent = enabled;
+    roadMat.opacity = enabled ? 0.99 : 1.0;
+    roadMat.alphaMap = enabled ? roadMaps.alphaMap : null;
+    roadMat.roughness = enabled ? 0.72 : 0.42;
+    roadMat.envMapIntensity = enabled ? 0.45 : 0.9;
+    roadMat.needsUpdate = true;
+  }
+
+  const plaza=plazaScene();scene.add(plaza);
+  const wear=damage(scene,roadTop,plaza.getObjectByName('tiles'),blockers.slice(0,6),
+    cityGroup.getObjectByName('Rainport • shopfronts'),isTouchCompact);
+  traffic.surface(wear.heightAt);pedestrians.surface(wear.heightAt);
+  const sky=harbor(scene);
+  function daylight(square,on=square){
+    rainNight=!on;
+    wear.map(square);
+    for(const r of stompRings){r.active=false;r.mesh.visible=false;}
+    plaza.visible=square;sky.setDay(on);
+    for(const {wallMat,maps} of walls){
+      wallMat.map=wallMat.emissiveMap=maps[on?1:0];
+      wallMat.emissive.setHex(on?0x26384b:0xf9e9d5);
+      wallMat.roughness=on?.54:.67;
+    }
+    traffic.map(square,!on);
+    pedestrians.map(square);
+    roadMat.emissive.setHex(on?0x303841:0);
+    for(const o of scaleGroup.children){
+      if(o.name==='lamp')o.children.forEach(child=>{if(child.material?.transparent)child.visible=!on;});
+    }
+    for(const car of [sedanDark,sedanSilver])car.getObjectByName('beam').visible=!on;
+    for(const o of [cityGroup,roadTop,...curbs])o.visible=!square;
+    for(const o of [lampBounceLeft,lampBounceRight,soleBounceFill])o.visible=!on;
+    hemi.color.setHex(on?0xd0edff:0x7fb4e8);
+    hemi.groundColor.setHex(on?0xbdb19f:0x070d14);
+    hemi.intensity=on?1.75:.56;
+    moonKey.color.setHex(on?0xfff0cd:0xd2ebff);
+    moonKey.intensity=on?3.05:2.65;
+    cyanRim.intensity=on?.33:1.35;
+    scene.fog.color.setHex(on?0xd4e4ee:0x071019);
+    sc.left=on?-52:-26;sc.right=-sc.left;sc.top=on?55:36;sc.bottom=on?-46:-8;
+    sc.near=on?.1:8;sc.far=on?155:115;sc.updateProjectionMatrix();
+    for(const r of stompRings){
+      r.mesh.material.color.setHex(on?0xa67a4c:0x92e8ff);
+      r.mesh.material.blending=on?THREE.NormalBlending:THREE.AdditiveBlending;
+    }
+  }
+  function setDetail(level){
+    for(const {geometry:g} of walls)g.setDrawRange(0,level===0?g.userData.low:g.index.count);
+    traffic.setDetail(level);
+    pedestrians.setDetail(level);
+    moonKey.castShadow=level!==0;
+    activeRain=[260,520,900][level];
+    rainGeo.setDrawRange(0,activeRain*2);
+    ambientRipples.forEach((r,i)=>r.mesh.visible=i<[4,9,16][level]);
+  }
+  return {
+    air,contactCar,restoreStreet,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
+    sightline:sightline(blockers.concat(streetLights,sedanDark,sedanSilver)),setDetail,daylight,pedestrians,traffic,wear,
+    // A pair of shops, street lamps and lit windows per district circuit.
+    circuit(index,power){
+      wear.circuit(index,power);
+      const z=[21,-3,-22][index];
+      for(const lamp of scaleGroup.children){
+        if(lamp.name!=='lamp'||lamp.position.z!==z)continue;
+        const [,,head,halo,pool]=lamp.children;
+        head.material.color.setHex(0xffcf88).multiplyScalar(.035+1.7*power);
+        halo.material.opacity=.87*power;
+        pool.material.opacity=.42*power;
+      }
+      [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity=65*power;
+    },
+    scaleGroup,
+    rainGroup,
+    reflector,
+    reactorLight,
+    setReflectionEnabled,
+    pooled:roadMaps.pooled,triggerStompWave,
+    updateAtmosphere,
+    scaleAnchors: [
+      { id: 'fenrir', label: '芬里尔', value: '30.0m', pos: new THREE.Vector3(0, 29.8, 0.4), isMecha: true },
+      { id: 'bldg', label: '住宅楼', value: '19.5m', pos: new THREE.Vector3(18.0, 19.6, 12.5), isMecha: false },
+      { id: 'lamp', label: '路灯', value: '6.0m', pos: new THREE.Vector3(-10.1, 6.1, -3.0), isMecha: false },
+      { id: 'car', label: '轿车', value: '4.5m', pos: new THREE.Vector3(-9.4, 1.9, 7.4), isMecha: false },
+      { id: 'ped', label: '行人', value: '1.70m', pos: pedestrians.anchor, isMecha: false },
+    ],
+  };
+}
