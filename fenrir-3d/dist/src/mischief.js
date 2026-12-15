@@ -35,12 +35,32 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     ['bow','好吧，今天的谢幕礼送你。'],
     ['pose','拍合照？往旁边站点，别被我的影子挡住了。']
   ];
+  // Only the current take can affect the next invitation. Never retain
+  // screenshots or camera references in the short-term memory.
+  let memory=null,take=0,gotShot=false,encore=false;
+  function rememberShot(gesture,result,book){
+    if(gesture.take!==take||!take)return;
+    if(!result.stamp){
+      if(gotShot)return '这次回应已经拍到了，刚才的成绩保留。';
+      if(gesture.retry)return '这次补拍结束，下次呼叫换个动作。';
+      memory={retry:true,act:gesture.act,left:30};
+      return '回到街头，等动作结束后点「补拍」。30 秒内再摆一次。';
+    }
+    gotShot=true;
+    memory={missing:book.missing,left:30};
+    if(book.fresh&&book.count===4)encore=true;
+    if(encore)return '四枚集齐！回到街头，看看七号的专属谢幕。';
+    if(book.missing.length)return '30 秒内再呼叫，芬里尔会优先摆出还缺的动作。';
+    return '四枚都在相册里了，可以继续刷新分数。';
+  }
   // Sample the courier without allocating per frame. A visit ends only
   // beyond the outer radius, so pacing along the edge cannot repeat a hello.
   let visitor=null,nearTime=0,still=0,px=0,pz=0,visited=false,visits=0;
   let cooldown=0,alarm=null;
   function observe(dt,position,origin,scale){
     if(dt<=0)return;
+    if(!position){memory=null;encore=false;}
+    else if(memory&&(memory.left-=dt)<=0)memory=null;
     cooldown=Math.max(0,cooldown-dt);
     if(alarm&&(alarm.life-=dt)<=0)alarm=null;
     if(!position||Math.hypot(position.x-origin.x,position.z-origin.z)>27*scale){
@@ -61,7 +81,8 @@ export function mischief(people,temper,wet,speak,random=Math.random){
   function call(root){
     if(caller)return;
     alarm=null;visited=true;cooldown=9;
-    caller={root};target=null;age=0;status='收到呼叫';
+    caller={root,plan:memory};memory=null;encore=false;
+    target=null;age=0;status='收到呼叫';
   }
   function dismiss(){
     if(caller){caller=null;age=0;status='找观众';}
@@ -87,17 +108,37 @@ export function mischief(people,temper,wet,speak,random=Math.random){
           forward:Math.abs(angle)>.45?0:Math.max(-1,Math.min(1,(distance-13*scale)/stride))};
       }
       if(braking)return {turn:0,forward:0};
-      const spectator=caller;
-      const [act,line]=responses[calls++%responses.length];
-      dismiss();status=['向你挥手','俯身倾听','鞠躬致意','合影留念'][(calls-1)%4];
+      const {plan,root}=caller, spectator={root};
+      let index=calls%responses.length;
+      if(plan?.retry)index=responses.findIndex(([id])=>id===plan.act);
+      else if(plan?.missing.length){
+        for(let offset=0;offset<responses.length;offset++){
+          const candidate=(index+offset)%responses.length;
+          if(plan.missing.includes(responses[candidate][0])){index=candidate;break;}
+        }
+      }
+      const [act,line]=responses[index];
+      if(!plan?.retry)calls=index+1;
+      dismiss();status=plan?.retry?'慢速补拍':['向你挥手','俯身倾听','鞠躬致意','合影留念'][index];
       const replies={
         wave:['七号！在这儿！','别跳啦，你那点身高差我看不出来。','收到收到，手放下来歇会儿。'],
         inspect:['靠近点，我听着呢。','又有悄悄话？','好，这回换我听。'],
         bow:['谢谢这位观众。','只给你一个人谢幕，够意思吧。','掌声呢，七号？'],
         pose:['你站我前面，正好。','这回记得把我也拍进去。','等下，给你留个位置。']
       };
-      speak(pick('call'+act,[line,...replies[act]]));
-      return {turn:0,forward:0,side:angle>0?0:1,gesture:{act,duration:4,spectator,personal:true}};
+      const retry=!!plan?.retry;
+      if(retry)speak(pick('retake',['刚才太快啦？这回我数到三。','等你，七号。手都举酸了。','行，再来一遍。耳朵也得拍进去啊。']));
+      else speak(pick('call'+act,[line,...replies[act]]));
+      gotShot=false;
+      return {turn:0,forward:0,side:angle>0?0:1,
+        gesture:{act,duration:retry?6:4,spectator,personal:true,retry,take:++take}};
+    }
+    if(encore&&!visitor)encore=false;
+    if(encore){
+      if(braking)return {turn:0,forward:0};
+      encore=false;cooldown=8;status='七号专属谢幕';
+      speak('四张都齐了？那这一下，送给摄影师。');
+      return {turn:0,forward:0,side:0,gesture:{act:'encore',duration:3.6}};
     }
     if(!cooldown){
       const greeting=visitor&&!visited&&(still>=.65||nearTime<.8&&!alarm);
@@ -182,5 +223,5 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     speak(lastLine);
     return {forward:0,turn:0,gesture:{act,duration:invitation?duration+.85:duration,spectator,invitation},side:angle>0?0:angle<0?1:turns%2};
   }
-  return {observe,hear,call,dismiss,get calling(){return !!caller;},peace:true,temper,decide,get status(){return status;},get marked(){return null;}};
+  return {observe,hear,call,dismiss,rememberShot,get retake(){return !!memory?.retry;},get calling(){return !!caller;},peace:true,temper,decide,get status(){return status;},get marked(){return null;}};
 }

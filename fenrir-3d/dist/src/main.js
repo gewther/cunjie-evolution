@@ -1211,7 +1211,7 @@ renderer.setAnimationLoop(() => {
     if(nav.pedestrian){
       if(refresh)photos.cue(motion.photoPose);
       const busy=brain?.calling||motion.responding;
-      const label=busy?(motion.responding?'回应中':'已呼叫'):'呼叫';
+      const label=busy?(motion.responding?'回应中':'已呼叫'):brain?.retake?'补拍':'呼叫';
       if(callBtn.textContent!==label)callBtn.textContent=label;
       if(callBtn.disabled!==(busy||state.paused))callBtn.disabled=busy||state.paused;
     }
@@ -1384,7 +1384,7 @@ renderer.setAnimationLoop(() => {
   story?.render(effectDt);
   renderer.render(scene, camera);
   story?.capture();
-  if(photos.pending)photos.capture(motion?.photoPose);
+  if(photos.pending)photos.capture(motion?.photoPose,brain);
 });
 
 // Expose verification hooks cleanly for debugging & automated checks

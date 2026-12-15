@@ -437,6 +437,26 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const w=ease(t/.28)*(1-ease((t-.69)/.31));
     const beat=Math.sin(t*Math.PI*6);
     const axis=lateral.clone().applyQuaternion(root.quaternion);
+    if(act==='encore'){
+      // Open both arms, dip into a bow, then flick one wrist on the rise.
+      const spread=ease(t/.22)*(1-ease((t-.31)/.27));
+      const dip=ease((t-.27)/.25)*(1-ease((t-.59)/.26));
+      const salute=ease((t-.63)/.17)*(1-ease((t-.86)/.14));
+      pelvis.position.y-=1.35*dip;
+      chest.rotateX(.62*dip);
+      head.rotateX(.21*w);
+      head.rotateZ(.18*salute);
+      tail.rotateZ(.36*beat*w);
+      for(const l of legs){
+        l.arm.rotateZ(Math.sign(l.home.x)*.86*spread);
+        pitchBone(l.arm,axis,.36*dip-(l===p.leg?1.25*salute:0));
+        pitchBone(l.forearm,axis,-.58*spread-(l===p.leg?1.42*salute:0));
+      }
+      p.leg.forearm.rotateZ(.48*Math.sin(t*32)*salute);
+      fitReach();
+      for(const l of legs)plant(l,l.contact,root);
+      return;
+    }
     if(act==='notice'){
       const {style,angle}=p.gesture;
       const startle=style==='alarm',quiet=style==='calm',wave=style==='wry';
@@ -1019,7 +1039,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     get braking(){return !!phase?.brake;},
     get photoPose(){
       if(!phase?.gesture?.personal)return null;
-      return {act:phase.gesture.act,t:phase.time/phase.duration};
+      const {act,take,retry}=phase.gesture;
+      return {act,take,retry,t:phase.time/phase.duration};
     },get responding(){return !!phase?.gesture?.personal;},get supportFoot(){return legs[phase?.leg===legs[0]?1:0].foot;},get running(){return !!phase?.sprint;},get grinding(){return !!phase?.grind&&phase.progress<1;},get raisedFoot(){return phase?.kind==='heavy'?phase.leg.foot:null;},command(kind,level=2,input={}){
       if(kind==='devour'){
         if(input.crowd&&!phase?.devour)queued=[{kind,stroke:kind,crowd:input.crowd,notify:input.notify,finish:input.finish}];
