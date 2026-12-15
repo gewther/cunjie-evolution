@@ -392,6 +392,7 @@ const funBtn=document.getElementById('fun');
 function carAlarm(point,gain){
   sound(listener(camera,point),gain,{cue:'alarm'});
   brain?.hear?.(point);
+  if(brain&&!brain.peace&&!brain.playful)radio.streetLine(brain.temper,['hear_alarm']);
 }
 function makeBrain(playful){
   if(crowd.peace)return mischief(crowd.people,temper.value,()=>env.rainGroup.visible,line=>radio.quip(line));
@@ -445,7 +446,9 @@ function hunting(enabled,playful=false){
   teaseBtn.setAttribute('aria-pressed',String(enabled&&playful));
   teaseBtn.textContent=crowd.peace?'逗趣':enabled&&playful?'停止':'戏弄';
   if(enabled){prepare();patrol(false);soleCamera=false;}
-  if(enabled&&!playful)radio.intent(temper.value,'接管');
+  if(enabled&&!playful){
+    if(!radio.streetLine(temper.value,['takeover_start'],true))radio.intent(temper.value,'接管');
+  }
   else if(Boolean(brain)!==enabled)radio.control(enabled);
   brain=enabled?makeBrain(playful):null;
   huntBtn.setAttribute('aria-pressed',String(enabled&&!playful));
@@ -455,7 +458,12 @@ function hunting(enabled,playful=false){
   marker.visible=false;
 }
 const viewer=viewerControls(query,()=>hunting(true));
-huntBtn.onclick=()=>hunting(!brain||brain.playful);
+huntBtn.onclick=()=>{
+  const stop=brain&&!brain.playful&&!brain.peace;
+  const busy=motion?.busy;
+  hunting(!brain||brain.playful);
+  if(stop)radio.streetLine(temper.value,busy?['action_interrupted','takeover_end']:['takeover_end'],true);
+};
 teaseBtn.onclick=()=>{
   if(crowd.peace){
     if(!brain)hunting(true);
@@ -1232,7 +1240,21 @@ renderer.setAnimationLoop(() => {
       if(beat!==lastBeat){if(!taunt)radio.scene(beat);lastBeat=beat;}
       if(!brain.playful&&lastIntent!==brain.status){
         lastIntent=brain.status;
-        if(!taunt)radio.intent(brain.temper,lastIntent);
+        if(!taunt){
+          radio.intent(brain.temper,lastIntent);
+          const events=[];
+          if(lastIntent==='巡视')events.push('bored_patrol');
+          if(lastIntent==='收步'&&brain.marked)events.push('first_notice');
+          if(lastIntent==='冲锋'&&brain.marked?.panic>0)events.push('spotted_fleeing');
+          if(['巡视','跨步','转向'].includes(lastIntent)&&!state.plaza){
+            if(env.rainGroup.visible)events.push('rain');
+            if(env.reflector.visible)events.push('admire_reflection');
+            if(env.traffic.flow.phase==='stop')events.push('observe_traffic_light');
+            if(env.traffic.flow.cars.some(c=>Math.hypot(c.x-unit.position.x,c.z-unit.position.z)<12))events.push('observe_car');
+            events.push('observe_building','scale_reflection','monologue','sudden_idea');
+          }
+          if(events.length)radio.streetLine(brain.temper,events);
+        }
       }
       const target=brain.marked;
       marker.visible=!target?.locked&&!!target&&!target.dead;

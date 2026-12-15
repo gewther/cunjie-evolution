@@ -1,7 +1,9 @@
+import {streetDeck} from './streetDeck.js';
 import lines,{banter} from './corpus.js';
 
 export function dialogue(voice){
   const panel=document.getElementById('radio'),btn=document.getElementById('captions');
+  const deck=streetDeck();
   let peace=false;
   let enabled=true,returning=false,clock=0,until=0,quiet=0,high=false,steps=0,last=-10,entered=false;
   let chatterAt=0,lastCrossing=null,lastIntent=null;
@@ -137,6 +139,18 @@ export function dialogue(voice){
       panel.querySelector('span').textContent=line;
       voice.speak(line,panel.dataset.source==='people');
       until=clock+3.1;panel.hidden=false;
+    },
+    streetLine(temper,events,direct=false){
+      if(!enabled||peace||(!direct&&(clock<until+.6||clock<hold||mood==='暴怒')))return false;
+      const entry=deck(temper,events,clock,direct);
+      if(!entry)return false;
+      panel.dataset.source='mind';
+      panel.querySelector('b').textContent='芬里尔';
+      panel.querySelector('span').textContent=entry.text;
+      panel.hidden=false;quiet=clock;
+      hold=until=clock+Math.max(2.6,entry.text.length*.16);
+      voice.speak(entry.text,false,({cold:'冷酷',arrogant:'傲慢',rage:'暴怒'})[entry.emotion]);
+      return true;
     },
     taunt(temper,line){
       if(peace||!enabled||!line)return;
