@@ -1,3 +1,4 @@
+import {beat,strikes,release as tossTime} from './finale.js';
 import {levels,full,fury} from './stamps.js';
 import {flair} from './flair.js';
 import * as T from 'three';
@@ -697,6 +698,44 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       for(const l of legs)impact(l.foot,.72,'leap');
     }
   }
+  function finishSignal(p){
+    const v=p.under,a=p.time,leg=p.leg,other=legs.find(l=>l!==leg);
+    const {dir,travel}=v,axis=lateral.clone().applyQuaternion(root.quaternion);
+    const rise=ease((a-8.62)/1.2),flick=ease((a-9.46)/.44);
+    const down=ease((a-9.9)/.89),step=ease((a-11)/1.25);
+    const coil=beat(a),stride=ease((a-10.45)/2.05);
+    const hook=rise*(1-down);
+    v.lift=coil.lift;
+    root.position.copy(p.from).addScaledVector(dir,travel*stride);
+    other.pos.copy(v.support).addScaledVector(dir,travel*step);
+    other.pos.y+=scale*1.55*Math.sin(Math.PI*step);
+    leg.pos.copy(p.origin).addScaledVector(dir,p.stamp.land*scale*(shape.leg||1)
+      +scale*(-2.44*ease((a-8.2)/.55)+1.1*flick+1.34*down)+travel*ease((a-12.3)/1.01));
+    leg.pos.y+=scale*(4.05*hook+coil.lift);
+    leg.orientation.copy(p.finalFacing).premultiply(new Q().setFromAxisAngle(axis,-.37*hook-.026*coil.lift));
+    pitchBone(leg.toes,axis,-.24*hook);
+    const weight=coil.lift*.1+hook*.56;
+    pelvis.position.y-=.77*coil.brace+.29*Math.sin(Math.PI*step);
+    pelvis.position.x-=p.sign*(weight*.85-.47*Math.sin(Math.PI*step));
+    head.rotateX(.34);
+    chest.rotateX(.13+.29*coil.brace-.15*weight);
+    chest.rotateY(.16*p.sign*weight);
+    tail.rotateZ(-.31*p.sign*weight);
+    tail.rotateX(-.33*weight);
+    for(const l of legs){
+      pitchBone(l.arm,axis,(l===leg?1:-1)*(.44*weight-.19*coil.brace));
+      pitchBone(l.forearm,axis,-.34*weight);
+    }
+    fitReach();
+    for(const l of legs)plant(l,l.contact,root,l===leg?.18*weight*p.sign:0);
+    leg.toes.getWorldPosition(v.tip);
+    v.tip.addScaledVector(dir,scale*(shape.foot||1)*1.35);
+    if(a<=tossTime+1e-8){v.throwFrom.copy(v.tip);v.throwFrom.y+=.16;}
+    if(a>=strikes[v.hits]-1e-9){
+      v.hits++;
+      impact(leg.foot,.85+.12*v.hits,'under');
+    }
+  }
   function pose(p,t){
     const {leg,sign,kind,stamp}=p;
     const heavy=kind==='heavy',squat=kind==='squat',walking=!heavy&&!squat;
@@ -935,7 +974,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(p.kind==='about'&&!p.hit)until=p.duration*.77;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
-      if(p.under&&!p.hit)until=p.under.fatal?15.5:5.25;
+      if(p.under&&!p.hit)until=p.under.fatal?7.75:5.25;
+      else if(p.under?.fatal)until=p.time<tossTime-1e-9?tossTime:(strikes[p.under.hits]??p.duration);
       if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
@@ -960,7 +1000,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
       if(p.under){
         // Run the actual lift in reverse to clear the observer before retraction.
-        const a=p.under.elapsed=p.time;
+        p.under.elapsed=p.time;
+        const a=p.under.fatal?Math.min(15.5,p.time*2):p.time;
         // Hold overhead, descend to a second hesitation, then settle.
         const s=!p.under.fatal?a:a<3?1.85*a/3:a<5?1.85:
           a<11?1.85+2.15*(a-5)/6:a<12?4:
@@ -983,7 +1024,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const acc=.5*travel*travel;
         root.position.copy(p.from).addScaledVector(p.initial,travel-acc).addScaledVector(p.delta,acc);
         root.rotation.y=p.yaw+p.spin*(travel-acc)+p.omega*acc;
-        if(p.devour)pickup(p);
+        if(p.under?.fatal&&p.time>8.2)finishSignal(p);
+        else if(p.devour)pickup(p);
         else if(p.kind==='pulse')pulse(p,t,input);
         else if(p.kind==='leap')leap(p);
         else if(p.gesture&&p.gesture.act!=='splash')perform(p,t);
@@ -1056,6 +1098,19 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         if(!clear(point.x,point.z)||land*length<3.8*width)continue;
         next=index;
         const under={fatal,elapsed:0,point,yaw,time:0,foot:leg.foot,ankle:leg.home.y};
+        if(fatal){
+          let travel=5.6*scale;
+          const landing=point.clone();
+          while(travel>.25*scale){
+            landing.copy(point).addScaledVector(dir,travel);
+            if(clear(landing.x,landing.z))break;
+            travel*=.75;
+          }
+          if(travel<=.25*scale)continue;
+          landing.y=(heightAt?.(landing.x,landing.z)||0)+.23;
+          Object.assign(under,{side:Math.sign(leg.home.x),dir,travel,landing,hits:0,lift:0,
+            start:root.position.clone(),support:legs[1-index].pos.clone(),actorPos:new V(),throwFrom:new V(),tip:new V()});
+        }
         queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,toe:.32}});
         return under;
       }
