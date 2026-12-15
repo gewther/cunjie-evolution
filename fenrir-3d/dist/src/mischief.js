@@ -35,8 +35,32 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     ['bow','好吧，今天的谢幕礼送你。'],
     ['pose','拍合照？往旁边站点，别被我的影子挡住了。']
   ];
+  // Sample the courier without allocating per frame. A visit ends only
+  // beyond the outer radius, so pacing along the edge cannot repeat a hello.
+  let visitor=null,nearTime=0,still=0,px=0,pz=0,visited=false,visits=0;
+  let cooldown=0,alarm=null;
+  function observe(dt,position,origin,scale){
+    if(dt<=0)return;
+    cooldown=Math.max(0,cooldown-dt);
+    if(alarm&&(alarm.life-=dt)<=0)alarm=null;
+    if(!position||Math.hypot(position.x-origin.x,position.z-origin.z)>27*scale){
+      visitor=null;nearTime=still=0;visited=false;
+      return;
+    }
+    nearTime+=dt;
+    if(caller){visited=true;return;}
+    if(!visitor||Math.hypot(position.x-px,position.z-pz)>.32){
+      px=position.x;pz=position.z;still=0;
+    }else still+=dt;
+    visitor=position;
+  }
+  function hear(point){
+    if(caller||cooldown||alarm)return;
+    alarm={x:point.x,z:point.z,life:3.5};
+  }
   function call(root){
     if(caller)return;
+    alarm=null;visited=true;cooldown=9;
     caller={root};target=null;age=0;status='收到呼叫';
   }
   function dismiss(){
@@ -74,6 +98,33 @@ export function mischief(people,temper,wet,speak,random=Math.random){
       };
       speak(pick('call'+act,[line,...replies[act]]));
       return {turn:0,forward:0,side:angle>0?0:1,gesture:{act,duration:4,spectator,personal:true}};
+    }
+    if(!cooldown){
+      const greeting=visitor&&!visited&&(still>=.65||nearTime<.8&&!alarm);
+      const point=greeting?visitor:alarm;
+      if(point){
+        const dx=point.x-origin.x,dz=point.z-origin.z;
+        const angle=Math.atan2(dx*cos-dz*sin,dx*sin+dz*cos);
+        const distance=Math.hypot(dx,dz)/scale;
+        if(!greeting||(distance>=5&&distance<=22&&Math.abs(angle)<1.46)){
+          if(braking||(greeting&&still<.65))return {forward:0,turn:0};
+          alarm=null;cooldown=10;
+          // Look where the sound came from, never track a departing visitor.
+          const style=greeting?temper:'alarm';
+          const [label,duration,lines]={
+            bold:['点头招呼',1.42,['七号，跟得上吗？','嘿，七号！看我这边。']],
+            calm:['俯身问候',2.35,['七号，歇一会儿？我等你。','你站那儿就好，我低点头。']],
+            wry:['偷偷招手',2.08,['嘘，七号。咱俩假装没见过。','看见你了。刚才那下不算，我重来。']],
+            alarm:['循声回望',1.72,['……刚才是谁碰的？好吧，是我。','嘘，小点声。我已经听见啦。']]
+          }[style];
+          status=label;
+          if(greeting)visited=true;
+          if(greeting&&visits++%2===1)speak(pick('return',['又绕回来了？给你留着位置呢。','七号，我就知道你还会回来。']));
+          else speak(pick(style,lines));
+          return {forward:0,turn:0,side:angle>=0?0:1,
+            gesture:{act:'notice',style,angle,duration}};
+        }
+      }
     }
     if(!target||target.dead||target.locked||age>=6){
       target=null;age=0;
@@ -131,5 +182,5 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     speak(lastLine);
     return {forward:0,turn:0,gesture:{act,duration:invitation?duration+.85:duration,spectator,invitation},side:angle>0?0:angle<0?1:turns%2};
   }
-  return {call,dismiss,get calling(){return !!caller;},peace:true,temper,decide,get status(){return status;},get marked(){return null;}};
+  return {observe,hear,call,dismiss,get calling(){return !!caller;},peace:true,temper,decide,get status(){return status;},get marked(){return null;}};
 }

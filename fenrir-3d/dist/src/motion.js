@@ -437,6 +437,30 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const w=ease(t/.28)*(1-ease((t-.69)/.31));
     const beat=Math.sin(t*Math.PI*6);
     const axis=lateral.clone().applyQuaternion(root.quaternion);
+    if(act==='notice'){
+      const {style,angle}=p.gesture;
+      const startle=style==='alarm',quiet=style==='calm',wave=style==='wry';
+      const glance=ease(t/.18)*(1-ease((t-.6)/.4));
+      const follow=ease((t-.09)/.29)*(1-ease((t-.62)/.38));
+      const nod=ease((t-.22)/.18)*(1-ease((t-.4)/.22));
+      const yaw=clamp(angle,-1.32,1.32);
+      head.rotateY(.68*yaw*glance);
+      head.rotateX((startle?.43:.31)*glance+(quiet?.12:.25)*nod);
+      head.rotateZ(p.sign*(wave?.24:startle?.17:.06)*w);
+      chest.rotateY(.32*yaw*follow);
+      chest.rotateX((quiet?.32:.08)*follow);
+      pelvis.position.y-=(quiet?1.45:.25)*follow;
+      tail.rotateZ(-p.sign*.3*follow);
+      if(wave||startle){
+        const hand=ease((t-.14)/.2)*(1-ease((t-.64)/.26));
+        pitchBone(p.leg.arm,axis,(wave?-1.12:-.36)*hand);
+        pitchBone(p.leg.forearm,axis,-1.3*hand);
+        p.leg.forearm.rotateZ((wave?.48*beat:.28)*hand);
+      }
+      fitReach();
+      for(const l of legs)plant(l,l.contact,root);
+      return;
+    }
     if(act==='scan'||act==='listen'||act==='breathe'){
       const look=ease(t/.22)*(1-ease((t-.56)/.44));
       const lag=ease((t-.12)/.31)*(1-ease((t-.64)/.36));
