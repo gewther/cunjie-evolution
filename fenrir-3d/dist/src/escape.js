@@ -5,7 +5,7 @@ export function escapeRun(side=1){
   const stops=[{x:13.6*side,z:15},{x:-13.6*side,z:-6},{x:13.6*side,z:-28}];
   const player={x:-12*side,z:31},last={x:0,z:0};
   const patrol=[{x:2,z:19},{x:-4,z:2},{x:4,z:-22},{x:-3,z:4}];
-  let waypoint=0,search=0,spent=false,seen=0;
+  let waypoint=0,search=0,spent=false,seen=0,investigated=false;
   const run={
     start:{...player},player,stops,index:0,time:90,energy:1,sprint:false,visible:false,
     cover:false,danger:0,result:'',locked:true,manual(){},
@@ -27,7 +27,10 @@ export function escapeRun(side=1){
       const d=range(pos,player);
       const front=((player.x-pos.x)*Math.sin(yaw)+(player.z-pos.z)*Math.cos(yaw))/Math.max(.01,d);
       this.visible=!this.cover&&d<32&&(front>.28||d<10);
-      if(this.visible){Object.assign(last,player);search=3.8;}
+      if(this.visible){
+        if(!search)investigated=false;
+        Object.assign(last,player);search=3.8;
+      }
       else search=Math.max(0,search-dt);
       const close=this.visible&&d<8.6&&front>.45;
       seen=close?seen+dt:0;
@@ -43,6 +46,11 @@ export function escapeRun(side=1){
       const dx=clamp(dest.x,-8,8)-pos.x,dz=dest.z-pos.z;
       const diff=Math.atan2(dx,dz)-yaw;
       const angle=Math.atan2(Math.sin(diff),Math.cos(diff));
+      // One curious glance at the last known position per pursuit.
+      if(search>1.4&&search<3.35&&!investigated&&!braking&&Math.hypot(dx,dz)<6){
+        investigated=true;
+        return {forward:0,turn:0,side:angle<0?0:1,gesture:{act:'listen',duration:1.35}};
+      }
       if(Math.abs(angle)<.55&&Math.hypot(dx,dz)<(search?5:2))return {forward:0,turn:0};
       return steer(angle,braking,1,!!(this.visible&&range(player,pos)>13));
     }
@@ -66,18 +74,19 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
   const restart=()=>location.reload();
   function pause(){
     if(!started||run.result)return;
-    release();run.locked=true;sheet.hidden=false;
+    nav.resetInput();release();run.locked=true;sheet.hidden=false;
     el('runTitle').textContent='撤离暂停';go.textContent='继续';
   }
   el('runPause').onclick=pause;
   go.onclick=()=>{
     if(run.result)return restart();
     if(!started&&audio.getAttribute('aria-pressed')!=='true')audio.click();
-    started=true;run.locked=false;sheet.hidden=true;
+    nav.resetInput();started=true;run.locked=false;sheet.hidden=true;
     go.blur?.();
   };
   window.addEventListener('blur',pause);
-  window.addEventListener('orientationchange',release);
+  for(const type of ['orientationchange','resize','pagehide'])window.addEventListener(type,release);
+  document.addEventListener('fullscreenchange',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('keydown',e=>{
     if(run.result==='caught'||e.repeat||e.target.matches?.('button,a'))return;
@@ -120,7 +129,7 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
       });
     }
     if(run.result){
-      release();
+      nav.resetInput();release();
       if(run.result==='caught'){
         el('viewportShell').classList.remove('escaping');
         hud.hidden=true;onCaught();return;
@@ -143,4 +152,16 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
     hud.style.setProperty('--risk',(run.danger*.76).toFixed(2));
   }
   return {run,tick};
+}
+
+// Sample the clock on every callback, even while skipping GPU work.
+export function sheetFrameGate(){
+  let remaining=0;
+  return (locked,dt)=>{
+    if(!locked){remaining=0;return true;}
+    remaining-=dt;
+    if(remaining>1e-7)return false;
+    remaining=1/12;
+    return true;
+  };
 }

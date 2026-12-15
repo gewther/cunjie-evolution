@@ -1,4 +1,4 @@
-import {escapeGame} from './escape.js';
+import {escapeGame,sheetFrameGate} from './escape.js';
 import {viewerControls} from './controls.js';
 import {frameUnder} from './under.js';
 import {fitJaw} from './jaw.js';
@@ -1083,6 +1083,7 @@ window.addEventListener('keydown',e=>{
 },true);
 const menuPanel=document.getElementById('panel');
 const drawActor=actorView(renderer,shell);
+const sheetFrame=sheetFrameGate();
 let hudTime=1,lastBusy=false;
 renderer.setAnimationLoop(() => {
   if(document.hidden)return;
@@ -1091,8 +1092,10 @@ renderer.setAnimationLoop(() => {
   const raw=timer.getDelta();
   if(state.under?.dead)return;
   if(drawActor(Math.min(raw,.1)))return;
-  quality.frame(raw,!!motion&&!opening&&!state.paused);
-  const dt = Math.min(Math.max(raw, 0), 0.1);
+  const locked=!!escape?.run.locked;
+  if(!sheetFrame(locked,raw))return;
+  quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
+  const dt = locked?0:Math.min(Math.max(raw, 0), 0.1);
   if(opening){
     if(opening(dt)){
       const wet=env.rainGroup.visible;

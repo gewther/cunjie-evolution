@@ -142,7 +142,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   for (const name of ['blur','resize','orientationchange','pagehide']) window.addEventListener(name,reset);
   document.addEventListener('visibilitychange',reset);
   window.addEventListener('keydown', e => {
-    if(el('photoReview')?.open)return;
+    if(route?.locked||el('photoReview')?.open)return;
     if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey) switchView();
     if (e.code === 'Escape') {
       menu(false);
@@ -162,14 +162,14 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     stick.firstElementChild.style.transform = 'translate('+side*radius+'px,'+(-forward*radius)+'px)';
   }
   stick.onpointerdown = e => {
-    if ((!active && !driving) || moveId !== undefined) return;
+    if (route?.locked || (!active && !driving) || moveId !== undefined) return;
     moveId = e.pointerId;
     stick.setPointerCapture(moveId);
     steer(e);
   };
   stick.onpointermove = steer;
   canvas.addEventListener('pointerdown', e => {
-    if (!active || lookId !== undefined || e.button !== 0) return;
+    if (route?.locked || !active || lookId !== undefined || e.button !== 0) return;
     lookId = e.pointerId;
     canvas.setPointerCapture(lookId);
     lastX = e.clientX; lastY = e.clientY;
@@ -259,7 +259,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     return true;
   }
   el('photoReview').addEventListener('close',reset);
-  return {update,settle,clear,
+  return {update,settle,clear,resetInput:reset,
     stage(view){
       third=false;mode(true);
       x=view.point.x;z=view.point.z;yaw=view.yaw;pitch=.94;
