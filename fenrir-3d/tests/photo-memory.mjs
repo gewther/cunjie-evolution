@@ -84,13 +84,13 @@ for(const hz of [15,30,60,120]){
   const start=at('FootL'),hand=at('HandL');
   let reach=0;
   for(let i=0;i<3.55*hz;i++){
-    tick();assert.equal(brain.status,'七号专属谢幕');
+    tick();assert.equal(brain.status,'格维专属谢幕');
     assert(!motion.photoPose);
     assert(at('FootL').distanceTo(start)<1e-5);
     reach=Math.max(reach,at('HandL').distanceTo(hand));
   }
   assert(reach>1);
   for(let i=0;i<hz;i++)tick();
-  assert.notEqual(brain.status,'七号专属谢幕');
+  assert.notEqual(brain.status,'格维专属谢幕');
   console.log(hz,'Hz: retake, four real rig projections and encore passed');
 }

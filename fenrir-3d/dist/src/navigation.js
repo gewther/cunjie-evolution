@@ -65,7 +65,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     reset();third=!third;syncView();
     pitch=third?Math.min(pitch,.45):pitch;
     if(following)focus();
-    tip(third?'07 · 第三人称 · 主角免伤':'第一人称 · 主角免伤');
+    tip(third?'格维 · 第三人称 · 主角免伤':'第一人称 · 主角免伤');
   }
   view.onclick=switchView;
   function focus() {
@@ -95,7 +95,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
       b.setAttribute('aria-pressed','false');
     });
     const help=matchMedia('(pointer: coarse)').matches?'左手移动，右手环顾':'WASD 移动 · Shift 跑 · V 换视角';
-    tip(actor?.loaded?'信使 07 · 主角免伤 · '+help:
+    tip(actor?.loaded?'格维 · 主角免伤 · '+help:
       '1.7 米视高 · '+(matchMedia('(pointer: coarse)').matches?'左手移动，右手环顾':'WASD 移动，拖动环顾'));
   }
   el('walk').onclick = () => active ? transitionToPreset('wide') : mode(true);

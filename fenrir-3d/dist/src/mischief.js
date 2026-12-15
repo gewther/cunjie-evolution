@@ -49,7 +49,7 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     gotShot=true;
     memory={missing:book.missing,left:30};
     if(book.fresh&&book.count===4)encore=true;
-    if(encore)return '四枚集齐！回到街头，看看七号的专属谢幕。';
+    if(encore)return '四枚集齐！回到街头，看看格维的专属谢幕。';
     if(book.missing.length)return '30 秒内再呼叫，芬里尔会优先摆出还缺的动作。';
     return '四枚都在相册里了，可以继续刷新分数。';
   }
@@ -121,13 +121,13 @@ export function mischief(people,temper,wet,speak,random=Math.random){
       if(!plan?.retry)calls=index+1;
       dismiss();status=plan?.retry?'慢速补拍':['向你挥手','俯身倾听','鞠躬致意','合影留念'][index];
       const replies={
-        wave:['七号！在这儿！','别跳啦，你那点身高差我看不出来。','收到收到，手放下来歇会儿。'],
+        wave:['格维！在这儿！','别跳啦，你那点身高差我看不出来。','收到收到，手放下来歇会儿。'],
         inspect:['靠近点，我听着呢。','又有悄悄话？','好，这回换我听。'],
-        bow:['谢谢这位观众。','只给你一个人谢幕，够意思吧。','掌声呢，七号？'],
+        bow:['谢谢这位观众。','只给你一个人谢幕，够意思吧。','掌声呢，格维？'],
         pose:['你站我前面，正好。','这回记得把我也拍进去。','等下，给你留个位置。']
       };
       const retry=!!plan?.retry;
-      if(retry)speak(pick('retake',['刚才太快啦？这回我数到三。','等你，七号。手都举酸了。','行，再来一遍。耳朵也得拍进去啊。']));
+      if(retry)speak(pick('retake',['刚才太快啦？这回我数到三。','等你，格维。手都举酸了。','行，再来一遍。耳朵也得拍进去啊。']));
       else speak(pick('call'+act,[line,...replies[act]]));
       gotShot=false;
       return {turn:0,forward:0,side:angle>0?0:1,
@@ -136,7 +136,7 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     if(encore&&!visitor)encore=false;
     if(encore){
       if(braking)return {turn:0,forward:0};
-      encore=false;cooldown=8;status='七号专属谢幕';
+      encore=false;cooldown=8;status='格维专属谢幕';
       speak('四张都齐了？那这一下，送给摄影师。');
       return {turn:0,forward:0,side:0,gesture:{act:'encore',duration:3.6}};
     }
@@ -153,14 +153,14 @@ export function mischief(people,temper,wet,speak,random=Math.random){
           // Look where the sound came from, never track a departing visitor.
           const style=greeting?temper:'alarm';
           const [label,duration,lines]={
-            bold:['点头招呼',1.42,['七号，跟得上吗？','嘿，七号！看我这边。']],
-            calm:['俯身问候',2.35,['七号，歇一会儿？我等你。','你站那儿就好，我低点头。']],
-            wry:['偷偷招手',2.08,['嘘，七号。咱俩假装没见过。','看见你了。刚才那下不算，我重来。']],
+            bold:['点头招呼',1.42,['哟，格维！就你还敢在我眼前晃！','格维，跟得上吗？','嘿，格维！看我这边。']],
+            calm:['俯身问候',2.35,['又是你，格维。怎么偏往我脚下钻？','格维，歇一会儿？我等你。','你站那儿就好，我低点头。']],
+            wry:['偷偷招手',2.08,['哎呀，这不是我最经吓的小信使格维吗？今天心跳多少啦？','嘘，格维。咱俩假装没见过。','看见你了。刚才那下不算，我重来。']],
             alarm:['循声回望',1.72,['……刚才是谁碰的？好吧，是我。','嘘，小点声。我已经听见啦。']]
           }[style];
           status=label;
           if(greeting)visited=true;
-          if(greeting&&visits++%2===1)speak(pick('return',['又绕回来了？给你留着位置呢。','七号，我就知道你还会回来。']));
+          if(greeting&&visits++%2===1)speak(pick('return',['又绕回来了？给你留着位置呢。','格维，我就知道你还会回来。']));
           else speak(pick(style,lines));
           return {forward:0,turn:0,side:angle>=0?0:1,
             gesture:{act:'notice',style,angle,duration}};

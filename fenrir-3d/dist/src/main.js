@@ -530,7 +530,7 @@ document.getElementById('flair').onclick=()=>{
   motion.show();
 };
 function onShow(label){
-  radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，七号！往上看，再往上！'})[label]);
+  radio.quip(({冲天欢呼:'看好啦！这才叫满分收场！',左右热身:'刚才那圈算热身。再来！',歪头打量:'咦？你是不是偷偷长高了一点？',招手致意:'喂，格维！往上看，再往上！'})[label]);
 };
 field=pulseField(scene,unit,(id,point,chain,bonus)=>{
   if(field.far)crowd.watch(point);
@@ -1047,9 +1047,9 @@ function monitor(v){
   }
   const label=v.contact?'—  BPM':bpm+'  BPM';
   if(pulseRead.textContent!==label)pulseRead.textContent=label;
-  const line=v.dead?'信使 07 · 已死亡':v.contact?'生命信号中断':
-    a<2.8?'调度台　｜　七号，报一下位置。':a<5?'七号　｜　他停下了。':
-    a<9?'':a<12?'调度台　｜　七号？能听见吗？':a<14?'七号　｜　我在……':'';
+  const line=v.dead?'信使 07 · 格维 · 已死亡':v.contact?'生命信号中断':
+    a<2.8?'调度台　｜　格维，报一下位置。':a<5?'格维　｜　他停下了。':
+    a<9?'':a<12?'调度台　｜　格维？能听见吗？':a<14?'格维　｜　我在……':'';
   if(lastWords.textContent!==line)lastWords.textContent=line;
   signal.style.setProperty('--shade',Math.min(.93,a/17).toFixed(2));
   if(v.contact&&!v.lost){
