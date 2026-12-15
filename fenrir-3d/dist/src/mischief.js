@@ -8,6 +8,25 @@ const acts={
   splash:['踩水',2.8,['下雨还跑这么快？我帮你洗洗鞋。','这条街的排水，我替你们测过了。','伞举高点。对，再高二十米。']]
 };
 export function mischief(people,temper,wet,speak,random=Math.random){
+  const extras={
+    bluff:['欸，别躲呀，地上有只……骗你的。','刚才那下算我晃到你了吧？','好好好，不闹了。','这招我对着玻璃练了半天。'],
+    inspect:['你在说话？等会儿，我离得太远了。','原来从这个高度看街道是这样的。','抬头累吧？换我低头。','嘿，我的影子把你整个盖住了。'],
+    wave:['我挥小点，省得起风。','嗨！对，说你呢。','看这边！别光拍尾巴。','手举高点，我看得见。'],
+    pose:['等会儿，尾巴还没摆好。','拍完了没？这姿势挺累的。','这张别删，我要看。','我数到三你再拍啊。'],
+    splash:['哎呀。鞋没湿吧？','我小时候也爱踩这个。','你看，雨又往天上飞了。','这一脚下去，水坑搬家了。'],
+    invite:['看见你啦！','再挥一次，我学学。','早啊……呃，现在几点？','你是在叫我吗？']
+  };
+  const bags=new Map();
+  function pick(key,lines){
+    let pool=bags.get(key);
+    if(!pool?.length)pool=lines;
+    const fresh=pool.filter(line=>!said.includes(line));
+    const choices=fresh.length?fresh:pool;
+    const line=choices[Math.floor(random()*choices.length)];
+    bags.set(key,pool.filter(x=>x!==line));
+    said.push(line);if(said.length>5)said.shift();
+    return line;
+  }
   let target=null,age=0,status='找观众',lastLine='',turns=0;
   let caller=null, calls=0;
   const responses=[
@@ -47,7 +66,13 @@ export function mischief(people,temper,wet,speak,random=Math.random){
       const spectator=caller;
       const [act,line]=responses[calls++%responses.length];
       dismiss();status=['向你挥手','俯身倾听','鞠躬致意','合影留念'][(calls-1)%4];
-      speak(line);
+      const replies={
+        wave:['七号！在这儿！','别跳啦，你那点身高差我看不出来。','收到收到，手放下来歇会儿。'],
+        inspect:['靠近点，我听着呢。','又有悄悄话？','好，这回换我听。'],
+        bow:['谢谢这位观众。','只给你一个人谢幕，够意思吧。','掌声呢，七号？'],
+        pose:['你站我前面，正好。','这回记得把我也拍进去。','等下，给你留个位置。']
+      };
+      speak(pick('call'+act,[line,...replies[act]]));
       return {turn:0,forward:0,side:angle>0?0:1,gesture:{act,duration:4,spectator,personal:true}};
     }
     if(!target||target.dead||target.locked||age>=6){
@@ -88,10 +113,8 @@ export function mischief(people,temper,wet,speak,random=Math.random){
     if(invitation){
       target.greeting=2.42;
     }
-    const fresh=lines.filter(line=>!said.includes(line));
-    const choices=fresh.length?fresh:lines.filter(line=>line!==lastLine);
-    lastLine=choices[Math.floor(random()*choices.length)];
-    said.push(lastLine);if(said.length>5)said.shift();
+    const key=invitation?'invite':act;
+    lastLine=pick(key,[...lines,...extras[key]]);
     recent.push(act);if(recent.length>2)recent.shift();
     if(target){cast.push(target);if(cast.length>2)cast.shift();}
     status=label;
