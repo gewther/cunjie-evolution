@@ -878,3 +878,38 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #underHUD>*:not(#lastSignal){position:relative}
 #underHUD:not(.fatal) #underAudio{display:none}
 @media(max-width:420px){#underHUD.fatal button{padding:0 9px;font-size:13px}#underHUD.fatal{gap:5px}}
+
+/* Spectator layout. Special modes retain their own controls. */
+#panel #autoStart{width:100%;margin-bottom:8px;color:#a5c8d7;border:1px solid #436174}
+#panel #autoStart[aria-pressed=true]{color:#aafff4;border-color:#43bfbe;background:#0e424b}
+#compactToggle{display:none}
+#viewportShell:not(.combat,.walking,.driving,.episode,.underView,.tuning) #compactToggle{display:inline-flex}
+#viewportShell.compact:not(.combat,.walking,.driving,.episode,.underView,.tuning)
+:is(#tools>#tune,#tools>#drive,#tools>#walk,.hud-dock>.maneuvers>button:not(#hunt,#pauseBtn,#compactToggle),.scale-pins){display:none}
+#viewportShell.compact:not(.combat,.walking,.driving,.episode,.underView,.tuning) .hud-dock {
+  padding:6px;border-radius:22px;background:#07141ef2;border-color:#729ca855;
+  bottom:calc(16px + var(--safe-bottom));box-shadow:0 6px 24px #0005
+}
+#viewportShell.compact:not(.combat,.walking,.driving,.episode,.underView,.tuning) .hud-dock>.maneuvers{
+  display:grid;grid-template-columns:minmax(100px,1.5fr) minmax(60px,1fr) 50px;
+  width:min(288px,100vw - 40px - var(--safe-left) - var(--safe-right));gap:6px
+}
+.compact .hud-dock>.maneuvers :is(#hunt,#pauseBtn,#compactToggle){
+  min-height:48px;min-width:0;font-size:14px;letter-spacing:.03em;padding:0 6px;border-radius:16px
+}
+.compact #hunt[aria-pressed=false]{color:#011c24;background:#79ebea;border-color:#baffff;font-weight:700}
+.compact #hunt[aria-pressed=true]{background:#163940;color:#adfff4;border-color:#43988f}
+.compact #hunt[aria-pressed=true]::before{content:'';width:7px;height:7px;background:#6efadc;border-radius:50%;box-shadow:0 0 8px #4affe8}
+#viewportShell.compact:not(.walking,.driving) #huntStatus{
+  bottom:calc(87px + var(--safe-bottom));color:#cdf6f3;background:#04141dcc;font-size:12px
+}
+#viewportShell.smallControls:not(.compact,.combat,.walking,.driving,.episode,.underView,.tuning) .hud-dock>.maneuvers{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px
+}
+#viewportShell.smallControls:not(.compact,.combat,.walking,.driving,.episode,.underView,.tuning) .hud-dock{
+  width:min(370px,100vw - 22px - var(--safe-left) - var(--safe-right))
+}
+#viewportShell.smallControls:not(.compact,.combat,.walking,.driving) .hud-dock>.maneuvers button{min-height:44px;font-size:13px;padding:0 3px}
+#viewportShell.smallControls:not(.compact,.combat,.walking,.driving) #huntStatus{bottom:calc(133px + var(--safe-bottom))}
+#viewportShell.smallControls.extra-actions:not(.walking,.driving) #huntStatus{display:none}
+#viewportShell.smallControls:not(.walking,.driving) #extras{max-height:calc(100dvh - 210px - var(--safe-top) - var(--safe-bottom))}

@@ -117,6 +117,7 @@
         <button class="pill-btn" id="views" aria-expanded="false" aria-controls="panel">菜单 ▾</button>
         <button class="pill-btn" id="full">全屏</button>
         <section id="panel" hidden>
+          <button type="button" class="pill-btn" id="autoStart" aria-pressed="false">开局自动接管 · 关</button>
           <a class="nightLink blackoutLink" href="?story=blackout"><span>雨港短篇</span>神明的游戏</a>
           <a class="nightLink" href="?story=lights"><span>雨港短篇</span>借一盏灯</a>
           <button class="pill-btn" id="underStart" type="button">脚下视角 · 第一人称免伤</button>
@@ -229,7 +230,8 @@
         <button class="pill-btn" id="shutter" title="街头抓拍 · 拍齐四种回应">拍照</button>
         <button class="pill-btn" data-motion="heavy">重踏</button>
           <button class="pill-btn" id="more" aria-expanded="false" aria-controls="extras">更多</button>
-          <button id="pauseBtn" type="button" class="dock-btn icon-only" title="暂停 / 继续动作" aria-pressed="false">
+          <button type="button" class="pill-btn" id="compactToggle">操控</button>
+          <button id="pauseBtn" aria-label="暂停" type="button" class="dock-btn icon-only" title="暂停 / 继续动作" aria-pressed="false">
             <span id="pauseGlyph">❚❚</span>
           </button>
       </div>
