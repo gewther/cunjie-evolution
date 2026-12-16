@@ -1,4 +1,4 @@
-import {film,signalDialogue} from './finale.js';
+import {film,signalDialogue,footsteps} from './finale.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {escapeGame,sheetFrameGate} from './escape.js';
 import {viewerControls} from './controls.js';
@@ -1055,6 +1055,11 @@ function syncAudio(){underAudio.textContent=mixButton.getAttribute("aria-pressed
 underAudio.onclick=async()=>{await mixButton.onclick();syncAudio();};
 function monitor(v){
   const a=v.elapsed*2;
+  const steps=Math.floor(footsteps(v.clock));
+  if(steps>v.steps&&v.lane>0&&!state.paused){
+    v.steps=steps;
+    sound(headset,1,{cue:'shoe',wet:env.rainGroup.visible});
+  }
   const bpm=Math.round(77+Math.min(a,14)*5);
   if(!v.contact&&v.clock>=v.nextBeat&&!state.paused){
     v.nextBeat=v.clock+60/bpm;

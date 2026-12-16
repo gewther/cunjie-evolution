@@ -897,6 +897,19 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         chest.rotateY(sign*.14*balance);
         chest.rotateX(-.095*balance+.24*brace+.09*compression);
         head.rotateX(.32*balance+.09*brace);
+        if(p.under?.fatal){
+          const {clock:c,side,lane}=p.under;
+          const cue=(start,end)=>ease((c-start)/(end-start));
+          const listen=cue(2.4,5.4)-cue(14.6,18.4);
+          const nod=cue(14.35,14.85)-cue(14.85,15.6);
+          const watch=cue(16.5,18.6)-cue(25.3,28.2);
+          const call=cue(22.35,23.1)-cue(24.1,26);
+          chest.rotateX(.09*listen+.055*watch);
+          head.rotateX(.18*listen+.15*nod+.42*watch);
+          head.rotateZ(side*(.13*listen-.16*call));
+          head.rotateY(side*(.12*listen+watch*(.07+.095*lane*cue(19.8,22.6))));
+          tail.rotateZ(side*(.12*nod+.19*call));
+        }
         tail.rotateZ(-sign*.24*balance);
         tail.rotateX(-.38*(balance+.8*brace));
         for(const limb of legs){
@@ -1109,7 +1122,15 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
           }
           if(travel<=.25*scale)continue;
           landing.y=(heightAt?.(landing.x,landing.z)||0)+.23;
-          Object.assign(under,{side:Math.sign(leg.home.x),dir,travel,landing,hits:0,lift:0,
+          // Keep the existing contact anchor. Approach it sideways from a clear lane.
+          const across=lateral.clone().applyQuaternion(root.quaternion).multiplyScalar(Math.sign(leg.home.x));
+          let lane=0;
+          for(let i=1;i<=6;i++){
+            const d=i*Math.min(.26,.32*scale);
+            if(!clear(point.x-across.x*d,point.z-across.z*d))break;
+            lane=d;
+          }
+          Object.assign(under,{across,lane,steps:0,side:Math.sign(leg.home.x),dir,travel,landing,hits:0,lift:0,
             start:root.position.clone(),support:legs[1-index].pos.clone(),actorPos:new V(),throwFrom:new V(),tip:new V()});
         }
         queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,toe:.32}});

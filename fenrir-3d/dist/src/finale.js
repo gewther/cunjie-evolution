@@ -8,6 +8,10 @@ export function beat(t){
   const up=ramp(t,start,at-.46),fall=ramp(t,at-.34,at);
   return {lift:up*(1-fall)*[8.5,7.7,10][i],brace:fall*(1-ramp(t,at,at+.2))};
 }
+// Three hesitant steps, then a planted turn on hearing his name.
+export function footsteps(t){
+  return ramp(t,19.85,20.65)+ramp(t,20.75,21.45)+ramp(t,21.55,22.38);
+}
 // The hidden cut switches from the helmet to a fixed side of the action axis.
 export function film(v,actor,scale,floor,camera,target,canvas,reduced){
   const a=v.elapsed;
@@ -17,9 +21,14 @@ export function film(v,actor,scale,floor,camera,target,canvas,reduced){
   if(canvas.style.filter!==filter)canvas.style.filter=filter;
   if(a<=8.2){
     const turn=ramp(a,5.75,6.76);
-    const glance=(ramp(v.clock,18,21)-ramp(v.clock,23.8,24.9))*(reduced?.18:1.06);
-    camera.rotation.x-=glance*.65;
-    camera.rotation.y+=glance*v.side;
+    const c=v.clock,steps=footsteps(c);
+    const glance=ramp(c,18.4,20.3)-ramp(c,22.88,24.1);
+    const sway=(!reduced&&v.lane>0)?Math.sin(Math.PI*steps):0;
+    camera.position.addScaledVector(v.across,v.lane*(steps/3-1));
+    camera.position.y+=.044*sway*sway;
+    camera.rotation.z+=.018*sway*v.side;
+    camera.rotation.x-=glance*(reduced?.32:.91);
+    camera.rotation.y-=glance*v.side*(reduced?.38:1.47);
     camera.rotation.y+=turn*v.side*(reduced?.13:.86);
     camera.rotation.x-=turn*.54;
     camera.rotation.z+=turn*v.side*(reduced?.06:.88);

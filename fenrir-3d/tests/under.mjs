@@ -23,7 +23,7 @@ const actor=new T.Group(),skin=clone(model);skin.position.y=-.935;actor.add(skin
 const {createMotion}=await import(asset('src/motion.js'));
 const file=readFileSync(asset('assets/fenrir_v3_rigged_web.glb'));
 const {nodes}=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
-const {film,signalDialogue}=await import(asset('src/finale.js'));
+const {film,signalDialogue,footsteps}=await import(asset('src/finale.js'));
 assert.match(signalDialogue(11)[2],/求你/);
 assert.equal(signalDialogue(15)[1],"芬里尔");
 assert.equal(signalDialogue(24)[2],"嗯？");
@@ -67,12 +67,26 @@ for(const hz of [10,30,60,120])for(const scale of [.34,1,2]){
   assert.equal(+canvas.style.opacity,1);
   for(let retry=0;retry<2;retry++){
     const last=motion.underfoot(()=>true,true);
+    let previous=0;
+    assert(last.lane>0&&last.lane<=1.561);
+    const head=unit.getObjectByName('Head');
+    let beforeCall;
     for(let i=0;i<45*hz;i++){
       motion.restore();motion.update(1/hz,input,false);
       const ankle=last.foot.getWorldPosition(new T.Vector3());
       frameUnder(last,ankle,scale,0,camera,target,canvas);
       camera.aspect=retry?390/844:16/9;camera.fov=72;camera.updateProjectionMatrix();
       film(last,actor,scale,0,camera,target,canvas,false);
+      const steps=footsteps(last.clock);
+      assert(steps>=previous&&steps<=3);
+      previous=steps;
+      if(last.clock<34){
+        const shift=camera.position.clone().sub(last.point).dot(last.across);
+        assert(Math.abs(shift-last.lane*(steps/3-1))<1e-6);
+      }
+      if(i===22*hz)beforeCall=head.quaternion.clone();
+      if(i===23*hz)assert(head.quaternion.angleTo(beforeCall)>.08);
+      if(last.clock>22.4)assert.equal(steps,3);
       if(last.elapsed>8.9&&last.elapsed<17){
         camera.updateMatrixWorld();
         const q=actor.position.clone().project(camera);
