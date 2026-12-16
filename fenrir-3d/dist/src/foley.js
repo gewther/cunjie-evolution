@@ -133,6 +133,11 @@ export function foley(btn,reactions){
       for(const offset of [0,.35,.84,1.19])layer('tone',690,1120,.095,.23,offset);
       return;
     }
+    if(cue==='shoe'){
+      layer('tone',154,68,.068,.085);
+      layer('bandpass',wet?1950:880,420,.09,wet?.16:.085,.018);
+      return;
+    }
     if(cue==='heart'){
       layer('tone',103,53,.19,.19);
       layer('tone',84,45,.12,.16,.125);
