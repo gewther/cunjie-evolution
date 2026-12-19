@@ -1101,7 +1101,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
     for(const l of legs)plant(l,l.contact,root,Math.sign(l.home.x)*.19*kneel);
   }
-  return {restore,update,arrive,show:style.show,
+  function storyFoot(side,point,lift){
+    const leg=legs[side==='L'?0:1];
+    const target=point.clone().addScaledVector(forward(root.rotation.y),-1.45*scale);
+    target.y=leg.home.y+(heightAt?.(point.x,point.z)??0)+lift*scale;
+    leg.contactRotation.copy(facing(root.rotation.y+leg.toeIn));
+    plant(leg,target,root);
+  }
+  return {restore,update,arrive,storyFoot,show:style.show,
     underfoot(clear,fatal=false){
       if(phase||effort||queued.length)return null;
       const yaw=root.rotation.y,dir=forward(yaw);

@@ -3,6 +3,7 @@ import * as T from 'three';
 import {uniformColors as palette} from './crew.js';
 
 import {footpaths,streetStart} from './footpaths.js';
+import {implicated} from './complicity.js';
 import {considerAppeal,appealPose,resetAppeal} from './appeal.js';
 import {pedestrianDetail} from './pedestrianDetail.js';
 const navy=0x172437;
@@ -132,7 +133,7 @@ export function crowd(group,compact,solo=false){
     blood.end();
   }
   let heightAt=()=>0;
-  let peace=false;
+  let peace=false,viewer=null;
   function strike(ankle,toe,scale,width,length,slide=false,power=1,travel=null,candidates=people){
     if(!slide)stats.steps++;
     if(peace)return 0;
@@ -287,7 +288,13 @@ export function crowd(group,compact,solo=false){
           break;
         }
       }
-      p.greeting=peace&&!p.panic?Math.max(0,(p.greeting||0)-dt):0;
+      const avoid=viewer&&Math.hypot(v.x-viewer.x,v.z-viewer.z)<3.1;
+      if(avoid){
+        p.greeting=p.glance=0;
+        const delta=v[key]-viewer[key];
+        p.dir=delta>=0?1:-1;
+      }
+      p.greeting=peace&&!p.panic&&!avoid?Math.max(0,(p.greeting||0)-dt):0;
       const reply=T.MathUtils.smoothstep(p.greeting,0,.32)*(1-T.MathUtils.smoothstep(p.greeting,1.9,2.42));
       const run=p.panic>0;
       p.glance=peace&&!run&&!p.cross&&!reply?Math.max(0,p.glance-dt):0;
@@ -296,12 +303,13 @@ export function crowd(group,compact,solo=false){
       p.look=T.MathUtils.damp(p.look,watch?1:0,5,dt);
       let speed=reacting||solo||reply>0||p.delay>0?0:run?4.25:p.pace*(1-.38*p.look);
       if(!solo)speed*=p.clearance*(1-.8*sky);
+      if(avoid)speed=Math.max(speed,1.55);
       if(flow&&cross)speed=flow.crossingSpeed(p,speed,dt);
       if(p.entry)speed=p.entry.speed;
       p.waiting=!!flow&&cross&&!speed&&!reply&&!p.delay&&Math.abs(v.x)>11.8;
       p.still=T.MathUtils.damp(p.still||0,speed===0?1:0,12,dt);
       if(!solo&&!p.entry)paths.walk(p,dt,speed);
-      const target=p.entry?p.entry.yaw:reacting||solo||reply>0?Math.atan2(dx,dz):cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0;
+      const target=avoid?(cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0):p.entry?p.entry.yaw:reacting||solo||reply>0?Math.atan2(dx,dz):cross?p.dir*Math.PI/2:p.dir<0?Math.PI:0;
       const yaw=root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*(1-Math.exp(-11*dt));
       const gaze=(sky?Math.atan2(p.skyX-v.x,p.skyZ-v.z):Math.atan2(dx,dz))-root.rotation.y;
@@ -368,5 +376,5 @@ export function crowd(group,compact,solo=false){
     stats.deaths++;
     return true;
   }
-  return {consume,reframe,setMarks,clearReactions,map:paths.map,setDetail(level){frozen=false;blood.detail(level);detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
+  return {courierApproach(point,result){viewer=implicated(result)?point:null;},consume,reframe,setMarks,clearReactions,map:paths.map,setDetail(level){frozen=false;blood.detail(level);detail.setLevel(level);},watch,surface(sample){heightAt=sample;},get peace(){return peace;},set peace(on){if(on)clearReactions();peace=!!on;},people,update,shock,anchor,strike,stats,stains,near:(x,z,r)=>people.some(p=>!p.dead&&Math.hypot(p.root.position.x-x,p.root.position.z-z)<r)};
 }

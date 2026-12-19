@@ -220,8 +220,8 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
       camera.rotation.set(angle,yaw,0,'YXZ');
       actor.root.visible=fraction>=.24;
     }else{
-      camera.position.set(x,1.7+floor,z);
-      camera.rotation.set(pitch,yaw,0,'YXZ');
+      camera.position.set(x,(route?.eye??1.7)+floor,z);
+      camera.rotation.set(pitch,yaw,route?.roll??0,'YXZ');
       if(actor)actor.root.visible=false;
     }
     camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
@@ -273,7 +273,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if(active){syncView();focus();}else shell.classList.toggle('hasActor',true);
   },get thirdPerson(){return thirdPerson();},escort(guide){
     route=guide;mode(true);
-    x=guide.start.x;z=guide.start.z;yaw=guide.startYaw??-.11;pitch=.055;
+    x=guide.start.x;z=guide.start.z;yaw=guide.startYaw??-.11;pitch=guide.startPitch??.055;
     clearTimeout(timeout);el('tip').textContent='';
     update(0);
   },follow(){following=true;focus();clearTimeout(timeout);el('tip').textContent='';},stopRun:()=>setRun(false), get pedestrian(){return active;}, get input(){
