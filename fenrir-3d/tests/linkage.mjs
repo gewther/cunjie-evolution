@@ -57,6 +57,18 @@ assert(jaw.parent.name==='Head'&&jaw.material===shell.material);
 assert.equal(count-shell.geometry.index.count,jaw.geometry.attributes.position.count);
 assert(jaw.geometry.attributes.position.count>60);
 console.log('chin triangles',jaw.geometry.attributes.position.count/3);
+assert.equal(model.getObjectByName('ChinGuard').parent,jaw);
+assert.equal(model.getObjectByName('Optics').parent,jaw.parent);
+const sample=new T.Vector3(),verts=jaw.geometry.attributes.position;
+for(let step=0;step<=40;step++){
+  jaw.userData.articulate(step/40);
+  jaw.updateMatrix();
+  for(let i=0;i<verts.count;i++){
+    sample.fromBufferAttribute(verts,i).applyMatrix4(jaw.matrix);
+    assert(sample.z>=2.12+verts.getZ(i)-1e-6,'chin retreats into collar');
+  }
+}
+jaw.userData.articulate(0);
 const rig=bodyRig(unit);
 const refresh=linkage(unit,model,hardware);
 const mesh=hardware.getObjectByName('LowerLinkage');
