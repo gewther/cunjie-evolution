@@ -511,12 +511,42 @@ export function buildRainyCityScene(scene, renderer) {
     multisample:isTouchCompact?0:2,
     textureWidth: refW,
     textureHeight: refH,
-    color: 0x202d3b,
+    color: 0x354659,
   });
   reflector.rotation.x = -Math.PI * 0.5;
   reflector.position.y = -0.02;
   // The reflective underlay must not clip recessed asphalt.
   reflector.material.depthWrite=false;
+  // Distort the existing mirror lookup in road metres, even when mobile
+  // reuses a cached reflection. One expanding double ring per staggered cell.
+  const water = reflector.material;
+  const rainTime = water.uniforms.rainTime = { value: 0 };
+  const rainStrength = water.uniforms.rainStrength = { value: 0 };
+  water.vertexShader = 'varying vec2 roadXZ;\n' + water.vertexShader.replace(
+    'vUv = textureMatrix', 'roadXZ = position.xy * vec2(1., -1.); vUv = textureMatrix');
+  water.fragmentShader = `
+    varying vec2 roadXZ;
+    uniform float rainTime;
+    uniform float rainStrength;
+  ` + water.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );', `
+    vec2 grid = roadXZ * 1.15;
+    float pixelWidth = max(fwidth(grid.x), fwidth(grid.y));
+    float detail = 1.0 - smoothstep(.025, .14, pixelWidth);
+    vec3 seed = fract(floor(grid).xyx * vec3(.1031, .1030, .0973));
+    seed += dot(seed, seed.yzx + 33.33);
+    vec3 noise3D = fract((seed.xxy + seed.yzz) * seed.zyx);
+    float age = fract(rainTime * .94 + noise3D.z);
+    vec2 delta = fract(grid) - .5 + (noise3D.xy - .5) * .32;
+    float radius = length(delta);
+    float wave = radius - .30 * age;
+    float ring = (1.0 - smoothstep(.0, .034, abs(wave)))
+               - .58 * (1.0 - smoothstep(.0, .032, abs(wave + .055)));
+    ring *= smoothstep(.0, .10, age) * (1.0 - age) * detail * rainStrength;
+    vec4 reflected = vUv;
+    reflected.xy += delta / max(.015, radius) * vec2(.004, .009) * ring * vUv.w;
+    vec4 base = texture2DProj(tDiffuse, reflected);
+    base.rgb += vec3(.11, .21, .31) * max(0.0, ring);
+  `);
   scene.add(reflector);
 
   // 2. Semi-transparent procedural wet asphalt top surface
@@ -732,8 +762,16 @@ export function buildRainyCityScene(scene, renderer) {
 
   scene.add(rainGroup);
 
+  const bouncePower = [34, 28, 24];
+  let impactLight = 0;
+  const impactCenter = new THREE.Vector3();
+  const lightTarget = new THREE.Vector3();
   function triggerStompWave(x = -2.2, z = 1.6, power = 1) {
     traffic.shock(x,z,power);
+    if (rainNight && rainGroup.visible) {
+      impactCenter.set(x, 1.15, z);
+      impactLight = Math.min(1, power);
+    }
     if(power>=.7)for(const lamp of streetLights){
       const d=Math.hypot(x-lamp.position.x,z-lamp.position.z);
       if(d<25)lamp.userData.brownout=.35+.64*(1-d/25);
@@ -758,10 +796,28 @@ export function buildRainyCityScene(scene, renderer) {
 
   function updateAtmosphere(dt, focusPoint) {
     sky.update(dt);
+    const raining = rainNight && rainGroup.visible;
+    rainStrength.value = raining ? 1 : 0;
+    if (raining) rainTime.value += dt;
+    if (rainNight) {
+      // Keep the cyan ground bounce under the moving reactor. A landing
+      // briefly shifts it to the contact patch, respecting circuit outages.
+      reactorLight.getWorldPosition(lightTarget);
+      lightTarget.y = 1.35;
+      impactLight *= Math.exp(-5 * dt);
+      soleBounceFill.position.copy(lightTarget).lerp(impactCenter, impactLight);
+      soleBounceFill.intensity = bouncePower[2] * (raining ? 1.2 + 1.8 * impactLight : .85);
+      lampBounceLeft.intensity = bouncePower[0];
+      lampBounceRight.intensity = bouncePower[1];
+    }
     gust=Math.max(0,gust-dt);
     for(const lamp of streetLights){
       const t=lamp.userData.brownout=Math.max(0,(lamp.userData.brownout||0)-dt);
       const on=!t||t<.26&&t>.17;
+      if (!on && rainNight) {
+        const light = lamp.position.x < 0 ? lampBounceLeft : lampBounceRight;
+        if (Math.abs(light.position.z - lamp.position.z) < 10) light.intensity *= .12;
+      }
       for(let i=2;i<5;i++)lamp.children[i].visible=on&&(i===2||rainNight);
     }
     for(const p of parked){
@@ -817,7 +873,8 @@ export function buildRainyCityScene(scene, renderer) {
       }
       const p = ar.age / ar.life;
       ar.mesh.scale.setScalar(1.0 + p * 4.2);
-      ar.mesh.material.opacity = (1 - p) * 0.35;
+      const inWater = roadMaps.pooled(ar.mesh.position.x, ar.mesh.position.z);
+      ar.mesh.material.opacity = inWater ? (1 - p) * (reflector.visible ? .13 : .35) : 0;
     }
 
     }
@@ -857,6 +914,7 @@ export function buildRainyCityScene(scene, renderer) {
   const sky=harbor(scene);
   function daylight(square,on=square){
     rainNight=!on;
+    impactLight = 0;
     wear.map(square);
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
     plaza.visible=square;sky.setDay(on);
@@ -911,7 +969,8 @@ export function buildRainyCityScene(scene, renderer) {
         halo.material.opacity=.87*power;
         pool.material.opacity=.42*power;
       }
-      [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity=65*power;
+      bouncePower[index] = 65 * power;
+      [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity = bouncePower[index];
     },
     scaleGroup,
     rainGroup,

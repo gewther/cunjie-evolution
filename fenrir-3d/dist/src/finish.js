@@ -4,13 +4,22 @@ export function finish(){
   // Grazing light follows the skinned surface, not the screen outline.
   // Share one linear RGB value across the tail and the carapace.
   const rim={value:new Float32Array(3)};
+  const wetCoat = {value:0};
   function skyEdge(shader){
     shader.uniforms.skyEdge=rim;
-    shader.fragmentShader='uniform vec3 skyEdge;\n'+shader.fragmentShader.replace(
+    shader.uniforms.wetCoat=wetCoat;
+    shader.fragmentShader='uniform vec3 skyEdge; uniform float wetCoat;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         float grazing=1.-clamp(dot(nonPerturbedNormal,geometryViewDir),0.,1.);
         float upLight=dot(nonPerturbedNormal,viewMatrix[1].xyz);
         outgoingLight+=skyEdge*grazing*grazing*smoothstep(-.5,.65,upLight);
+        // A narrow sky strip follows the reflected view direction on painted
+        // metal. The rig's packed metallic map keeps rubber and seams dark.
+        vec3 reflectedSky = reflect(-geometryViewDir, normal);
+        float elevation = dot(reflectedSky, viewMatrix[1].xyz);
+        float strip = 1.0 - smoothstep(.015, .155, abs(elevation - .18));
+        float metal = smoothstep(.12, .85, metalnessFactor);
+        outgoingLight += skyEdge * strip * metal * wetCoat * (.32 + .78 * grazing);
         #include <opaque_fragment>`);
   }
   let core=null,wetness=0,clock=0;
@@ -43,6 +52,7 @@ export function finish(){
     rim.value[1]=(night?.19:.155)*(1-solar)+.26*solar;
     rim.value[2]=blue*(1-solar)+.038*solar;
     wetness+=((rain?1:0)-wetness)*(1-Math.exp(-dt*(rain?.74:.24)));
+    wetCoat.value = night ? wetness : 0;
     for(const [m,{sole,base,emission,glow}] of parts){
       if(base&&!sole){
         m.color.copy(base);
@@ -55,7 +65,8 @@ export function finish(){
         m.emissive.g+=(.38-emission.g)*solar;
         m.emissive.b+=(.02-emission.b)*solar;
       }
-      m.roughness=1-wetness*(sole?.08:.24)-(sole?0:.16*solar);
+      const polish = sole ? .08 : (night ? .39 : .24);
+      m.roughness = 1 - wetness * polish - (sole ? 0 : .16 * solar);
       m.envMapIntensity=(sole?.95:1.09)+.19*wetness;
     }
     const pulse=Math.sin(clock*2.5);
