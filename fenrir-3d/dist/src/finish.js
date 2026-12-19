@@ -17,7 +17,10 @@ export function finish(){
         // metal. The rig's packed metallic map keeps rubber and seams dark.
         vec3 reflectedSky = reflect(-geometryViewDir, normal);
         float elevation = dot(reflectedSky, viewMatrix[1].xyz);
-        float strip = 1.0 - smoothstep(.015, .155, abs(elevation - .18));
+        // Broaden and dim the sky reflection on rough painted panels.
+        float spread = mix(.095, .245, roughnessFactor);
+        float strip = (1.0 - smoothstep(.015, spread, abs(elevation - .18)))
+                    * (.15 / spread);
         float metal = smoothstep(.12, .85, metalnessFactor);
         outgoingLight += skyEdge * strip * metal * wetCoat * (.32 + .78 * grazing);
         #include <opaque_fragment>`);

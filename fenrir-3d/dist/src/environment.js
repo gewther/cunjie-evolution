@@ -535,14 +535,20 @@ export function buildRainyCityScene(scene, renderer) {
     vec3 seed = fract(floor(grid).xyx * vec3(.1031, .1030, .0973));
     seed += dot(seed, seed.yzx + 33.33);
     vec3 noise3D = fract((seed.xxy + seed.yzz) * seed.zyx);
-    float age = fract(rainTime * .94 + noise3D.z);
+    float age = fract(rainTime * (.78 + .34 * noise3D.x) + noise3D.z);
     vec2 delta = fract(grid) - .5 + (noise3D.xy - .5) * .32;
     float radius = length(delta);
-    float wave = radius - .30 * age;
-    float ring = (1.0 - smoothstep(.0, .034, abs(wave)))
-               - .58 * (1.0 - smoothstep(.0, .032, abs(wave + .055)));
-    ring *= smoothstep(.0, .10, age) * (1.0 - age) * detail * rainStrength;
+    float wave = radius - (.24 + .06 * noise3D.y) * age;
+    // Filter subpixel rings without brightening the far end of the street.
+    float width = .032 + .28 * min(pixelWidth, .14);
+    float ring = (1.0 - smoothstep(.0, width, abs(wave)))
+               - .58 * (1.0 - smoothstep(.0, width, abs(wave + .055)));
+    ring *= smoothstep(.0, .10, age) * (1.0 - age) * detail * rainStrength * (.032 / width);
+    // Shallow wind ripples break up long lamp reflections between drops.
+    float chop = sin(dot(roadXZ, vec2(3.2, 18.)) + rainTime * 2.1)
+               * sin(dot(roadXZ, vec2(-5.1, 7.)) - rainTime * 1.4);
     vec4 reflected = vUv;
+    reflected.y += .0016 * chop * detail * rainStrength * vUv.w;
     reflected.xy += delta / max(.015, radius) * vec2(.004, .009) * ring * vUv.w;
     vec4 base = texture2DProj(tDiffuse, reflected);
     base.rgb += vec3(.11, .21, .31) * max(0.0, ring);
