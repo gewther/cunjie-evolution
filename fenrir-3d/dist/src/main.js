@@ -13,6 +13,9 @@ import {pulseField} from './pulse.js';
 import {stampControls} from './stamps.js';
 import {courier} from './courier.js';
 import {episode} from './episode.js';
+import {storyActs,addStoryEntries} from './storyActs.js';
+import {storyLocation} from './storyStage.js';
+import {readComplicity} from './complicity.js';
 import {face,stops} from './nightShift.js';
 import {actorView} from './actorView.js';
 import {photoMode} from './photo.js';
@@ -37,7 +40,10 @@ import { buildRainyCityScene } from './environment.js';
 
 const chapter=new URLSearchParams(location.search).get('story');
 const dark=chapter==='blackout';
-const shortStory=dark||chapter==='lights';
+const interactiveAct=chapter==='promise'||chapter==='verdict';
+const shortStory=dark||chapter==='lights'||interactiveAct;
+const complicity=readComplicity();
+addStoryEntries(document.getElementById('panel'));
 let story=null,escape=null;
 const escaping=chapter==='escape';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
@@ -176,7 +182,8 @@ controls.minDistance = 4.2;
 controls.maxDistance = 95.0;
 controls.update();
 
-const env = buildRainyCityScene(scene, renderer);
+const actSet=interactiveAct?storyLocation(chapter):null;
+const env = buildRainyCityScene(scene,renderer,actSet?.reflection??actSet?.witness);
 const contacts=footShadows(scene,env.wear.heightAt);
 
 // Setup 2D floating scale callout elements
@@ -777,7 +784,7 @@ function setMap(map){
 }
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
-setMap(escaping?'night':initialMap(shortStory,query.get('map'),map));
+setMap(escaping||interactiveAct?'night':initialMap(shortStory,query.get('map'),map));
 place.onchange=()=>{
   radio.resetMood();
   setMap(place.value);
@@ -885,7 +892,10 @@ gltfLoader.load(
     unit.add(model);
     tailTip=unit.getObjectByName("Tail_05");
     if(escaping)unit.position.set(0,0,-10);
-    if(shortStory){
+    if(interactiveAct){
+      unit.position.set(actSet.unit[0],0,actSet.unit[1]);unit.rotation.y=actSet.yaw;
+      env.rainGroup.visible=true;
+    }else if(shortStory){
       unit.position.set(2,0,stops[0].park);
       unit.rotation.y=face(stops[0]);
     }
@@ -972,6 +982,11 @@ gltfLoader.load(
         if(!state.under)location.reload();
         else state.under.transition={origin,rotation};
       });
+    }else if(interactiveAct){
+      crowd.peace=true;radio.peace(true);
+      story=storyActs({chapter,scene,env,unit,camera,nav,state,sound,voice,canvas,mist,quality,
+        pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
+        reduce:()=>query.has('reduced')||reducedMotion.matches});
     }else if(shortStory){
       crowd.peace=true;radio.peace(true);
       story=episode({dark,scene,env,unit,camera,nav,state,sound,canvas});
@@ -1069,11 +1084,12 @@ function monitor(v){
   const label=v.contact?'—  BPM':bpm+'  BPM';
   if(pulseRead.textContent!==label)pulseRead.textContent=label;
   const [at,speaker,text]=signalDialogue(v.clock);
-  const line=v.dead?'信使 07 · 格维 · 已死亡':speaker?speaker+' ｜ '+text:text;
+  const speech=speaker==='调度台'?radio.dispatch(text):text;
+  const line=v.dead?'信使 07 · 格维 · 已死亡':speaker?speaker+' ｜ '+speech:text;
   if(lastWords.textContent!==line){
     lastWords.textContent=line;
     voice.stop();
-    if(speaker&&!v.dead&&v.clock-at<.6)voice.speak(text,speaker!=='芬里尔');
+    if(speaker&&!v.dead&&v.clock-at<.6)voice.speak(speech,speaker!=='芬里尔');
   }
   signal.style.setProperty('--shade',(v.elapsed>8.2?.28:Math.min(.99,a/14)).toFixed(2));
   const red=Math.min(1,Math.max(0,(v.elapsed-5.65)/.95))*Math.max(0,Math.min(1,(8.18-v.elapsed)/1.38));
@@ -1196,6 +1212,7 @@ renderer.setAnimationLoop(() => {
 
   story?.advance(state.paused?0:dt);
   if (!nav.update(dt,brain?.calling||motion?.responding)) controls.update();
+  story?.inspect?.(dt);
   escape?.tick(dt);
   if (camera.position.y < 0.22) camera.position.y = 0.22;
 
@@ -1250,6 +1267,7 @@ renderer.setAnimationLoop(() => {
     }
     input.brain?.observe?.(step,input.observer,unit.position,size.scale);
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
+    story?.animate?.();
     if(!state.under?.fatal)radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
     if(field.active)field.follow();
     if(refresh){stamps.show(motion.stroke);refreshPulse();}
@@ -1403,9 +1421,11 @@ renderer.setAnimationLoop(() => {
   else{
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
+    if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,complicity);
     const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading&&!state.under?.fatal)radio.appeal();
     if(!state.under?.fatal&&!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
+      radio.remember();
       radio.street(hero?.position??camera.position,crowd.people,flow,env.rainGroup.visible);
     }
     if(!menuPanel.hidden && incident.dataset.escaped!==String(crowd.stats.escaped)){incident.dataset.escaped=String(crowd.stats.escaped);showStats();}
@@ -1450,7 +1470,7 @@ renderer.setAnimationLoop(() => {
   updateLinkage?.(camera,quality.level,!!legCamera||soleCamera);
   story?.render(effectDt);
   renderer.render(scene, camera);
-  story?.capture();
+  story?.capture?.();
   if(photos.pending)photos.capture(motion?.photoPose,brain);
 });
 

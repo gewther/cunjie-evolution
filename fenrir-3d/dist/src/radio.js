@@ -1,9 +1,12 @@
+import {aftermath,dispatchName,readComplicity} from './complicity.js';
 import {streetDeck} from './streetDeck.js';
 import lines,{banter} from './corpus.js';
 
 export function dialogue(voice){
   const panel=document.getElementById('radio'),btn=document.getElementById('captions');
   const deck=streetDeck();
+  const complicity=readComplicity();
+  let aftermathPlayed=false;
   let peace=false;
   let enabled=true,returning=false,clock=0,until=0,quiet=0,high=false,steps=0,last=-10,entered=false;
   let chatterAt=0,lastCrossing=null,lastIntent=null;
@@ -93,6 +96,16 @@ export function dialogue(voice){
   }
   return {
     emotion,resetMood,
+    dispatch(text){return text.replaceAll('格维',dispatchName(complicity));},
+    remember(){
+      const line=aftermath[complicity];
+      if(!line||aftermathPlayed||!enabled||clock<until||mood)return;
+      aftermathPlayed=true;panel.dataset.source='memory';
+      panel.querySelector('b').textContent='芬里尔';
+      panel.querySelector('span').textContent=line;
+      voice.speak(line);
+      panel.hidden=false;quiet=clock;until=clock+5.5;
+    },
     get mood(){return mood;},
     peace(on){
       resetMood();

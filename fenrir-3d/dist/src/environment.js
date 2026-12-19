@@ -78,7 +78,7 @@ export function createRainNightEnvironment(renderer) {
  * Generates paired procedural wet-asphalt diffuse, puddle alpha, roughness & bump maps.
  * Alpha drops in organic street puddles so the underlying planar Reflector shines through.
  */
-function createWetRoadMaps() {
+function createWetRoadMaps(storyPool) {
   const size = 1024;
   // Deterministic pseudo-random helper so puddles always align cleanly with foreground cameras
   let seed = 1337;
@@ -168,6 +168,10 @@ function createWetRoadMaps() {
     [0.536, 0.618, 0.036, 0.046], // Front east curb pool
   ];
 
+  if(storyPool){
+    const [x,z]=storyPool;
+    puddles.push([.5+x/140,.5+z/160,.016,.019]);
+  }
   const drawPuddlesOn = (ctx, w, h, baseGray, puddleGray, softMult = 1.0) => {
     ctx.fillStyle = `rgb(${baseGray},${baseGray},${baseGray})`;
     ctx.fillRect(0, 0, w, h);
@@ -457,7 +461,7 @@ function buildHeightGauge() {
 /**
  * Populates the 3D rainy-night Japanese city scene, wet puddle reflector, rain particles, & ripples.
  */
-export function buildRainyCityScene(scene, renderer) {
+export function buildRainyCityScene(scene, renderer, storyPool) {
   scene.background = new THREE.Color(0x060b12);
   scene.fog = new THREE.FogExp2(0x071019, 0.0086);
   scene.environment = createRainNightEnvironment(renderer);
@@ -556,7 +560,7 @@ export function buildRainyCityScene(scene, renderer) {
   scene.add(reflector);
 
   // 2. Semi-transparent procedural wet asphalt top surface
-  const roadMaps = createWetRoadMaps();
+  const roadMaps = createWetRoadMaps(storyPool);
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadMaps.map,
     alphaMap: roadMaps.alphaMap,
@@ -677,6 +681,30 @@ export function buildRainyCityScene(scene, renderer) {
   }));
   const streetLights=scaleGroup.children.filter(o=>o.name==='lamp');
   let gust=0,gx=0,gz=0;
+  function storyCar(x,z,damaged=false){
+    const car=buildSedan(0x4b5867,1);
+    car.position.set(x,0,z);
+    scene.add(car);
+    const lamps=car.children.filter(o=>['tail','headlight'].includes(o.name));
+    let cut=false;
+    if(damaged){car.scale.y=.78;car.rotation.z=.08;}
+    return {car,frame(time,alarm){
+      for(const lamp of lamps){
+        const color=cut?0x130f12:alarm||!damaged?Math.floor(time*4)%2?0xffa029:0x44240d:0x130f12;
+        lamp.material.color.setHex(color);
+      }
+    },crush(scale){car.scale.y=scale;},cut(){cut=true;}};
+  }
+  function storyOutage(x,z,radius){
+    for(const lamp of streetLights){
+      if(Math.hypot(lamp.position.x-x,lamp.position.z-z)<=radius)lamp.userData.storyOut=true;
+    }
+    const circuits=[21,-3,-22];
+    for(let i=0;i<circuits.length;i++){
+      if(Math.hypot(-17-x,circuits[i]-z)<=radius)wear.circuit(i,0);
+    }
+    // The warm bounce lights are shared by each sidewalk.
+  }
   function contactCar(x,z,radius,tail=false){
     if(!scaleGroup.visible)return false;
     let alarm=false;
@@ -819,7 +847,7 @@ export function buildRainyCityScene(scene, renderer) {
     gust=Math.max(0,gust-dt);
     for(const lamp of streetLights){
       const t=lamp.userData.brownout=Math.max(0,(lamp.userData.brownout||0)-dt);
-      const on=!t||t<.26&&t>.17;
+      const on=!lamp.userData.storyOut&&(!t||t<.26&&t>.17);
       if (!on && rainNight) {
         const light = lamp.position.x < 0 ? lampBounceLeft : lampBounceRight;
         if (Math.abs(light.position.z - lamp.position.z) < 10) light.intensity *= .12;
@@ -962,7 +990,7 @@ export function buildRainyCityScene(scene, renderer) {
     ambientRipples.forEach((r,i)=>r.mesh.visible=i<[4,9,16][level]);
   }
   return {
-    air,contactCar,restoreStreet,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
+    air,contactCar,restoreStreet,storyCar,storyOutage,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
     sightline:sightline(blockers.concat(streetLights,sedanDark,sedanSilver)),setDetail,daylight,pedestrians,traffic,wear,
     // A pair of shops, street lamps and lit windows per district circuit.
     circuit(index,power){

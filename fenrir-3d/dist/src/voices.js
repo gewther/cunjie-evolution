@@ -13,7 +13,7 @@ export function voices(button,temper,synth=globalThis.speechSynthesis){
     button.textContent=enabled?'中文配音 · 开':list().length?'中文配音 · 关':'无本机中文音色';
     button.setAttribute('aria-pressed',String(enabled));
   }
-  function speak(text,people=false,mood=""){
+  function speak(text,people=false,mood="",seconds=0){
     if(!enabled||paused||!text)return;
     const options=list(),voice=options[people?1:0]??options[0];
     if(!voice){enabled=false;stop();sync();return;}
@@ -22,7 +22,10 @@ export function voices(button,temper,synth=globalThis.speechSynthesis){
     u.voice=voice;u.lang=voice.lang;
     const style=people?[1.13,1.16]:({calm:[.97,.93],bold:[1.1,1.04],wry:[1.04,1.1]})[temper.value];
     [u.rate,u.pitch]=({暴怒:[1.24,1.05],冷酷:[.88,.86],傲慢:[1.02,1.13]})[mood]??style;
-    u.volume=people?.73:.92;
+    u.volume=mood==='whisper'?.3:people?.73:.92;
+    if(mood==='cold'){u.rate=.92;u.pitch=.86;}
+    // Short subtitle windows can carry long authored sentences.
+    if(seconds>0)u.rate=Math.max(u.rate,Math.min(1.85,text.length/(5.4*seconds)));
     u.onend=()=>{if(current===u)current=null;};
     u.onerror=()=>{
       if(current!==u)return;
@@ -30,13 +33,14 @@ export function voices(button,temper,synth=globalThis.speechSynthesis){
     };
     current=u;synth.speak(u);
   }
-  button.onclick=()=>{
+  function toggle(preview=true){
     enabled=!enabled&&!!list().length;
     sync();
-    if(enabled)speak('驾驶员，听得见吗？芬里尔，在线。');
+    if(enabled&&preview)speak('驾驶员，听得见吗？芬里尔，在线。');
     else stop();
   };
+  button.onclick=()=>toggle();
   synth?.addEventListener?.('voiceschanged',sync);
   sync();
-  return {speak,stop,pause(value){paused=value;if(value)stop();}};
+  return {speak,stop,toggle,pause(value){paused=value;if(value)stop();}};
 }

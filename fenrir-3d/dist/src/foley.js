@@ -116,6 +116,7 @@ export function foley(btn,reactions){
       gain.gain.linearRampToValueAtTime(volume,start+.009);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
       src.start(start);src.stop(end+.01);
+      return src;
     }
     function sample(key,level,rate,offset=0,reaction=false){
       if(!atlas||active.size>=8)return;
@@ -128,6 +129,11 @@ export function foley(btn,reactions){
       active.add(src);
       src.onended=()=>active.delete(src);
       src.start(t+offset,start,length);
+    }
+    if(cue==='sceneAlarm'||cue==='phoneRing'){
+      const sources=Array.from({length:cue==='sceneAlarm'?8:2},(_,i)=>
+        layer('tone',cue==='sceneAlarm'?690:910,cue==='sceneAlarm'?1120:970,.095,.31,i*.36));
+      return ()=>{for(const source of sources){try{source.stop(ctx.currentTime);}catch{}}};
     }
     if(cue==='alarm'){
       for(const offset of [0,.35,.84,1.19])layer('tone',690,1120,.095,.23,offset);
