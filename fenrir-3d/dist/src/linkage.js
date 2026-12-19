@@ -1,8 +1,9 @@
+import {soleSuspension} from './sole.js';
 import * as T from 'three';
 
 // The add-on's identity-bind joints sit in model space. Copy the source skin's
 // transforms, including the adjusted inverse binds used by the body editor.
-export function linkage(unit,model,hardware){
+export function linkage(unit,model,hardware,heightAt=()=>0){
   let skin,mesh;
   model.traverse(o=>{
     if(o.isSkinnedMesh&&o.skeleton.getBoneByName('ShinL'))skin=o.skeleton;
@@ -65,6 +66,7 @@ export function linkage(unit,model,hardware){
   mesh.frustumCulled=false;
   hardware.visible=false;
   unit.add(hardware);
+  const settle=soleSuspension(hardware,unit,heightAt);
   const point=new T.Vector3();
   return (camera,level,inspect=false)=>{
     unit.updateWorldMatrix(true,false);
@@ -75,6 +77,7 @@ export function linkage(unit,model,hardware){
     inverse.copy(unit.matrixWorld).invert();
     left();right();
     hardware.updateMatrixWorld(true);
+    settle();
   };
 }
 

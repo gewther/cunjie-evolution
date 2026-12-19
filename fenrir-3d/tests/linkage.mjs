@@ -70,7 +70,23 @@ for(let step=0;step<=40;step++){
 }
 jaw.userData.articulate(0);
 const rig=bodyRig(unit);
-const refresh=linkage(unit,model,hardware);
+let pavement=()=>0;
+const refresh=linkage(unit,model,hardware,(x,z)=>pavement(x,z));
+const tread=hardware.getObjectByName('SoleTreads');
+assert.equal(tread.skeleton.bones.length,10);
+const pads=tread.skeleton.bones;
+refresh(camera,2);
+for(const pad of pads){
+  assert.equal(pad.parent.name,(pad.name.includes('Toe')?'Claw':'Socket')+pad.name.slice(-1));
+  assert(Math.abs(pad.position.y-.045)<.001);
+}
+// A raised patch under one toe must leave the opposite contact free.
+pavement=(x,z)=>x>5.8&&z>2?.2:-.2;
+refresh(camera,2);
+assert.equal(hardware.getObjectByName('OuterToePadL').position.y,.105);
+assert.equal(hardware.getObjectByName('InnerToePadL').position.y,0);
+assert.equal(hardware.getObjectByName('OuterToePadR').position.y,0);
+pavement=()=>0;
 const mesh=hardware.getObjectByName('LowerLinkage');
 assert(mesh.isSkinnedMesh&&mesh.geometry.attributes.color.normalized);
 let main;
@@ -94,6 +110,10 @@ function viewTest(suffix,side,points){
 function check(){
   refresh(camera,2);
   assert(hardware.visible);
+  for(const pad of pads){
+    assert(pad.position.y>=0&&pad.position.y<=.105);
+    assert(pad.matrixWorld.elements.every(Number.isFinite));
+  }
   unit.updateMatrixWorld(true);
   for(const [suffix,s] of [['L',1],['R',-1]]){
     const a=new V(5.84*s,3.04,-1.31),b=new V(6.55*s,1.42,1.11);

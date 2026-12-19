@@ -952,7 +952,7 @@ gltfLoader.load(
     });
     // Optional detail streams separately so the player can move immediately.
     gltfLoader.loadAsync('./assets/linkage.glb')
-      .then(extra=>{updateLinkage=linkage(unit,model,extra.scene);})
+      .then(extra=>{updateLinkage=linkage(unit,model,extra.scene,env.wear.heightAt);})
       .catch(err=>console.warn('Lower limb details unavailable',err));
     loadProgress.style.width = '100%';
     loadText.textContent = '30M 骨骼模型就绪';
@@ -1020,6 +1020,7 @@ function updateScalePins() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   for (const { anchor, el } of pinNodes) {
+    if(soleCamera&&anchor.isMecha){el.style.opacity="0";continue;}
     if(state.plaza&&!anchor.isMecha&&anchor.id!=='ped'){el.style.opacity='0';continue;}
     projVec.copy(anchor.pos);
     if(anchor.isMecha)projVec.applyQuaternion(unit.quaternion).add(unit.position);
@@ -1321,10 +1322,13 @@ renderer.setAnimationLoop(() => {
       camera.lookAt(controls.target);
     }
   }
-  if(soleCamera && motion?.raisedFoot && !state.camLerp.active){
+  if(soleCamera && motion?.raisedFoot){
     motion.raisedFoot.getWorldPosition(soleAim);
     soleAim.add(new THREE.Vector3(0,.24,1.55*size.foot).multiplyScalar(size.scale).applyQuaternion(unit.quaternion));
-    controls.target.lerp(soleAim,1-Math.exp(-dt*12));
+    // Acquire the lifting foot during the transition, before it leaves
+    // the narrow horizontal field of view on portrait displays.
+    if(state.camLerp.active)state.camLerp.endTarget.copy(soleAim);
+    else controls.target.lerp(soleAim,1-Math.exp(-dt*12));
     camera.lookAt(controls.target);
   }
   ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
@@ -1443,7 +1447,7 @@ renderer.setAnimationLoop(() => {
   }
 
   if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
-  updateLinkage?.(camera,quality.level,!!legCamera);
+  updateLinkage?.(camera,quality.level,!!legCamera||soleCamera);
   story?.render(effectDt);
   renderer.render(scene, camera);
   story?.capture();
