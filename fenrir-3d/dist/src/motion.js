@@ -1,3 +1,4 @@
+import {secondary} from './secondary.js';
 import {signalTime,pleaDuration,beat,strikes,release as tossTime} from './finale.js';
 import {levels,full,fury} from './stamps.js';
 import {flair} from './flair.js';
@@ -98,6 +99,23 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   const tails=[tail,...[2,3,4,5].map(i=>bone('Tail_0'+i))].filter(Boolean);
   const style=flair({head,chest,spine,tails,legs,root});
   const bones=[spine,pelvis,chest,head,...tails,...legs.flatMap(l=>[l.hip,l.knee,l.foot,l.toes,l.arm,l.forearm])];
+  const follow=secondary({root,pelvis,spine,chest,head,tails,arms:legs.flatMap(l=>[l.arm,l.forearm])});
+  const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const reducedQuery=new URLSearchParams(globalThis.location?.search).has('reduced');
+  function weightedImpact(foot,power,event){
+    follow.impact(power);
+    return impact(foot,power,event);
+  }
+  function finishPose(dt,p,input){
+    // Continuous alternating strides share a blend. Targeted hand poses must
+    // agree with the exact wrist coordinates used by the gameplay callbacks.
+    const constrained=p?.kind==='pulse'||p?.tease;
+    const key=p?.kind==='walk'?(p.sprint?'sprint':'walk'):p;
+    follow.apply(dt,key,{
+      reduced:input.reduced||reducedQuery||reducedMotion?.matches,
+      constrained,locked:input.scripted||input.observer||p?.gesture||p?.under
+    });
+  }
   const saved=bones.map(b=>[b,new V(),new Q()]);
   let posed=false,phase=null,next=0,queued=[],patrolZ=17;
   let velocity=new V(),spin=0,drive=0,effort=0,runIn=false,runTime=.46;
@@ -163,7 +181,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     for(const l of legs)plant(l,l.contact,root);
     if(hop&&!p.hit&&t>=.77-1e-9){
       p.hit=true;
-      for(const l of legs)impact(l.foot,.42,'leap');
+      for(const l of legs)weightedImpact(l.foot,.42,'leap');
     }
   }
   let flick=0;
@@ -695,7 +713,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     if(!p.hit&&t>=land-1e-9){
       p.hit=true;
       // Two actual footprints, one coordinated landing. Share the energy.
-      for(const l of legs)impact(l.foot,.72,'leap');
+      for(const l of legs)weightedImpact(l.foot,.72,'leap');
     }
   }
   function finishSignal(p){
@@ -733,7 +751,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     if(a<=tossTime+1e-8){v.throwFrom.copy(v.tip);v.throwFrom.y+=.16;}
     if(a>=strikes[v.hits]-1e-9){
       v.hits++;
-      impact(leg.foot,.85+.12*v.hits,'under');
+      weightedImpact(leg.foot,.85+.12*v.hits,'under');
     }
   }
   function pose(p,t){
@@ -928,10 +946,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       if(p.under){
         p.hit=true;
         p.under.contact=true;
-        impact(leg.foot,1,'under');
+        weightedImpact(leg.foot,1,'under');
         return;
       }
-      const count=impact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':p.beat!=null?'rage':undefined)?.hits;
+      const count=weightedImpact(leg.foot,heavy?stamp.power:p.sprint?.56:p.brake?.44:.14+.13*step,p.brake?'brake':p.beat!=null?'rage':undefined)?.hits;
       if(p.tease)release(p);
       if(heavy&&p.beat==null&&!p.gesture&&!p.tease&&(p.stroke||(stamp===full&&typeof count==='number'&&count>0))){
         p.grind=true;
@@ -963,7 +981,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       else if(Math.abs(input.turn)>=.12&&(input.turn*flick<=0||Math.abs(input.turn)>Math.abs(flick)))flick=input.turn;
     }
     if(!phase&&dt>0)start(input,auto);
-    if(!phase && idleWeight<=0){style.reset();return;}
+    if(!phase && idleWeight<=0){
+      if(dt>0){style.reset();follow.reset();}
+      return;
+    }
     for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
     posed=true;
     if(!phase){
@@ -977,6 +998,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
           b.position.lerp(p,1-idleWeight);b.quaternion.slerp(q,1-idleWeight);
         }
       }
+      finishPose(dt,null,input);
       return;
     }
     do{
@@ -1026,7 +1048,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
       if(p.tease&&!p.devour){
         const s=p.time-6.3;
-        if(s<0){style.reset();pickup(p);break;}
+        if(s<0){style.reset();pickup(p);finishPose(slice,p,input);break;}
         if(!p.hit)p.aimAt.root.position.copy(p.tease.land);
         t=s<1.21?.54*s/1.21:s<6.01?.54+.14*(s-1.21)/4.8:Math.min(1,.68+(s-6.01)/2.24);
       }
@@ -1046,6 +1068,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         else pose(p,t);
       }
       if(p.devour)style.reset();else style.update(slice,input,p,idleWeight);
+      finishPose(slice,p,input);
       if(p.time<p.duration-1e-9){
         if(dt<=1e-9)break;
         restore();posed=true;
@@ -1185,7 +1208,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const s=phase.time;
       return s<1.55?'俯身':s<3.1?'拾起':s<4.9?'对视':s<6.3?'抛落':s<7.51?'抬足':s<10?'悬停':s<12.31?'缓降':'收势';
     },
-    cancel(){
+    cancel(reset=false){
+      if(reset)follow.reset();else follow.interrupt();
       articulate?.(0);
       if(halo)halo.visible=false;
       if(phase?.tease&&!phase.hit)release(phase);
