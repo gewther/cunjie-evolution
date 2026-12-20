@@ -778,7 +778,7 @@ function setMap(map){
     motion.cancel();
     unit.position.set(0,0,0);unit.rotation.set(0,0,0);
     if(field.active)field.begin(size,field.far);
-    motion.cancel();
+    motion.cancel(true);
     transitionToPreset('wide');
   }
 }
