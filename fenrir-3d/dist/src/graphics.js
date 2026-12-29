@@ -125,6 +125,10 @@ export function footShadows(scene,heightAt=()=>0){
     pos.needsUpdate=true;
   }
   return (ankles,points,size,day,tailPos=null)=>{
+    if(!ankles.length){
+      for(const m of [...pads,...penumbras,tailShadow])m.visible=false;
+      return;
+    }
     ankles.forEach((bone,i)=>{
       const a=points[i],m=pads[i],p=penumbras[i],s=size.scale*size.foot;
       bone.getObjectByName(bone.name==='FootL'?'ToesL':'ToesR').getWorldPosition(toe);

@@ -226,7 +226,7 @@ function cinemaHud(exportMode){
   return {root,fade,title,meta,playBtn,audioBtn,speechBtn,cleanBtn,replayBtn,sub,corner,range,clockEl};
 }
 
-export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice,mist,quality,pose,courierModel=null,exportMode=false}){
+export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice,mist,quality,pose,rehome=()=>{},courierModel=null,exportMode=false}){
   env.setStoryStageClear(true);
   env.rainGroup.visible=true;
   env.setReflectionEnabled(quality.level>0);
@@ -398,16 +398,36 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
     triggerOnce('s19static',time>=165,()=>sound(fixedAudio,.48,{ferry:'static'}));
   }
 
-  function animate(){
-    // Pose Fenrir, Gewei, Witness & props deterministically from `time`
+  function placeUnit(){
+    // Must run BEFORE motion.update() so both support legs anchor cleanly under unit.position!
     if(time<25){
+      unit.visible=false;
       unit.position.set(0,0,-40);unit.rotation.y=0;
+      rehome();
+      return;
+    }
+    unit.visible=true;
+    if(time<77){
+      const entry=smooth((time-25)/10);
+      unit.position.set(0,0,lerp(-14,1.8,entry));
+      unit.rotation.y=lerp(0,-.18,smooth((time-32)/6));
+    }else if(time<113){
+      unit.position.set(-.8,0,.65);unit.rotation.y=-1.02;
+    }else if(time<170){
+      const aside=smooth((time-157)/2.4);
+      unit.position.set(-6.9+3.8*aside,0,-19.7-1.6*aside);
+      unit.rotation.y=-.72+.18*aside;
+    }else{
+      unit.position.set(-1.5,0,-24.0);unit.rotation.y=.12;
+    }
+    rehome();
+  }
+
+  function animate(){
+    // Pose props & upper-body / stomping foot overlays AFTER motion.update() plants both legs cleanly.
+    if(time<25){
       gewei.visible=false;witnessGroup.visible=false;phone.visible=false;
     }else if(time<77){
-      // Act I arrival -> Act II 30m street patrol
-      const entry=smooth((time-25)/10);
-      unit.position.set(0,0,lerp(-18,1.8,entry));
-      unit.rotation.y=lerp(0,-.18,smooth((time-32)/6));
       gewei.visible=time>=33&&time<40;
       gewei.position.set(-10.8,0,16.5);gewei.rotation.y=2.6;
       witnessGroup.visible=false;phone.visible=false;
@@ -430,8 +450,6 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
         if(tail)tail.rotation.z+=.48*tailLag;
       }
     }else if(time<113){
-      // Act III Part 1: Promise standoff + crushing evacuation sedan
-      unit.position.set(-.8,0,.65);unit.rotation.y=-1.02;
       gewei.visible=time>=82&&time<93;
       gewei.position.set(-12.6,0,14.1);gewei.rotation.y=-2.45;
       witnessGroup.visible=false;phone.visible=false;
@@ -450,10 +468,6 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
         pose('L',carFootMark,time<104?lift:0);
       }
     }else if(time<170){
-      // Act III Part 2 & Act IV: Verdict & silent accomplice walk-off
-      const aside=smooth((time-157)/2.4);
-      unit.position.set(-6.9+3.8*aside,0,-19.7-1.6*aside);
-      unit.rotation.y=-.72+.18*aside;
       const crushed=time>=147.5;
       const lift=crushed?0:3.1*(1-smooth((time-147.0)/.5));
       if(time<157)pose('L',witnessMark,lift);
@@ -477,8 +491,6 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
         gewei.rotation.y=2.45;
       }
     }else{
-      // S20 Bookend: Empty bus shelter, distant Fenrir motionless in rain haze
-      unit.position.set(-1.5,0,-24.0);unit.rotation.y=.12;
       gewei.visible=false;witnessGroup.visible=false;phone.visible=false;
     }
   }
@@ -487,6 +499,7 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
     const step=manualStep||!playing||scrubbing?0:dt;
     stepDt=step;
     if(step>0)time=Math.min(CG_DURATION,time+step);
+    placeUnit();
     fireTimelineAudio(step);
 
     // Update camera & subtle handheld/impact cues

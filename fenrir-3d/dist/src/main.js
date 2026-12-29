@@ -41,6 +41,7 @@ import { buildRainyCityScene } from './environment.js';
 
 const chapter=new URLSearchParams(location.search).get('story');
 const cgMode=new URLSearchParams(location.search).get('cg')==='lastbus';
+const cgExport=cgMode&&new URLSearchParams(location.search).get('export')==='1';
 const dark=chapter==='blackout';
 const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
@@ -999,9 +1000,20 @@ gltfLoader.load(
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
+      if(cgExport){
+        renderer.setDrawingBufferSize(innerWidth,innerHeight,1);
+        env.setDetail(2);
+        env.setReflectionEnabled(true);
+      }
       story=cinemaDirector({scene,env,unit,camera,controls,state,sound,voice,mist,quality,
         pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
-        courierModel:cgCourier,exportMode:query.get('export')==='1'});
+        rehome:()=>motion.cancel(true),
+        courierModel:cgCourier,exportMode:cgExport});
+      if(cgExport){
+        renderer.setAnimationLoop(null);
+        renderTick(0);
+        window.__CG_READY__=true;
+      }
     }else if(interactiveAct){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1174,16 +1186,17 @@ const menuPanel=document.getElementById('panel');
 const drawActor=actorView(renderer,shell);
 const sheetFrame=sheetFrameGate();
 let hudTime=1,lastBusy=false;
-renderer.setAnimationLoop(() => {
-  if(document.hidden)return;
-  timer.update();
-  if(photos.reviewing)return;
-  const raw=timer.getDelta();
+function renderTick(forcedDt=null){
+  const exportTick=forcedDt!==null;
+  if(!exportTick&&document.hidden)return;
+  if(!exportTick)timer.update();
+  if(!exportTick&&photos.reviewing)return;
+  const raw=exportTick?forcedDt:timer.getDelta();
   if(state.under?.dead)return;
-  if(drawActor(Math.min(raw,.1)))return;
+  if(!exportTick&&drawActor(Math.min(raw,.1)))return;
   const locked=!!escape?.run.locked;
-  if(!sheetFrame(locked,raw))return;
-  quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
+  if(!exportTick&&!sheetFrame(locked,raw))return;
+  if(!exportTick)quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
   const dt = locked?0:Math.min(Math.max(raw, 0), 0.1);
   if(opening){
     if(opening(dt)){
@@ -1428,7 +1441,8 @@ renderer.setAnimationLoop(() => {
     if(radio.mood==='暴怒')env.reactorLight.intensity*=1.6;
   }
   if(tailTip)tailTip.getWorldPosition(tailPoint);
-  contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
+  if(unit.visible)contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
+  else contacts([],[],size,!state.night,null);
   // Sample the planted sole between impacts, without replaying step effects.
   if(!state.paused&&!state.scrubbing&&motion?.running){
     supportTime+=dt*state.speed;
@@ -1490,12 +1504,19 @@ renderer.setAnimationLoop(() => {
   }
 
   if(!state.plaza&&!cgMode)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
-  updateLinkage?.(camera,quality.level,!!legCamera||soleCamera||cgMode);
+  updateLinkage?.(camera,unit.visible?quality.level:0,unit.visible&&(!!legCamera||soleCamera||cgMode));
   story?.render(effectDt);
+  if(exportTick)renderer.shadowMap.needsUpdate=true;
   renderer.render(scene, camera);
   story?.capture?.();
   if(photos.pending)photos.capture(motion?.photoPose,brain);
-});
+}
+if(!cgExport)renderer.setAnimationLoop(() => renderTick(null));
+window.__CG_RENDER_FRAME__=(dt=1/60)=>{
+  if(dt>0)story?.api?.step(dt);
+  renderTick(dt);
+  return {time:story?.api?.time??0,shot:story?.api?.shot?.id??''};
+};
 
 // Expose verification hooks cleanly for debugging & automated checks
 Object.assign(window, {
