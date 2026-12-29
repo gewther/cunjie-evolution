@@ -123,8 +123,8 @@ function fitMask(head,jaw){
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     g.computeVertexNormals();
     const opts={vertexColors:true,side:T.DoubleSide};
-    const mesh=new T.Mesh(g,lit?new T.MeshBasicMaterial(opts):
-      new T.MeshStandardMaterial({...opts,metalness:.58,roughness:.35}));
+    const mesh=new T.Mesh(g,lit?new T.MeshBasicMaterial({...opts,color:new T.Color(1.48,1.48,1.48)}):
+      new T.MeshStandardMaterial({...opts,metalness:.72,roughness:.28}));
     mesh.name=name;mesh.receiveShadow=!lit;parent.add(mesh);
   }
   const brow=[[0,.28,3.48],[.21,.34,3.35],[.47,.47,3.10],[.76,.62,2.85]];

@@ -746,6 +746,10 @@ toggleReflectBtn.addEventListener('click', () => {
 });
 
 const armor=finish();
+function addArmor(mesh){
+  const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+  for(const m of materials)if(m)armor.add(m);
+}
 const quality=graphics(renderer,env,mobile,level=>{
   postFX.setDetail(level);
   armor.detail(level);
@@ -902,11 +906,7 @@ gltfLoader.load(
         obj.receiveShadow = true;
         // Crucial for large animated SkinnedMesh limbs lifting overhead in low closeups
         if (obj.isSkinnedMesh) obj.frustumCulled = false;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (!m) continue;
-          armor.add(m);
-        }
+        addArmor(obj);
       }
     });
     armor.detail(quality.level);
@@ -984,7 +984,12 @@ gltfLoader.load(
     });
     // Optional detail streams separately so the player can move immediately.
     gltfLoader.loadAsync('./assets/linkage.glb')
-      .then(extra=>{updateLinkage=linkage(unit,model,extra.scene,env.wear.heightAt);})
+      .then(extra=>{
+        updateLinkage=linkage(unit,model,extra.scene,env.wear.heightAt);
+        // linkage() also attaches the ten-joint SoleTreads skin.
+        extra.scene.traverse(obj=>{if(obj.isSkinnedMesh)addArmor(obj);});
+        armor.detail(quality.level);
+      })
       .catch(err=>console.warn('Lower limb details unavailable',err));
     loadProgress.style.width = '100%';
     loadText.textContent = '30M 骨骼模型就绪';
