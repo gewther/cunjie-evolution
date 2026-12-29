@@ -119,6 +119,57 @@ export function streetFronts(group,specs){
     [light,0xcaedff,0x89dbff],[amber,0xffcc86,0xff8832]]){
     batches(group,geo,new T.MeshStandardMaterial({color,emissive:glow,roughness:list===glass?.21:.7}),list);
   }
+
+  // Cut 2C: compact hero street dressing. All repeated solids are instanced; all utility wire
+  // spans share one lightweight LineSegments draw call and stay above the sidewalk sightline.
+  const polePositions=[];
+  for(const x of [-11.48,11.48])for(const z of [-34,-10,10,34])polePositions.push([x,4.4,z,1,1,1]);
+  const poleMat=new T.MeshStandardMaterial({color:0x202d3a,metalness:.55,roughness:.48});
+  batches(group,new T.CylinderGeometry(.09,.13,8.8,8),poleMat,polePositions).name='Japanese utility poles';
+  const armGeo=new T.BoxGeometry(2.15,.12,.14);
+  // A single instanced crossarm mesh keeps the pole silhouettes consistent.
+  const arms=new T.InstancedMesh(armGeo,poleMat,polePositions.length);
+  arms.name='Utility crossarms'; group.add(arms);
+  polePositions.forEach(([x,,z],i)=>{const o=new T.Object3D();o.position.set(x,8.25,z);o.updateMatrix();arms.setMatrixAt(i,o.matrix);});
+  arms.instanceMatrix.needsUpdate=true; arms.computeBoundingSphere();
+  const transformerGeo=new T.CylinderGeometry(.28,.28,.62,10); transformerGeo.rotateZ(Math.PI/2);
+  const transformers=batches(group,transformerGeo,new T.MeshStandardMaterial({color:0x33414c,metalness:.3,roughness:.55}),polePositions.map(([x,,z])=>[x,7.63,z,1,1,1]));
+  transformers.name='Utility transformers';
+
+  const wire=[];
+  const wireY=[8.56,8.70,8.84];
+  for(const x of [-11.48,11.48])for(const y of wireY){
+    for(let i=0;i<3;i++){
+      const z0=-34+i*24,z1=z0+24, sag=1.0;
+      wire.push(x,y,z0, x,y-sag,z0+12, x,y-sag,z0+12, x,y,z1);
+    }
+  }
+  for(const z of [-34,34])for(const y of [8.58,8.78]){
+    wire.push(-11.48,y,z,0,y-.72,z,0,y-.72,z,11.48,y,z);
+  }
+  const wireGeo=new T.BufferGeometry();
+  wireGeo.setAttribute('position',new T.Float32BufferAttribute(wire,3));
+  const cable=new T.LineSegments(wireGeo,new T.LineBasicMaterial({color:0x16222e,transparent:true,opacity:.92}));
+  cable.name='Overhead utility cables'; cable.frustumCulled=false; group.add(cable);
+
+  const facadeEdge=[-17.5,17.5];
+  const ac=[];
+  for(const x of facadeEdge)for(const z of [-24,-4,18])for(const y of [7.1,10.1,13.1])ac.push([x, y, z, 1, 1, 1]);
+  const acMesh=batches(group,new T.BoxGeometry(.72,.48,.62),new T.MeshStandardMaterial({color:0x9aa6aa,roughness:.74}),ac);
+  acMesh.name='Wall AC condensers';
+  const signData=[[-15.92,7.2,-24,0xffc46b], [15.92,7.2,-4,0x63e8ff], [-15.92,7.2,18,0x63e8ff], [15.92,7.2,18,0xffa64f]];
+  const signMesh=batches(group,new T.BoxGeometry(.18,2.15,.62),new T.MeshStandardMaterial({color:0x172936,emissive:0x58ddec,emissiveIntensity:1.8,roughness:.3}),signData.map(([x,y,z])=>[x,y,z,1,1,1]));
+  signMesh.name='Projecting commercial signboards';
+  const signGlow=new T.InstancedMesh(new T.BoxGeometry(.035,1.72,.42),new T.MeshBasicMaterial({color:0x9ff8ff}),4);
+  signGlow.name='Signboard emissive faces';
+  signData.forEach(([x,y,z],i)=>{const o=new T.Object3D();o.position.set(x+(x<0?.11:-.11),y,z);o.updateMatrix();signGlow.setMatrixAt(i,o.matrix);});
+  group.add(signGlow);
+
+  const vending=[[-12.9,1.05,-1.5],[12.9,1.05,17.5]];
+  const vendingMesh=batches(group,new T.BoxGeometry(.72,2.1,.52),new T.MeshStandardMaterial({color:0x263542,metalness:.35,roughness:.34}),vending.map(([x,y,z])=>[x,y,z,1,1,1]));
+  vendingMesh.name='Rain-night vending machines';
+  const vendingFace=batches(group,new T.BoxGeometry(.035,1.18,.34),new T.MeshBasicMaterial({color:0xd5f7ff}),vending.map(([x,y,z])=>[x+(x<0?.37:-.37),y+.18,z,1,1,1]));
+  vendingFace.name='Vending machine display panels';
 }
 
 // One atlas and one geometry for six shopfronts. The UV rows include the fascia and window displays.

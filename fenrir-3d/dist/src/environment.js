@@ -115,6 +115,15 @@ function createWetRoadMaps(storyPool) {
     ctx.fillRect(0, 0, w * 0.418, h);
     ctx.fillRect(w * 0.582, 0, w * 0.418, h);
 
+    // Varied damp concrete slabs instead of a uniform sidewalk fill.
+    for (let i = 0; i < 180; i++) {
+      const left = rand() < .5 ? 0 : w * .584;
+      const right = left ? w : w * .416;
+      const v = Math.floor(11 + rand() * 18);
+      ctx.fillStyle = `rgba(${v},${v + 8},${v + 17},${.12 + rand() * .18})`;
+      ctx.fillRect(left + rand() * (right - left), rand() * h, 20 + rand() * 80, 10 + rand() * 34);
+    }
+
     // Sidewalk concrete tile grid
     ctx.strokeStyle = 'rgba(3, 6, 10, 0.72)';
     ctx.lineWidth = 1.5;
@@ -213,6 +222,22 @@ function createWetRoadMaps(storyPool) {
   const alphaCanvas = makeCanvas(size, size, (ctx, w, h) => drawPuddlesOn(ctx, w, h, 246, 46, 1.0));
   // Roughness map: 196 damp aggregate -> 14 glass-smooth puddle water
   const roughCanvas = makeCanvas(size, size, (ctx, w, h) => drawPuddlesOn(ctx, w, h, 196, 14, 1.08));
+  const normalCanvas = makeCanvas(size, size, (ctx, w, h) => {
+    ctx.fillStyle = '#8080ff'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#6f78e8'; ctx.lineWidth = 2;
+    for (let x = 0; x < w; x += 14) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.strokeStyle = '#8b86f5'; ctx.lineWidth = 3;
+    for (const tx of [.442, .478, .522, .558]) { ctx.beginPath(); ctx.moveTo(w * tx, 0); ctx.lineTo(w * tx, h); ctx.stroke(); }
+    // Minimal Node canvas stubs may expose these methods without ImageData support.
+    try {
+      const sample = typeof ctx.getImageData === 'function' ? ctx.getImageData(0, 0, 1, 1) : null;
+      if (sample?.data && typeof ctx.createImageData === 'function' && typeof ctx.putImageData === 'function') {
+        const px = ctx.createImageData(1, 1);
+        if (px?.data) { px.data[0] = 128; px.data[1] = 128; px.data[2] = 255; px.data[3] = 255; ctx.putImageData(px, 0, 0); }
+      }
+    } catch (_) { /* fallback drawing above is sufficient for test canvases */ }
+  });
 
   const map = new THREE.CanvasTexture(colorCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -220,11 +245,13 @@ function createWetRoadMaps(storyPool) {
 
   const alphaMap = new THREE.CanvasTexture(alphaCanvas);
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  const normalMap = new THREE.CanvasTexture(normalCanvas);
+  normalMap.colorSpace = THREE.NoColorSpace;
   function pooled(x,z){
     const u=.5+x/140,v=.5+z/160;
     return puddles.some(([cx,cy,rx,ry])=>((u-cx)/rx)**2+((v-cy)/ry)**2<1);
   }
-  return { map, alphaMap, roughnessMap, pooled };
+  return { map, alphaMap, roughnessMap, normalMap, pooled };
 }
 
 // An 8 x 8 grid of bays. Both atlases share the same architectural details.
@@ -263,13 +290,39 @@ function facadeTexture(day) {
       if(i%3===1){
         for(let k=0;k<8;k++)fill('#091b2a99',x+9+3*k,y+53,2,5);
       }
+      // Subtle vertical rain stains beneath the horizontal ledges.
+      for(let k=0;k<3;k++){
+        const sx=x+12+Math.floor(rand()*44), len=8+Math.floor(rand()*24);
+        fill(day?'#34454d45':'#050b1255',sx,y+52,1.5,len);
+      }
     }
   });
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=2;
-  return map;
+  const roughCanvas=makeCanvas(512,512,ctx=>{
+    ctx.fillStyle='#d1d1d1';ctx.fillRect(0,0,512,512);
+    for(let r=0;r<8;r++)for(let i=0;i<8;i++){
+      const x=i*64,y=r*64;
+      ctx.fillStyle='#242424';ctx.fillRect(x,y,64,6);ctx.fillRect(x,y+50,64,14);
+      ctx.fillRect(x,y+6,10,44);ctx.fillRect(x+60,y+6,4,44);
+      ctx.fillStyle='#242424';ctx.fillRect(x+11,y+7,48,40);
+    }
+  });
+  const bumpCanvas=makeCanvas(512,512,ctx=>{
+    ctx.fillStyle='#808080';ctx.fillRect(0,0,512,512);
+    ctx.strokeStyle='#404040';ctx.lineWidth=3;
+    for(let r=0;r<8;r++)for(let i=0;i<8;i++){
+      const x=i*64,y=r*64;ctx.strokeRect(x+8,y+4,53,46);
+      ctx.beginPath();ctx.moveTo(x,y+50);ctx.lineTo(x+64,y+50);ctx.stroke();
+    }
+  });
+  const roughnessMap=new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.colorSpace=THREE.NoColorSpace;
+  const bumpMap=new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.colorSpace=THREE.NoColorSpace;
+  return {map,roughnessMap,bumpMap};
 }
 
 /**
@@ -338,7 +391,9 @@ function buildSedan(bodyHex = 0x1b2430, facingSign = 1) {
 
   // Sleek LED headlights (+Z front) & full-width red taillight bar (-Z rear)
   const headMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
+  headMat.color.multiplyScalar(1.55);
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b47 });
+  tailMat.color.multiplyScalar(1.4);
   for (const lx of [-0.60, 0.60]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.04), headMat);
     hl.position.set(lx, 0.56, 2.24);
@@ -392,6 +447,7 @@ function buildStreetlamp(sideSign, glowTex) {
     new THREE.MeshBasicMaterial({ color: 0xffcf88 }),
   );
   head.position.set(-sideSign * 1.56, 5.82, 0);
+  head.material.color.multiplyScalar(1.55);
   lamp.add(head);
 
   const halo = new THREE.Sprite(
@@ -422,6 +478,22 @@ function buildStreetlamp(sideSign, glowTex) {
   floorPool.rotation.x = -Math.PI * 0.5;
   floorPool.position.set(-sideSign * 1.56, 0.015, 0);
   lamp.add(floorPool);
+
+  // Child 5 is intentionally appended: circuit(), daylight() and older scene
+  // integrations rely on the original pole/arm/head/halo/pool indices.
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(.18, 2.8, 5.3, 24, 1, true),
+    new THREE.ShaderMaterial({
+      uniforms:{color:{value:new THREE.Color(0xffb45f)},opacity:{value:.15}},
+      vertexShader:`varying vec3 vN; varying vec3 vV; varying float vY;
+        void main(){vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.0);vV=normalize(-mv.xyz);vY=position.y;gl_Position=projectionMatrix*mv;}`,
+      fragmentShader:`uniform vec3 color;uniform float opacity;varying vec3 vN;varying vec3 vV;varying float vY;
+        void main(){float fres=pow(abs(dot(normalize(vN),normalize(vV))),2.5);float vertical=smoothstep(0.0,0.50,vY)*smoothstep(1.0,0.84,vY);gl_FragColor=vec4(color,opacity*fres*vertical);}`,
+      transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,
+    }));
+  cone.position.set(-sideSign * 1.56, 3.1, 0);
+  cone.name='lampVolumetricCone';
+  cone.visible=false;
+  lamp.add(cone);
 
   return lamp;
 }
@@ -463,12 +535,12 @@ function buildHeightGauge() {
  */
 export function buildRainyCityScene(scene, renderer, storyPool) {
   scene.background = new THREE.Color(0x060b12);
-  scene.fog = new THREE.FogExp2(0x071019, 0.0086);
+  scene.fog = new THREE.FogExp2(0x050c15, 0.0094);
   scene.environment = createRainNightEnvironment(renderer);
   scene.environmentIntensity = 0.66;
 
   // Lighting rig
-  const hemi = new THREE.HemisphereLight(0x7fb4e8, 0x070d14, 0.56);
+  const hemi = new THREE.HemisphereLight(0x7fb4e8, 0x050910, 0.45);
   scene.add(hemi);
 
   const moonKey = new THREE.DirectionalLight(0xd2ebff, 2.65);
@@ -565,6 +637,8 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     map: roadMaps.map,
     alphaMap: roadMaps.alphaMap,
     roughnessMap: roadMaps.roughnessMap,
+    normalMap: roadMaps.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 0.72,
     metalness: 0.05,
     envMapIntensity: 0.45,
@@ -613,14 +687,19 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   ];
   for (const [bx, bz, bw, bh, bd] of bldgSpecs) {
     const maps=atlases.map(atlas=>{
-      const tex=atlas.clone();
-      tex.repeat.set(1,Math.round(bh/3.3)/8);
-      tex.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
+      const tex={map:atlas.map.clone(),roughnessMap:atlas.roughnessMap.clone(),bumpMap:atlas.bumpMap.clone()};
+      for(const layer of Object.values(tex)){
+        layer.repeat.set(1,Math.round(bh/3.3)/8);
+        layer.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
+      }
       return tex;
     });
     const wallMat = new THREE.MeshStandardMaterial({
-      map: maps[0],
-      emissiveMap: maps[0],
+      map: maps[0].map,
+      emissiveMap: maps[0].map,
+      roughnessMap: maps[0].roughnessMap,
+      bumpMap: maps[0].bumpMap,
+      bumpScale: 0.045,
       emissive: new THREE.Color(0xf9e9d5),
       emissiveIntensity: 0.26,
       roughness: 0.84,
@@ -697,7 +776,11 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   }
   function storyOutage(x,z,radius){
     for(const lamp of streetLights){
-      if(Math.hypot(lamp.position.x-x,lamp.position.z-z)<=radius)lamp.userData.storyOut=true;
+      if(Math.hypot(lamp.position.x-x,lamp.position.z-z)<=radius){
+        lamp.userData.storyOut=true;
+        lamp.children[5].visible=false;
+        lamp.children[5].material.uniforms.opacity.value=0;
+      }
     }
     const circuits=[21,-3,-22];
     for(let i=0;i<circuits.length;i++){
@@ -721,7 +804,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   function air(x,z){gust=.32;gx=x;gz=z;}
   function restoreStreet(){
     for(const p of parked){p.car.scale.y=1;p.alarm=0;}
-    for(const l of streetLights){l.visible=true;l.userData.brownout=0;l.userData.storyOut=false;}
+    for(const l of streetLights){l.visible=true;l.userData.brownout=0;l.userData.storyOut=false;l.children[5].material.uniforms.opacity.value=.22;l.children[5].visible=rainNight&&detailLevel>0;}
     gust=0;
   }
   const traffic=street(scene,buildSedan(),isTouchCompact);
@@ -864,11 +947,12 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
         if (Math.abs(light.position.z - lamp.position.z) < 10) light.intensity *= .12;
       }
       for(let i=2;i<5;i++)lamp.children[i].visible=on&&(i===2||rainNight);
+      lamp.children[5].visible=on&&rainNight&&detailLevel>0;
     }
     for(const p of parked){
       p.alarm=Math.max(0,p.alarm-dt);
       const blink=p.alarm&&Math.floor(p.alarm*5)%2;
-      for(const m of p.lamps)m.material.color.setHex(blink?0xff9900:m.name==='tail'?0xff3b47:0xffe4b8);
+      for(const m of p.lamps){m.material.color.setHex(blink?0xff9900:m.name==='tail'?0xff3b47:0xffe4b8);m.material.color.multiplyScalar(m.name==='tail'?1.4:1.55);}
     }
     if (rainGroup.visible) {
     // Center rain volume lightly around target focus so streaks fill low-angle & wide views alike
@@ -957,6 +1041,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     cityGroup.getObjectByName('Rainport • shopfronts'),isTouchCompact);
   traffic.surface(wear.heightAt);pedestrians.surface(wear.heightAt);
   const sky=harbor(scene);
+  let detailLevel=2;
   function daylight(square,on=square){
     rainNight=!on;
     impactLight = 0;
@@ -964,7 +1049,9 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
     plaza.visible=square;sky.setDay(on);
     for(const {wallMat,maps} of walls){
-      wallMat.map=wallMat.emissiveMap=maps[on?1:0];
+      wallMat.map=wallMat.emissiveMap=maps[on?1:0].map;
+      wallMat.roughnessMap=maps[on?1:0].roughnessMap;
+      wallMat.bumpMap=maps[on?1:0].bumpMap;
       wallMat.emissive.setHex(on?0x26384b:0xf9e9d5);
       wallMat.roughness=on?.54:.67;
     }
@@ -972,18 +1059,18 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     pedestrians.map(square);
     roadMat.emissive.setHex(on?0x303841:0);
     for(const o of scaleGroup.children){
-      if(o.name==='lamp')o.children.forEach(child=>{if(child.material?.transparent)child.visible=!on;});
+      if(o.name==='lamp')o.children.forEach((child,i)=>{if(child.material?.transparent)child.visible=i===5?(!on&&detailLevel>0):!on;});
     }
     for(const car of [sedanDark,sedanSilver])car.getObjectByName('beam').visible=!on;
     for(const o of [cityGroup,roadTop,...curbs])o.visible=!square;
     for(const o of [lampBounceLeft,lampBounceRight,soleBounceFill])o.visible=!on;
     hemi.color.setHex(on?0xd0edff:0x7fb4e8);
-    hemi.groundColor.setHex(on?0xbdb19f:0x070d14);
-    hemi.intensity=on?1.75:.56;
+    hemi.groundColor.setHex(on?0xbdb19f:0x050910);
+    hemi.intensity=on?1.75:.45;
     moonKey.color.setHex(on?0xfff0cd:0xd2ebff);
     moonKey.intensity=on?3.05:2.65;
     cyanRim.intensity=on?.33:1.35;
-    scene.fog.color.setHex(on?0xd4e4ee:0x071019);
+    scene.fog.color.setHex(on?0xd4e4ee:0x050c15);
     sc.left=on?-52:-26;sc.right=-sc.left;sc.top=on?55:36;sc.bottom=on?-46:-8;
     sc.near=on?.1:8;sc.far=on?155:115;sc.updateProjectionMatrix();
     for(const r of stompRings){
@@ -992,10 +1079,12 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     }
   }
   function setDetail(level){
+    detailLevel=level;
     for(const {geometry:g} of walls)g.setDrawRange(0,level===0?g.userData.low:g.index.count);
     traffic.setDetail(level);
     pedestrians.setDetail(level);
     moonKey.castShadow=level!==0;
+    for(const lamp of streetLights)lamp.children[5].visible=rainNight&&level>0&&!lamp.userData.storyOut;
     activeRain=[260,520,900][level];
     rainGeo.setDrawRange(0,activeRain*2);
     ambientRipples.forEach((r,i)=>r.mesh.visible=i<[4,9,16][level]);
@@ -1013,6 +1102,8 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
         head.material.color.setHex(0xffcf88).multiplyScalar(.035+1.7*power);
         halo.material.opacity=.87*power;
         pool.material.opacity=.42*power;
+        lamp.children[5].material.uniforms.opacity.value=.22*power;
+        lamp.children[5].visible=rainNight&&detailLevel>0&&power>0&&!lamp.userData.storyOut;
       }
       bouncePower[index] = 65 * power;
       [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity = bouncePower[index];

@@ -23,7 +23,7 @@ import {photoMode} from './photo.js';
 import {mischief} from './mischief.js';
 import {linkage,legView} from './linkage.js';
 import {finish} from './finish.js';
-import {graphics,footShadows} from './graphics.js';
+import {graphics,footShadows,resolution} from './graphics.js';
 import {plumes} from './plume.js';
 import {foley,listener} from './foley.js';
 import {scuffs,sweepSole} from './scuff.js';
@@ -38,6 +38,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { buildRainyCityScene } from './environment.js';
+import { createPostFX } from './postfx.js';
 
 const chapter=new URLSearchParams(location.search).get('story');
 const cgMode=new URLSearchParams(location.search).get('cg')==='lastbus';
@@ -110,6 +111,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.14;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+const postFX = createPostFX(renderer);
+postFX.resize(innerWidth,innerHeight,1);
 
 const scene = new THREE.Scene();
 const unit = new THREE.Group();
@@ -744,16 +747,19 @@ toggleReflectBtn.addEventListener('click', () => {
 
 const armor=finish();
 const quality=graphics(renderer,env,mobile,level=>{
+  postFX.setDetail(level);
   armor.detail(level);
   toggleReflectBtn.disabled=level===0;
   env.setReflectionEnabled(level>0&&state.showReflect&&state.night);
-});
+},level=>postFX.resize(innerWidth,innerHeight,resolution(level,mobile,innerWidth,innerHeight,devicePixelRatio||1)));
+postFX.resize(innerWidth,innerHeight,resolution(quality.level,mobile,innerWidth,innerHeight,devicePixelRatio||1));
 if(mobile){
   state.showReflect=false;
   toggleReflectBtn.classList.remove('is-active');
   toggleReflectBtn.setAttribute('aria-pressed','false');
   env.setReflectionEnabled(false);
 }
+if(cgExport)postFX.setDetail(2);
 document.getElementById('restart').onclick=()=>location.reload();
 const place=document.getElementById('place');
 document.getElementById('replayArrival').onclick=()=>{
@@ -771,6 +777,7 @@ function setMap(map){
   state.plaza=map==='day';
   state.night=map==='night';
   const day=!state.night;
+  postFX.setNight(state.night);
   if(brain?.playful)hunting(false);
   else if(brain)brain=makeBrain(false);
   env.daylight(state.plaza,day);
@@ -779,7 +786,7 @@ function setMap(map){
   env.rainGroup.visible=state.showRain&&!day;
   env.setReflectionEnabled(state.showReflect&&!day&&quality.level>0);
   renderer.shadowMap.needsUpdate=true;
-  scene.fog.density=(day?.0058:.0086)/Math.max(1,size.height/30);
+  scene.fog.density=(day?.0058:.0094)/Math.max(1,size.height/30);
 
   document.getElementById('viewportShell').classList.toggle('day',day);
   if(motion){
@@ -960,7 +967,7 @@ gltfLoader.load(
       const ratio=size.height/30;
       controls.maxDistance=Math.max(95,120*ratio);
       controls.minDistance=Math.min(4.2,4.2*size.scale);
-      scene.fog.density=(state.night?.0086:.0058)/Math.max(1,ratio);
+      scene.fog.density=(state.night?.0094:.0058)/Math.max(1,ratio);
       const pin=pinNodes.find(p=>p.anchor.isMecha);
       pin.anchor.pos.y=size.height-.2*ratio;
       pin.el.lastElementChild.textContent=size.height.toFixed(1)+'m';
@@ -1052,6 +1059,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   quality.resize();
+  postFX.resize(window.innerWidth,window.innerHeight,devicePixelRatio||1);
   if(framedWide&&!nav.pedestrian){
     const pose=getPresetPose('wide');
     state.camLerp.active=false;
@@ -1213,7 +1221,7 @@ function renderTick(forcedDt=null){
       fx.update(dt);mist.update(dt,camera);env.updateAtmosphere(dt,controls.target);
       if(!state.plaza)env.sightline(camera.position,controls.target,true);
       updateLinkage?.(camera,quality.level,false);
-      renderer.render(scene,camera);
+      postFX.render(scene,camera,{reducedEffects:false});
       return;
     }
     opening=null;renderer.shadowMap.needsUpdate=true;
@@ -1507,7 +1515,7 @@ function renderTick(forcedDt=null){
   updateLinkage?.(camera,unit.visible?quality.level:0,unit.visible&&(!!legCamera||soleCamera||cgMode));
   story?.render(effectDt);
   if(exportTick)renderer.shadowMap.needsUpdate=true;
-  renderer.render(scene, camera);
+  postFX.render(scene,camera,{reducedEffects:false});
   story?.capture?.();
   if(photos.pending)photos.capture(motion?.photoPose,brain);
 }

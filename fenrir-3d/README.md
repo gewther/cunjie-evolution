@@ -8,6 +8,17 @@
 
 在「更多」选择力度。数字键 1、2、3 切换轻、中、重踏，空格踩踏，G 横碾，B 后拖。信使模式下按 V 切换人称。
 
+## V72 · 雨港环境美术大改（第一波）
+
+保持零 npm 依赖与纯原生 Three.js r187 ES 模块架构，在不动玩法与骨骼逻辑的前提下完成光影后期、材质质感与雨夜街景层级升级：
+
+- **HDR 选择性泛光与电影级色调映射（`postfx.js` / `main.js`）**：自研 WebGL 2 HalfFloat MSAA 4-pass 可分离 Bloom 管线（`threshold 0.88`、`softKnee 0.35`）、ACES Filmic 色调映射、微暗角与雨夜冷暖微调；画质流畅档（`level === 0`）或非 WebGL 2 环境自动旁路直出，无额外内存泄漏。
+- **雨夜体积光与照明对比（`environment.js`）**：路灯新增柔和 Fresnel 边缘衰减的体积光锥，加深雨夜深蓝雾效并拉高自发光灯头与霓虹招牌 HDR 强度，避免画面灰平。
+- **湿润柏油 PBR 与旧化外立面（`environment.js`）**：湿沥青与人行道新增线性空间程序化 `normalMap`（`NoColorSpace`）及差异化 `roughnessMap`（砖缝、轮胎压痕与水洼高光分离）；建筑外墙升级为含雨水污渍的 `map + roughnessMap + bumpMap`（低粗糙度反光玻璃窗格 vs 哑光潮湿混凝土），并同步支持昼夜切换。
+- **日系雨夜街景密度与 30 米尺度锚点（`district.js`）**：用 InstancedMesh 与单批次 `LineSegments` 补齐日系电线杆、柱上变压器、悬链线架空电缆、外墙空调外机、悬挑竖排背光招牌与 2 台冷白发光自动贩卖机；全场景 `tools/profile.mjs` 基准下几何与耗时几乎无膨胀。
+
+运行 `node tests/postfx.mjs` 与 `node tests/art_overhaul.mjs` 单独验证；全量 48 项回归均已通过。
+
 ## V71 · 巨兽重量感与运动真实性
 
 整合 V67–V70、PR #63（《算话》《替他点头》）与 PR #64（胸脊随动、尾巴滞后与姿态过渡）至统一开发分支，并完成以下升级与修复：

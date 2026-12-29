@@ -20,7 +20,7 @@ export function governor(initial){
     return level;
   };
 }
-export function graphics(renderer,env,mobile,reflect){
+export function graphics(renderer,env,mobile,reflect,levelChanged=()=>{}){
   const ui=document.getElementById('quality'),readout=document.getElementById('perf');
   let level=mobile?1:2,elapsed=0,frames=0,shadowTime=1,choose=governor(level);
   // The mobile puddle pass draws the whole scene a second time. Reuse its
@@ -51,6 +51,7 @@ export function graphics(renderer,env,mobile,reflect){
     renderer.shadowMap.needsUpdate=true;
     env.setDetail(level);
     reflect(level);
+    levelChanged(level);
     mirrorTime=shadowTime=1;
   }
   ui.onchange=()=>{
