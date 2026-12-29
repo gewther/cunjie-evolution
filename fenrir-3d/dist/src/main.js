@@ -3,6 +3,7 @@ import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {escapeGame,sheetFrameGate} from './escape.js';
 import {viewerControls} from './controls.js';
 import {frameUnder} from './under.js';
+import {fitHardware} from './hardware.js';
 import {fitJaw} from './jaw.js';
 import {initialMarks} from './spatter.js';
 import {arrival,shouldPlay} from './arrival.js';
@@ -120,7 +121,7 @@ const ankles=[],footPoints=[],previousY=[0,0];
 const tailPoint=new THREE.Vector3();
 let tailTip=null;
 scene.add(unit);
-let motion,rig,field,patrolling=false,updateLinkage;
+let motion,rig,field,patrolling=false,updateLinkage,hardware;
 let size={height:30,scale:1,foot:1};
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.08, 600);
 
@@ -909,8 +910,9 @@ gltfLoader.load(
         addArmor(obj);
       }
     });
-    armor.detail(quality.level);
     fitJaw(model);
+    hardware=fitHardware(unit,model,armor,env.reflector);
+    armor.detail(quality.level);
     unit.add(model);
     tailTip=unit.getObjectByName("Tail_05");
     if(escaping)unit.position.set(0,0,-10);
@@ -1226,6 +1228,7 @@ function renderTick(forcedDt=null){
       fx.update(dt);mist.update(dt,camera);env.updateAtmosphere(dt,controls.target);
       if(!state.plaza)env.sightline(camera.position,controls.target,true);
       updateLinkage?.(camera,quality.level,false);
+      hardware?.update(camera,quality.level,dt,env.reactorLight.color,0,null,state.night);
       postFX.render(scene,camera,{reducedEffects:false});
       return;
     }
@@ -1518,6 +1521,7 @@ function renderTick(forcedDt=null){
 
   if(!state.plaza&&!cgMode)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
   updateLinkage?.(camera,unit.visible?quality.level:0,unit.visible&&(!!legCamera||soleCamera||cgMode));
+  hardware?.update(camera,quality.level,effectDt,env.reactorLight.color,sunKit?.strength,radio.mood,state.night,motion?.running,motion?.braking);
   story?.render(effectDt);
   if(exportTick)renderer.shadowMap.needsUpdate=true;
   postFX.render(scene,camera,{reducedEffects:false});
