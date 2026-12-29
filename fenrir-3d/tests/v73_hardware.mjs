@@ -50,6 +50,21 @@ assert.deepEqual(joints.get('01'),['ShoulderR']);
 for(const name of ['ToesL','ToesR','ShinL','ShinR','FootL','FootR','Tail_02','Tail_03','Tail_04','Tail_05'])
   assert(joints.get('Machined').includes(name),name);
 
+// Guard the bind-space silhouette independently of the camera and presets.
+const bounds={Chest:new T.Box3(),Tail_05:new T.Box3()};
+const {position,skinIndex,skinWeight}=metal.geometry.attributes;
+const point=new T.Vector3();
+for(let i=0;i<position.count;i++){
+  if(skinWeight.getX(i)!==1)continue;
+  const box=bounds[metal.skeleton.bones[skinIndex.getX(i)].name];
+  if(box===bounds.Chest&&position.getZ(i)<4)continue; // Exclude the lateral ID plate.
+  if(box)box.expandByPoint(point.fromBufferAttribute(position,i));
+}
+assert(bounds.Chest.max.z>4.36&&bounds.Chest.max.z<=4.62);
+assert(bounds.Chest.getSize(point).x<=2.05);
+assert(bounds.Tail_05.getSize(point).x<=1.17);
+assert(bounds.Tail_05.min.y>.45&&bounds.Tail_05.min.y<.55);
+
 const cyan=new T.Color(0x32eaff);
 for(const q of [2,0,1,2]){
   armor.detail(q);update(camera,q,.016,cyan);

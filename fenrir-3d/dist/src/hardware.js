@@ -84,28 +84,29 @@ function pipe(m,a,b,r,c,n=8,t0=0,t1=t0){
 
 function reactor(m,outer,core,lens){
   for(const part of [m,outer,core,lens])part.mount('Chest');
+  // Recess the luminous stack below the upper chest ridge (z=4.36).
+  // The skirt flares into the hull instead of extending as a straight barrel.
   const at=(r,z,n)=>ring(new V(0,22.65,z),r,n);
-  // The original shell peaks at z=4.36. Sink only the skirt into it.
-  let last=at(1.34,3.24);
-  for(const [r,z,c] of [[1.31,4.43,graphite],[1.22,4.60,steel],[1.18,4.81,graphite],
-    [1.11,4.89,edge],[.93,4.89,graphite],[.88,4.84,brass],[.84,4.48,dark],[.76,4.41,steel]]){
+  let last=at(1.02,3.32);
+  for(const [r,z,c] of [[1.00,4.14,graphite],[.93,4.31,steel],[.90,4.50,graphite],
+    [.84,4.59,edge],[.71,4.59,graphite],[.67,4.55,brass],[.64,4.27,dark],[.58,4.21,steel]]){
     const next=at(r,z);
     m.strip(last,next,c);last=next;
   }
   m.cap(last,dark);
   for(let i=0;i<8;i++){
-    const a=i*tau/8,x=.947*Math.cos(a),y=22.65+.947*Math.sin(a);
-    pipe(m,new V(x,y,4.885),new V(x,y,4.92),.054,steel,6);
+    const a=i*tau/8,x=.717*Math.cos(a),y=22.65+.717*Math.sin(a);
+    pipe(m,new V(x,y,4.585),new V(x,y,4.615),.041,steel,6);
   }
-  outer.strip(at(.72,4.46,32),at(.62,4.46,32),0xffffff);
-  core.strip(at(.49,4.49,24),at(.39,4.49,24),0xffffff);
-  core.cap(at(.29,4.51,12),0xffffff);
-  lens.cap(at(.855,4.58),0xffffff);
+  outer.strip(at(.55,4.25,32),at(.47,4.25,32),0xffffff);
+  core.strip(at(.37,4.28,24),at(.30,4.28,24),0xffffff);
+  core.cap(at(.22,4.30,12),0xffffff);
+  lens.cap(at(.65,4.36),0xffffff);
   // Split the louvers around the hot centre.
-  for(const s of [-1,1])for(const y of [-.36,0,.36]){
-    const slat=(x,h)=>new V(s*x,22.65+y+.11*(x-.48)+h,4.75+h);
-    const section=x=>[slat(x,-.036),slat(x,.036),slat(x,.036).add(new V(0,0,-.09)),slat(x,-.036).add(new V(0,0,-.09))];
-    const a=section(.51),b=section(.89);
+  for(const s of [-1,1])for(const y of [-.27,0,.27]){
+    const slat=(x,h)=>new V(s*x,22.65+y+.11*(x-.36)+h,4.48+h);
+    const section=x=>[slat(x,-.027),slat(x,.027),slat(x,.027).add(new V(0,0,-.07)),slat(x,-.027).add(new V(0,0,-.07))];
+    const a=section(.39),b=section(.68);
     m.strip(a,b,[steel,edge,dark,graphite]);m.cap(a,brass);
   }
 }
@@ -176,15 +177,15 @@ function exhaust(m,heat,s,side){
 }
 
 function tail(m){
-  const axis=new V(0,1,.10).normalize();
+  const axis=new V(0,1,.17).normalize();
   m.mount('Tail_05');
-  const at=y=>new V(0,y,-4.43+(y-3.5)*.1);
-  for(const [y,r,c] of [[3.45,.73,graphite],[3.37,.75,gold],[3.27,.72,steel]]){
+  const at=y=>new V(0,y,-4.51+(y-3.5)*.17);
+  for(const [y,r,c] of [[3.45,.48,graphite],[3.37,.50,gold],[3.27,.47,steel]]){
     m.strip(ring(at(y),r,12,axis),ring(at(y+.105),r,12,axis),c);
   }
   for(const s of [-1,1]){
     let last;
-    for(const [y,x,w,h] of [[3.31,.31,.31,.46],[2.88,.39,.51,.50],[1.91,.42,.31,.37],[.74,.21,.012,.013]]){
+    for(const [y,x,w,h] of [[3.31,.21,.22,.32],[2.92,.26,.32,.32],[1.86,.29,.19,.23],[.51,.14,.010,.011]]){
       const section=[[-.43,-1],[.16,-.9],[.89,-.33],[1,0],[.89,.33],[.16,.9],[-.43,1],[-1,0]]
         .map(([u,v])=>at(y).add(new V(s*(x+w*u),0,h*v)));
       if(last)m.strip(last,section,[brass,gold,highlight,highlight,gold,brass,graphite,graphite]);
@@ -269,7 +270,7 @@ function markings(root,shell,m){
     for(const k of [0,1,2,0,2,3])paint.ink(front[k],k===1||k===2?1:0,k>=2?1:0);
   }
   plate(decal('01'),'ShoulderR',1.15,.76,.54,(x,y,d)=>new V(-6.99-d,y+26.55,x));
-  plate(decal('XM-048'),'Chest',1.31,.48,.43,(x,y,d)=>new V(x-2.05,22.7+y,3.34+.26*x+d));
+  plate(decal('XM-048'),'Chest',1.31,.48,.43,(x,y,d)=>new V(x-2.22,22.92+y,3.32+.26*x+d));
   const warning=decal('CAUTION // HYDRAULIC');
   for(const s of [-1,1]){
     plate(warning,s>0?'ShinL':'ShinR',1.42,.24,.28,(x,y,d)=>new V(s*(4.86+d),5.78+y,-.59-s*x));
