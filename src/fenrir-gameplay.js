@@ -1,4 +1,4 @@
-/* Project Cunjie v6.1 — Fenrir Blue-Hour Hunt Mode ("蓝调雨夜猎场").
+/* Project Cunjie v6.1 — Fenrir Blue-Hour Hunt Mode ("蓝调三波猎场").
  * Strictly activates ONLY when fenrirCity === true; standard Free Mode and other custom PNGs are untouched.
  */
 if(typeof fenrirCity!=='undefined'&&fenrirCity){
@@ -59,8 +59,12 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    overdrive:'核心过载',emp:'电磁压制',salvo:'导弹齐射',salvoMulti:'齐射战果',heavy:'强化重踏',cooling:'核心冷却',finish:'废墟结算'
   };
 
+  const district=window.fenrirZone || {name:'工业城',wet:true,weather:'rain'};
+  const rainLevel=base=>district.wet ? (district.weather==='storm'?1.7:base) : 0;
+  const streak=()=>({chain:0,best:0,last:-Infinity,points:0,hits:0,attempts:0,awarded:false});
   const st={
-   mode:'hunt', // 'hunt' | 'endless'
+   ...streak(),
+   mode:district.endless?'endless':'hunt', // 'hunt' | 'endless'
    wave:0,
    waveClock:0,
    totalClock:0,
@@ -68,7 +72,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    thrill:18,
    overdrive:false,
    overdriveLeft:0,
-   rainMul:1.0,
+   rainMul:rainLevel(1),
    grinding:false,
    dragDir:1,
    kills:0,
@@ -186,15 +190,115 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     roadMaterials.deposit(b.fenrirKind,b.x,b.y-b.z,cameraX(),combat.clock,dead?1:.46);
    }
    if(!robot && dead && b.under_paw?.() && paw_state===3){
-    if(attachments.length>=5)attachments.shift();
-    attachments.push({x:b.x+cameraX(),offset:b.x-paw_x,y:b.y-b.z,at:combat.clock});
+    attachFilm(b.x,b.z,true);
    }
   };
 
+  // Grounded polymer seals accumulate pressure. Store the ground end in street
+  // coordinates and sample the engine's sole registration on every lift.
+  const bond = st.adhesion = {lift:1,slide:1,load:0,active:0,snaps:0};
+  let planted=false;
+  let lastSnap=-1;
+  function attachFilm(x,z,polymer){
+   if(attachments.length>=6)return;
+   const anchor=get_sticker(x,z);
+   if(!anchor)return;
+   const end=get_sticker_pos(anchor);
+   attachments.push({anchor,worldX:end.x+cameraX(),y:floor_y-z,
+    x:end.x,top:floor_y-z,polymer,stretch:0,age:0,broken:false,
+    limit:(polymer?74:42)+attachments.length*6});
+  }
+  function updateFilm(dt){
+   const ground=paw_state===3;
+   if(ground && !planted){
+    for(let i=attachments.length-1;i>=0;i--){
+     if(!attachments[i].polymer || attachments[i].broken)attachments.splice(i,1);
+    }
+    bond.load=0;
+    for(const offset of [-.29,-.08,.20]){
+     attachFilm(paw_x-paw.offset+offset*paw.width,2+attachments.length*2,false);
+    }
+   }
+   planted=ground;
+   if(ground)bond.load=Math.min(1,bond.load+dt*(.65+pressure*3));
+   let tension=0;
+   bond.active=0;
+   for(let i=attachments.length-1;i>=0;i--){
+    const a=attachments[i];
+    if(a.broken){
+     a.age+=dt;
+     if(a.age>.18)attachments.splice(i,1);
+     continue;
+    }
+    const tip=get_sticker_pos(a.anchor);
+    const side=tip.x+cameraX()-a.worldX;
+    // Legacy sticker points sit on the side armour. Only use their lateral
+    // travel, keeping the seam at the lower edge of the metal sole.
+    const lift=ground ? (supports && !paw.steamroller ? Math.max(0,floor_y-pin_min_y) : 0) : Math.max(0,floor_y-paw_y);
+    const seam=Math.min(6,Math.max(0,paw_y-tip.y-a.anchor[2]));
+    if(!ground)a.age+=dt;
+    else a.age=0;
+    a.x=tip.x;
+    a.top=a.y-lift-Math.min(lift,seam);
+    a.stretch=Math.hypot(side/48,lift/(a.limit+20*bond.load));
+    if(a.stretch>=1 || a.age>.85 || paw_state===0){
+     a.broken=true;
+     a.age=0;
+     bond.snaps++;
+     if(combat.clock-lastSnap>.09 && window.__xlImmersionPrefs?.sound!==false){
+      playChime(360+160*bond.load,85,.065,.018,'triangle');
+      lastSnap=combat.clock;
+     }
+     continue;
+    }
+    bond.active++;
+    tension+=(a.polymer?1.4:1)*(.35+.65*bond.load)*(1-.42*a.stretch);
+   }
+   const drag=tension*(district.wet ? .85 : 1);
+   bond.lift=1/(1+drag*.84);
+   bond.slide=1/(1+drag*.32);
+  }
+
+  function drawFilm(){
+   occ.save();
+   occ.lineCap='round';
+   for(const a of attachments){
+    const x=a.worldX-cameraX();
+    const fall=a.broken?Math.min(1,a.age/.18):0;
+    const top=a.top+(a.y-a.top)*fall*fall;
+    const end=a.x+(x-a.x)*fall;
+    if(a.y-top<2 && Math.abs(end-x)<4)continue;
+    const thickness=(a.polymer?3.4:2.7)*(1-.67*Math.min(1,a.stretch));
+    occ.globalAlpha=.88*(1-fall);
+    occ.beginPath();
+    occ.moveTo(x,a.y);
+    occ.quadraticCurveTo(x,(top+a.y)*.5+3,end,top);
+    occ.strokeStyle='#081827';
+    occ.lineWidth=thickness+1;
+    occ.stroke();
+    occ.strokeStyle=a.polymer?'#64d4cd':district.wet?'#a5d4df':'#d2b180';
+    occ.lineWidth=thickness*.54;
+    occ.stroke();
+    if(fullEffects() && !quality.compact){
+     occ.beginPath();
+     occ.ellipse(x,a.y,thickness*2.2,1.1,0,0,Math.PI*2);
+     occ.fillStyle='#10232d';
+     occ.fill();
+     occ.beginPath();
+     occ.moveTo(x-thickness*1.7,a.y);
+     occ.quadraticCurveTo(x,a.y-2,x,Math.max(top,a.y-8));
+     occ.quadraticCurveTo(x,a.y-2,x+thickness*1.7,a.y);
+     occ.fill();
+    }
+   }
+   occ.restore();
+  }
   function resetMechanical(){
    director.reset();
    roadMaterials.clear();
    attachments.length=0;
+   planted=false;
+   Object.assign(bond,{lift:1,slide:1,load:0,active:0,snaps:0});
    coreSoundAt=combat.clock;
    lastFootState=0;
    paintCombatInset(!fullEffects(),combat.clock);
@@ -402,7 +506,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    overdriveBtn=document.createElement('button');overdriveBtn.id='fn-overdrive-btn';overdriveBtn.type='button';
    overdriveBtn.textContent='⚡ 核心过载 [F]';overdriveBtn.disabled=true;
    overdriveBtn.onclick=()=>activateOverdrive();
-   modeBtn=document.createElement('button');modeBtn.type='button';modeBtn.textContent='模式：雨夜猎场';
+   modeBtn=document.createElement('button');modeBtn.type='button';modeBtn.textContent=st.mode==='hunt'?'模式：三波猎场':'模式：无尽自由';
    modeBtn.onclick=()=>toggleMode();
    tinyBtn=document.createElement('button');tinyBtn.type='button';tinyBtn.textContent='小人短呼：开';
    tinyBtn.onclick=()=>{st.tinyPanicOn=!st.tinyPanicOn;tinyBtn.textContent='小人短呼：'+(st.tinyPanicOn?'开':'关');if(!st.tinyPanicOn)st.tinyBubbles.length=0;};
@@ -527,33 +631,36 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
   function finishHunt(){
    if(st.finished)return;
    st.finished=true;
+   try{window.parent.fenrirCleared=true;}catch{}
+   try{localStorage.setItem('fenrir-v2-clear','1');}catch{}
    combat.stop();
    resetMechanical();
-   const score=st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
+   const score=st.points+st.kills*100+st.intercepts*280+st.evacClears*320-st.runnerEscapes*120-st.escapes*12;
    const rank=(st.kills>=42&&st.runnerEscapes<=2&&(st.intercepts>=1||st.evacClears>=1))?'S':(st.kills>=22&&st.runnerEscapes<=5)?'A':'B';
    const quote=pick('finish');
    speak('finish',5,quote);
    if(resultEl&&resultTitle&&resultStats&&resultQuote){
-    resultTitle.textContent=`蓝调雨夜猎场 · 评级 ${rank}`;
-    resultStats.textContent=`总击倒 ${st.kills} · 截击领跑 ${st.intercepts} · 端掉撤离点 ${st.evacClears} · 漏网 ${st.escapes} · 单脚最高 ${st.maxSingleStomp} · 评分 ${Math.max(0,score)}`;
+    resultTitle.textContent=`${district.name} · 评级 ${rank} · 已解锁旧厂废区`;
+    resultStats.textContent=`总击倒 ${st.kills} · 截击领跑 ${st.intercepts} · 端掉撤离点 ${st.evacClears} · 漏网 ${st.escapes} · 单脚最高 ${st.maxSingleStomp} · 命中 ${st.hits}/${st.attempts} · 最佳 ${st.best} 连 · 评分 ${Math.max(0,score)}`;
     resultQuote.textContent=`「${quote}」`;
     resultEl.hidden=false;
    }
   }
 
   function resetRun(nextMode){
+   st.clearTreads?.();
    st.mode=nextMode==='endless'?'endless':'hunt';
    st.wave=0;st.waveClock=0;st.totalClock=0;st.finished=false;
    combat.stop();
    resetMechanical();
    st.thrill=18;st.pendingStompCheck=null;st.stompOutcome=null;
-   st.rainMul=1.0;st.grinding=false;
+   Object.assign(st,streak());st.rainMul=rainLevel(1);st.grinding=false;
    st.kills=0;st.escapes=0;st.runnerEscapes=0;st.intercepts=0;st.evacClears=0;st.maxSingleStomp=0;
    st.hoverTime=0;st.grindClock=0;st.runnerTimer=3.0;st.evacZone=null;st.evacCooldown=5.0;
    st.tinyBubbles.length=0;st.popups.length=0;
    st.trackedAlive.clear();
    if(resultEl)resultEl.hidden=true;
-   if(modeBtn)modeBtn.textContent=st.mode==='hunt'?'模式：雨夜猎场':'模式：无尽自由';
+   if(modeBtn)modeBtn.textContent=st.mode==='hunt'?'模式：三波猎场':'模式：无尽自由';
    st.entered=true;
    speak('enter',3);
    updateHudDom();
@@ -593,10 +700,27 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    return false;
   }
 
+  st.vehicleCue=hz=>{
+   if(fullEffects() && window.__xlImmersionPrefs?.sound!==false) playChime(hz,hz*1.38,.22,.038);
+  };
   st.recordStomp=function(hit){
    if(!canAct())return;
    st.stompOutcome={hit};
-   if(hit&&!st.overdrive)speak('multi',2);
+   st.attempts++;
+   if(!hit){st.chain=0;return;}
+   st.hits++;
+   st.chain=st.totalClock-st.last<=3 ? st.chain+1 : 1;
+   st.last=st.totalClock;
+   st.best=Math.max(st.best,st.chain);
+   const gain=50+Math.min(9,st.chain-1)*15;
+   st.points+=gain;
+   addPopup('+'+gain+'  ×'+st.chain,paw_x,floor_y-62,'#ffdd96');
+   if(!st.awarded && st.chain>=3){
+    st.awarded=true;
+    addThrill(12);
+    addPopup('三连达成 · 充能奖励',w/2,78,'#9efde6');
+   }
+   if(!st.overdrive)speak('multi',2);
   };
 
   // Landing shockwave stagger + multi-kill / evac wipe check
@@ -625,6 +749,10 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     for(const b of bugs){
      if(!b||!b.alive||!b.alive()||b.knocked)continue;
      const dx=b.x-paw_x,adx=Math.abs(dx);
+     if(adx>outer && adx<outer+44 && !b.fenrirRunner && !combat.isSuppressed(b)){
+      b.agitated=true;
+      b.dir=Math.sign(dx);
+     }
      if(adx>=inner&&adx<=outer){
       const dir=dx>=0?1:-1;
       if(st.overdrive)stagger(b,dir,force);
@@ -658,7 +786,9 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    st.pendingStompCheck={at:st.totalClock+.06,x:paw_x,baseKills:st.kills,missileDowns:st.missileDowns||0};
   };
 
+  let nextHudAt=0;
   function updateHudDom(){
+   nextHudAt=st.totalClock+.1;
    if(skillBar)skillBar.hidden=!st.overdrive;
    for(const {button,kind,label,key} of skillButtons){
     const used=!!st[kind+'Used'];
@@ -672,18 +802,18 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    const timeEl=document.getElementById('xl-time');
    const countEl=document.getElementById('xl-count');
    const goalEl=document.getElementById('xl-goal');
-   if(nameEl)nameEl.textContent=st.mode==='hunt'?`芬里尔 · W${wCfg.id} ${wCfg.name}`:'芬里尔 · 蓝调雨夜自由';
-   if(modeEl)modeEl.textContent=st.overdrive?'⚡ 核心过载':(st.mode==='hunt'?'雨夜猎场':'无尽自由');
+   if(nameEl)nameEl.textContent=st.mode==='hunt'?`${district.name} · W${wCfg.id} ${district.wet?wCfg.name:['初次接触','路口截击','封锁收网'][st.wave]}`:district.name+' · 自由探索';
+   if(modeEl)modeEl.textContent=st.overdrive?'⚡ 核心过载':(st.mode==='hunt'?'三波猎场':'无尽自由');
    if(timeEl){
     const sec=st.mode==='hunt'?Math.max(0,Math.ceil(wCfg.dur-st.waveClock)):Math.floor(st.totalClock);
     const mm=String(Math.floor(sec/60)).padStart(2,'0'),ss=String(sec%60).padStart(2,'0');
     timeEl.textContent=st.mode==='hunt'?`剩余 ${mm}:${ss}`:`${mm}:${ss}`;
    }
-   if(countEl)countEl.textContent=`击倒 ${st.kills} · 截击 ${st.intercepts} · 漏网 ${st.escapes}`;
+   if(countEl)countEl.textContent=`击倒 ${st.kills} · ${st.points} 分 · ×${st.chain}`;
    if(goalEl){
     goalEl.hidden=false;
     goalEl.textContent=st.overdrive?`过载剩余 ${st.overdriveLeft.toFixed(1)}s`
-     :combat.cooldown>0?`核心泄压 ${combat.cooldown.toFixed(1)}s`:wCfg.sub;
+     :combat.cooldown>0?`核心泄压 ${combat.cooldown.toFixed(1)}s`:!st.awarded?'3 秒内连续命中三次 · 充能 +12':st.mode==='endless'?'最佳连击 ×'+st.best:wCfg.sub;
    }
    if(thrillFill&&thrillPct){
     const pct=st.overdrive?Math.round((st.overdriveLeft/7)*100):Math.round(st.thrill);
@@ -719,16 +849,17 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    if(st.finished)return;
 
    st.totalClock+=dt;
+   if(st.totalClock-st.last>3)st.chain=0;
    if(!st.entered){st.entered=true;speak('enter',3);}
 
    // Wave progression in Hunt mode
    if(st.mode==='hunt'){
     st.waveClock+=dt;
     const wCfg=WAVES[st.wave];
-    st.rainMul=wCfg.rain;
+    st.rainMul=rainLevel(wCfg.rain);
     if(st.waveClock>=wCfg.dur){
      if(st.wave<WAVES.length-1){
-      st.wave++;st.waveClock=0;
+      st.wave++;st.waveClock=0;addThrill(8);
       addPopup(`第 ${st.wave+1} 波 · ${WAVES[st.wave].name}`,w/2,86,'#ffd166');
       playChime(320,580,.28,.11,'triangle');
       speak(st.wave===1?'wave2':'wave3',3);
@@ -739,7 +870,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
      }
     }
    }else{
-    st.rainMul=1.25;
+    st.rainMul=rainLevel(1.25);
    }
 
    if(st.overdrive)fatigue=0;
@@ -750,10 +881,10 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    roadMaterials.decay(combat.clock);
    if(lastFootState===3 && paw_state<3 && window.__xlImmersionPrefs?.sound!==false)playGrindScrape();
    lastFootState=paw_state;
-   while(attachments.length && combat.clock-attachments[0].at>1.65)attachments.shift();
+   updateFilm(dt);
    if(combat.clock>=coreSoundAt && window.__xlImmersionPrefs?.sound!==false){
     coreSoundAt=combat.clock+1.7;
-    playChime(st.overdrive?65:49,43,.48,st.overdrive?.044:.021,'sine');
+    playChime(st.overdrive?65:district.id==='port'?83:49,district.id==='port'?76:43,.48,st.overdrive?.044:.021,'sine');
    }
 
    // Hover lock-on & tease charging
@@ -796,7 +927,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
     playGrindScrape();
     if(st.grindClock>=.75){
      st.grindClock=0;
-     addPopup('湿路拖碾',paw_x,floor_y-28,'#7cf6ff');
+     addPopup(district.wet?'湿路拖碾':'路面刮擦',paw_x,floor_y-28,'#7cf6ff');
      speak('grind',2);
     }
    }else{
@@ -916,7 +1047,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    for(const p of st.popups){p.age+=dt;p.y-=18*dt;}
    st.popups=st.popups.filter(p=>p.age<p.max);
 
-   updateHudDom();
+   if(!quality.compact || st.totalClock>=nextHudAt)updateHudDom();
   };
 
   const baseDrawStains=draw_stains;
@@ -958,15 +1089,7 @@ if(typeof fenrirCity!=='undefined'&&fenrirCity){
    const road=floor_y-1;
    paintCombatInset(!full,now);
    occ.save();
-   for(const a of attachments){
-    const age=now-a.at, y=Math.min(a.y,paw_y-2)-2;
-    if(age>1.2 || a.y-y>48)continue;
-    const x=a.x-cameraX();
-    occ.strokeStyle='#18262d';
-    occ.lineWidth=(1-age/1.3)*2.8;
-    occ.beginPath();occ.moveTo(x,a.y);
-    occ.quadraticCurveTo((x+paw_x+a.offset)*.5,a.y-4,paw_x+a.offset,y);occ.stroke();
-   }
+   drawFilm();
    for(const crack of combat.cracks){
     const x=crack.worldX-cameraX(), reach=crack.width*(.34+crack.force*.3);
     if(x+reach<0||x-reach>w)continue;

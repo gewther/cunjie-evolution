@@ -1,7 +1,7 @@
 (function (root) {
  'use strict';
 
- const heights = {hd: 1080, qhd: 1440};
+ const heights = {fluid: 300, hd: 1080, qhd: 1440};
  const valid = new Set(['classic', 'auto', ...Object.keys(heights)]);
  const normalize = value => valid.has(value) ? value : 'hd';
  const minimumScale = 1.5;
@@ -34,6 +34,7 @@
   }
 
   const settings = {
+   compact: false,
    smooth: false,
    displayScaleX: 2,
    displayScaleY: 2,
@@ -46,7 +47,9 @@
    frame(now) {
     const selected = classicOnly ? 'classic' : fenrirMode ?? mode;
     const fenrirAuto = fenrirMode !== null && selected === 'auto';
-    const limit = fenrirAuto && !graphics ? 480 : fenrirAuto && fenrirMobile ? 720 : 1080;
+    const mobileAuto = fenrirAuto && fenrirMobile;
+    const limit = fenrirAuto && !graphics ? 480 : mobileAuto ? 540 : 1080;
+    settings.compact = mobileAuto || (fenrirMode !== null && selected === 'fluid');
     const dpr = Math.min(view.devicePixelRatio || 1, fenrirAuto && fenrirMobile ? 1.5 : Infinity);
     if (profileChanged || selected !== activeMode || dpr !== lastDpr) {
      activeMode = selected;
@@ -64,14 +67,14 @@
     } else if (selected === 'auto') {
      frames++;
      const elapsed = now - sampleStart;
-     if (elapsed >= 2400) {
+     if (elapsed >= (mobileAuto ? 1100 : 2400)) {
       const fps = frames * 1000 / elapsed;
-      fastSamples = fps >= 52 ? fastSamples + 1 : 0;
-      if (fps < (fenrirAuto ? 46 : 38) && scene.height > height * minimumScale) {
+      fastSamples = fps >= (mobileAuto ? 57 : 52) ? fastSamples + 1 : 0;
+      if (fps < (mobileAuto ? 50 : fenrirAuto ? 46 : 38) && scene.height > height * minimumScale) {
        autoLimit = Math.max(Math.ceil(height * minimumScale), Math.floor(scene.height * .77 / 60) * 60);
        dirty = true;
-      } else if (fastSamples >= 3 && autoLimit < limit) {
-       autoLimit = Math.min(limit, autoLimit + 120);
+      } else if (fastSamples >= (mobileAuto ? 8 : 3) && autoLimit < limit) {
+       autoLimit = Math.min(limit, autoLimit + (mobileAuto ? 60 : 120));
        fastSamples = 0;
        dirty = true;
       }

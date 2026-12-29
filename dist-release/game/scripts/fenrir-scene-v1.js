@@ -3,13 +3,32 @@
  'use strict';
  if (global.__installFenrirScene) return;
 
- const WORLD_WIDTH = 2400;
- const WORLD_HEIGHT = 240;
- const LAYERS = [
-  {key: 'fenrirCityFarV1', url: 'assets/fenrir/city-far.svg', parallax: 0.12, rumbleGain: 0.45},
-  {key: 'fenrirCityMidV1', url: 'assets/fenrir/city-mid.svg', photo: 'assets/fenrir/city-mid-rain.webp', parallax: 0.36, rumbleGain: 1},
-  {key: 'fenrirCityNearV1', url: 'assets/fenrir/city-near.svg', parallax: 1, rumbleGain: 0}
- ];
+ const scale = Object.freeze({heightM:30, pixelsPerM:16, streetM:150, viewHeightM:15});
+ const WORLD_WIDTH = scale.streetM * scale.pixelsPerM;
+ const WORLD_HEIGHT = scale.viewHeightM * scale.pixelsPerM;
+ let launch = {};
+ try { launch = global.parent?.fenrirLaunch || {}; } catch {}
+ const maps = {
+  city:{name:'工业城', material:'asphalt',weather:'rain',speed:[.12,.36,1],
+   lamps:[360,960,1160,1560,2160], vehicles:[102,760,1300,1960], alarm:740},
+  ruins:{name:'旧厂废区',material:'asphalt',weather:'mist',speed:[.09,.48,1],
+   lamps:[360,960,1160,1560,2160], vehicles:[102,760,1300,1960],alarm:520},
+  port:{name:'东港',material:'concrete',weather:'clear',speed:[.18,.52,1],
+   lamps:[160,460,760,1060,1360,1660,1960,2260], vehicles:[270,866,1170,1762,2200],alarm:185}
+ };
+ const id = ['port','ruins'].includes(launch.map) ? launch.map : 'city';
+ const map = maps[id];
+ const weather = ['mist','clear','storm'].includes(launch.weather) ? launch.weather : map.weather;
+ const wet = weather === 'rain' || weather === 'storm';
+ const zone = global.fenrirZone = Object.freeze({id, ...map, scale, weather, wet,
+  finish:launch.finish, drag:launch.control==='drag', endless:launch.mode==='endless'});
+ const LAYERS = ['far','mid','near'].map((part,i)=>({
+  key:['fenrirCityFarV1','fenrirCityMidV1','fenrirCityNearV1'][i],
+  url:id==='ruins' && i===1 ? 'assets/fenrir/ruins-mid.webp' : id==='port' ? 'assets/fenrir/port-'+part+'.webp' : 'assets/fenrir/city-'+part+'.svg',
+  photo:id==='city' && i===1 ? 'assets/fenrir/city-mid-rain.webp' : null,
+  parallax: map.speed[i]*(i<2 && launch.depth==='soft' ? .65 : 1),
+  rumbleGain:[.45,1,0][i]
+ }));
  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
  global.__installFenrirScene = function(context) {
@@ -213,6 +232,8 @@
    impactRumbleForce = Math.max(force, impactRumbleForce * 0.72);
    const width = Math.max(1, Number(pose.width) || 1);
    const x = event.x - width / 2 - pose.offset + width * pose.contactCenter;
+   if (force>.48 && map.vehicles.some(v=>Math.abs(v-x-status.cameraX)<scale.pixelsPerM*7*force))
+    context.alarm?.(map.alarm);
    pendingLanding = {x, y: pose.floorY, at: event.at, force, width};
    status.weight.landingForce = force;
   }
@@ -243,7 +264,12 @@
     pendingLanding = null;
     if (clock >= at && clock - at < MARK_LIFE) {
      // Anchor the footprint to the near-layer crop used for this frame.
-     roadMarks.push({worldX: x + status.cameraX, y, at, force, width});
+     const facadeX = x + status.cameraX * LAYERS[1].parallax;
+     const windowX = id==='port' ? 29+251*Math.round((facadeX-29)/251)
+      : id==='ruins' ? 7+190*Math.round((facadeX-7)/190)
+      : [28,195,249,468,556,719,780,989,1045,1225].find(u=>Math.abs(u-facadeX)<34);
+     roadMarks.push({worldX:x+status.cameraX, y, at, force, width,
+      windowX:Math.abs(windowX-facadeX)<force*64 ? windowX : null});
      if (roadMarks.length > MAX_ROAD_MARKS) roadMarks.shift();
     }
    }
@@ -258,7 +284,7 @@
     // Persistent wet depression / dark contact imprint: slow recovery after lift.
     floorGraphics.drawContactPress(x, mark.y + 1, halfWidth, fade * (0.25 + 0.35 * mark.force), 0);
     // Two staggered water fronts. The second wave is weaker and only on firm impacts.
-    for (const [delay, gain, duration] of [[0, 1, 0.72], [0.15, 0.48, 0.95]]) {
+    if(wet) for (const [delay, gain, duration] of [[0, 1, 0.72], [0.15, 0.48, 0.95]]) {
      if (delay && mark.force < 0.35) continue;
      const t = (age - delay) / duration;
      if (t < 0 || t >= 1) continue;
@@ -266,22 +292,78 @@
      const alpha = (1 - t) ** 2 * gain * (0.12 + mark.force * 0.20);
      floorGraphics.drawImpactRing(x, mark.y, radius, Math.max(2, radius * 0.085), alpha);
     }
-    status.lastRoadMark = {x, worldX: mark.worldX, y: mark.y};
+    status.lastRoadMark = {...mark,x};
    }
   }
 
 
   // Replay bounded, world-space fragments from the same contact as the water rings.
+  function drawDamage(ctx, mark, age) {
+   const x = mark.worldX - status.cameraX;
+   const power = mark.force;
+   if (power < .35) return;
+   ctx.save();
+   ctx.globalAlpha = Math.min(.8,(MARK_LIFE-age)*.6)*power;
+   ctx.strokeStyle = '#050f19';
+   ctx.lineWidth = map.material==='concrete' ? 1.6 : .95;
+   ctx.beginPath();
+   for(const dir of [-1,1]){
+    const edge=x+dir*mark.width*.32;
+    ctx.moveTo(edge,mark.y);
+    for(let j=1;j<=6;j++){
+     ctx.lineTo(edge+dir*j*7*power,mark.y+Math.sin(mark.worldX+j*4)*4+j*.6);
+    }
+   }
+   ctx.stroke();
+   // Facade damage follows the mid layer even as the street pans past.
+   if(mark.windowX!==null && power>.58 && id!=='port'){
+    const u=mark.windowX-status.cameraX*LAYERS[1].parallax;
+    ctx.strokeStyle='#c3e8ef';
+    ctx.lineWidth=.65;
+    ctx.beginPath();
+    for(let i=0;i<5;i++){
+     const angle=i*1.25;
+     ctx.moveTo(u,113);
+     ctx.lineTo(u+5*Math.cos(angle),113+6*Math.sin(angle));
+     ctx.lineTo(u+11*Math.cos(angle+.3),113+13*Math.sin(angle+.3));
+    }
+    ctx.stroke();
+    if(age<.54){
+     ctx.fillStyle='#d6f4ff';
+     for(let j=0;j<8;j++){
+      ctx.fillRect(u+Math.cos(j*7)*age*42,113+age*age*300-j*age*4,1,2);
+     }
+    }
+   }
+   for(const lamp of map.lamps){
+    if(Math.abs(lamp-mark.worldX)>scale.pixelsPerM*8*power || age>.65) continue;
+    ctx.globalAlpha = Math.sin(age*37+lamp)>0 ? .85 : .08;
+    ctx.fillStyle = '#fff6cd';
+    ctx.fillRect(lamp-status.cameraX-6,98,12,3);
+   }
+   for(const vehicle of map.vehicles){
+    if(Math.abs(vehicle-mark.worldX)>scale.pixelsPerM*7*power || age>1.4) continue;
+    ctx.globalAlpha = .45+.42*Math.sin(age*20);
+    ctx.fillStyle='#ff943c';
+    ctx.fillRect(vehicle-status.cameraX+(id==='port'?39:0),182,6,3);
+   }
+   ctx.restore();
+  }
   function drawStreetFx(ctx, clock) {
    const prefs = global.__xlImmersionPrefs;
    if (!status.ready || prefs?.lowEffects || prefs?.reduceMotion || !Number.isFinite(clock)) return;
    ctx.save();
+   const compact = context.compact?.();
    // Each pool is fixed beneath a lamp on the 1:1 near layer.
-   for (const lamp of [360, 960, 1160, 1560, 2160]) {
+   if(weather==='mist'){
+    ctx.fillStyle='rgba(178,205,218,.17)';
+    ctx.fillRect(0,0,viewW,viewH);
+   }
+   if(wet) for (const lamp of map.lamps) {
     const x = lamp - status.cameraX;
     if (x < -35 || x > viewW + 35) continue;
     ctx.fillStyle = '#99edff';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8; i += compact ? 2 : 1) {
      const phase = clock * 4 + i * 13 + lamp;
      ctx.globalAlpha = .085 + .07 * Math.sin(phase);
      ctx.fillRect(x - 10 + 7 * Math.cos(phase), 204 + i * 4, 18 + i, .75);
@@ -289,6 +371,8 @@
    }
    for (const mark of roadMarks) {
     const age = clock - mark.at;
+    if(Math.abs(mark.worldX-status.cameraX-viewW/2)>viewW/2+mark.width+100)continue;
+    if(age>=0 && age<MARK_LIFE) drawDamage(ctx,mark,age);
     if (age < 0 || age >= .72 || mark.force < .18) continue;
     const centerX = mark.worldX - status.cameraX;
     const power = .35 + mark.force * .65;
@@ -297,15 +381,15 @@
      const edge = centerX + side * mark.width * (.30 + .10 * mark.force);
      const plumeX = edge + side * age * 57 * power;
      const plumeY = mark.y - age * 14;
-     const radius = 6 + age * 39 * power;
+     const radius = 6 + age * (wet ? 39 : 54) * power;
      const mist = ctx.createRadialGradient(plumeX, plumeY, 0, plumeX, plumeY, radius);
      mist.addColorStop(0, '#bcbbb1');
      mist.addColorStop(1, 'rgba(155,173,185,0)');
      ctx.fillStyle = mist;
      ctx.globalAlpha = power * .48 * (1 - age / .72);
      ctx.fillRect(plumeX - radius, plumeY - radius, radius * 2, radius * 2);
-     for (let i = 0; i < 12; i++) {
-      const chip = i % 3 === 0;
+     for (let i = 0; i < 12; i += compact ? 2 : 1) {
+      const chip = !wet || i % 3 === 0;
       const seed = Math.sin(i * 37 + mark.worldX + side);
       const t = age / ((chip ? .43 : .31) + seed * .10);
       if (t >= 1) continue;
