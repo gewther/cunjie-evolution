@@ -14,6 +14,7 @@ import {stampControls} from './stamps.js';
 import {courier} from './courier.js';
 import {episode} from './episode.js';
 import {storyActs,addStoryEntries} from './storyActs.js';
+import {cinemaDirector,addCinemaEntry} from './director.js';
 import {storyLocation} from './storyStage.js';
 import {readComplicity} from './complicity.js';
 import {face,stops} from './nightShift.js';
@@ -39,10 +40,12 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { buildRainyCityScene } from './environment.js';
 
 const chapter=new URLSearchParams(location.search).get('story');
+const cgMode=new URLSearchParams(location.search).get('cg')==='lastbus';
 const dark=chapter==='blackout';
 const interactiveAct=chapter==='promise'||chapter==='verdict';
-const shortStory=dark||chapter==='lights'||interactiveAct;
+const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
+addCinemaEntry(document.getElementById('panel'));
 let story=null,escape=null;
 const escaping=chapter==='escape';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
@@ -788,8 +791,8 @@ function setMap(map){
 }
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
-setMap(escaping||interactiveAct?'night':initialMap(shortStory,query.get('map'),map));
-if(interactiveAct)env.setStoryStageClear(true);
+setMap(escaping||interactiveAct||cgMode?'night':initialMap(shortStory,query.get('map'),map));
+if(interactiveAct||cgMode)env.setStoryStageClear(true);
 place.onchange=()=>{
   radio.resetMood();
   setMap(place.value);
@@ -860,9 +863,15 @@ function beginOpening(){
 // The courier is optional for loading the city. Keep eye-level controls
 // available even if its separate asset fails to decode.
 const directHero=new URLSearchParams(location.search).get('view')==='hero';
-let fallen=null;
+let fallen=null,cgCourier=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-if(hero||escaping)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+if(hero||escaping||cgMode)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+  if(cgMode){
+    cgCourier=gltf.scene;
+    cgCourier.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=true;}});
+    story?.setCourier?.(cgCourier);
+    return;
+  }
   fallen=new THREE.Group();
   const suit=hero?cloneRig(gltf.scene):gltf.scene;
   suit.position.y=-.935;
@@ -987,6 +996,12 @@ gltfLoader.load(
         if(!state.under)location.reload();
         else state.under.transition={origin,rotation};
       });
+    }else if(cgMode){
+      crowd.peace=true;radio.peace(true);
+      env.setStoryStageClear(true);
+      story=cinemaDirector({scene,env,unit,camera,controls,state,sound,voice,mist,quality,
+        pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
+        courierModel:cgCourier,exportMode:query.get('export')==='1'});
     }else if(interactiveAct){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1218,7 +1233,7 @@ renderer.setAnimationLoop(() => {
   }
 
   story?.advance(state.paused?0:dt);
-  if (!nav.update(dt,brain?.calling||motion?.responding)) controls.update();
+  if (!cgMode && !nav.update(dt,brain?.calling||motion?.responding)) controls.update();
   story?.inspect?.(dt);
   escape?.tick(dt);
   if (camera.position.y < 0.22) camera.position.y = 0.22;
@@ -1430,7 +1445,7 @@ renderer.setAnimationLoop(() => {
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
     if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,readComplicity());
-    const pleading=interactiveAct?false:crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
+    const pleading=(interactiveAct||cgMode)?false:crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading&&!state.under?.fatal)radio.appeal();
     if(!state.under?.fatal&&!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.remember();
@@ -1474,8 +1489,8 @@ renderer.setAnimationLoop(() => {
     if(telemetryEl.textContent!==label)telemetryEl.textContent=label;
   }
 
-  if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
-  updateLinkage?.(camera,quality.level,!!legCamera||soleCamera);
+  if(!state.plaza&&!cgMode)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
+  updateLinkage?.(camera,quality.level,!!legCamera||soleCamera||cgMode);
   story?.render(effectDt);
   renderer.render(scene, camera);
   story?.capture?.();

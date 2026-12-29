@@ -16,7 +16,9 @@
 - **足部接触**：`sole.js` 十个独立承重关节增加路面坡度贴合与三金趾承重外展/悬空微扣；`motion.js` 的 `ground()` 与 `storyFoot()` 升级为多点展趾地形采样；`graphics.js` 升级为三趾+足跟贴合接触阴影核心、抬脚扩散半影及尾尖近地阴影；雨夜常规落脚同步触发湿地水雾与波纹。
 - **版本整合修复**：清理《算话》《替他点头》舞台内的环境行人、车流、穿插停放车与遮挡信号灯杆；修复 `radio.js` / `main.js` 同会话共犯状态未即时刷新的问题；微调 `1.7m 人眼仰视` / `0.3m 贴地机位` 构图避免桌面底栏遮挡足爪接地点，并修复菜单按钮聚焦拦截空格踩踏。
 
-运行 `node tests/v71_weight.mjs` 单独验证 10/30/60/120 Hz 全身动力学、十关节坡度贴合、三趾接触阴影与实时共犯状态联动；全量 45 项回归使用 `for t in tests/*.mjs; do node "$t" || exit 1; done`。
+- **3 分钟实时剧场 CG（`?map=night&cg=lastbus`）**：新增确定性导演模块 `director.js`（4 幕 20 镜、180 秒《末班车还有两站》），支持菜单直达、`Space/P` 暂停、`H` 切换纯净画面、底部进度条拖动及 `window.__CG_DIRECTOR__`（`seek` / `step(1/60)`，`?cg=lastbus&export=1`）供 60fps 逐帧离线压制导出。
+
+运行 `node tests/v71_weight.mjs` 与 `node tests/director.mjs` 单独验证；全量 46 项回归使用 `for t in tests/*.mjs; do node "$t" || exit 1; done`。
 
 ## V70 · 分区足底
 
