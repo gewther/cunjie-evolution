@@ -77,12 +77,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     axisZ.set(0,0,1).applyQuaternion(track);
     const yaw=Math.atan2(axisZ.x,axisZ.z),sn=Math.sin(yaw),cs=Math.cos(yaw);
     const sample=(x,z)=>heightAt(l.pos.x+width*(x*cs+z*sn),l.pos.z+width*(z*cs-x*sn));
-    const rear=sample(0,-.56),front=sample(0,3.42);
-    const left=sample(-1.1,1.4),right=sample(1.1,1.4);
+    const rear=sample(0,-.56),frontC=sample(0,3.42),frontL=sample(-.95,3.25),frontR=sample(.95,3.25);
+    const front=frontC*.5+Math.max(frontL,frontR)*.3+Math.min(frontL,frontR)*.2;
+    const left=sample(-1.15,1.45),right=sample(1.15,1.45);
     const center=sample(0,1.4);
     const pad=(rear+front+left+right+center*2)/6;
-    const pitch=clamp(Math.atan2(rear-front,3.98*width),-.095,.095)*blend;
-    const roll=clamp(Math.atan2(right-left,2.2*width),-.09,.09)*blend;
+    const pitch=clamp(Math.atan2(rear-front,3.98*width),-.105,.105)*blend;
+    const roll=clamp(Math.atan2(right-left,2.3*width),-.095,.095)*blend;
     target.y+=pad*blend+1.4*width*pitch;
     axisX.set(cs,0,-sn);axisZ.set(sn,0,cs);
     l.contactRotation.premultiply(tilt.setFromAxisAngle(axisX,pitch))
@@ -164,15 +165,18 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
     const lead=dir*strength;
     const anticipation=wave(clamp(t/.67,0,1))**2;
+    const spinePhase=wave(clamp((t-.07)/.66,0,1))**2;
     const settle=wave(clamp((t-.68)/.32,0,1))**2;
-    pelvis.position.y+=rise/scale-.65*weight-.46*settle-(hop?.85*wave(clamp(t/.24,0,1))**2:0);
-    pelvis.position.x-=p.sign*.58*Math.sin(2*Math.PI*t)*weight;
-    chest.rotateY(lead*(.36*anticipation-.16*settle));
+    const tailWhip=wave(clamp((t-.14)/.78,0,1))**2;
+    pelvis.position.y+=rise/scale-.65*weight-.48*settle-(hop?.85*wave(clamp(t/.24,0,1))**2:0);
+    pelvis.position.x-=p.sign*.62*Math.sin(2*Math.PI*t)*weight;
+    spine.rotateY(lead*(.16*spinePhase-.09*settle));
+    chest.rotateY(lead*(.32*anticipation-.18*settle));
     const glance=p.guided?ease(t/.18)*(1-ease((t-.23)/.43)):wave(clamp(t/.57,0,1))**2;
-    head.rotateY(lead*.43*glance);
-    chest.rotateX(.16*weight+.09*settle);
-    tail.rotateZ(-lead*.6*weight);
-    tail.rotateX(.33*weight);
+    head.rotateY(lead*.46*glance);
+    chest.rotateX(.16*weight+.11*settle);
+    tail.rotateZ(-lead*(.62*tailWhip-.22*settle));
+    tail.rotateX(.35*tailWhip-.14*settle);
     for(const l of legs){
       l.arm.rotateZ(-Math.sign(l.home.x)*weight*(hop?.72:.38));
       l.forearm.rotateX(-.48*weight);
@@ -825,7 +829,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         }
         leg.pos.y+=length*(stamp.height*raised+(.37+.4*stamp.power)*wave(returnStep)**2);
         leg.orientation.premultiply(new Q().setFromAxisAngle(axis,-toeUp));
-        pitchBone(leg.toes,axis,-.11*raised);
+        const preGrip=ease((t-stamp.drop)/(contact-stamp.drop))*(1-ease((t-contact)/.08));
+        pitchBone(leg.toes,axis,-.13*raised+.055*preGrip*stamp.power);
       }else leg.pos.y+=scale*lift*(.28+step*(p.sprint?1.65:.84));
       if(walking){
         // Rock from toe to heel, holding the active pivot against the pavement.
@@ -881,29 +886,42 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         head.rotateX(.34*glance);
       }
       const intensity=Math.max(p.oldEffort,p.amount);
-      pelvis.position.x-=sign*.42*weight*intensity;
-      pelvis.position.y-=load*(.7-.34*weight);
-      pelvis.rotateY(-swing*.063*travel);
-      pelvis.rotateZ(sign*.016*weight*intensity);
+      // V71 asymmetric gait dynamics: shift weight onto support leg before toe-off,
+      // compress on touchdown, and propagate torque pelvis -> spine -> chest -> forearm.
+      const preShift=ease(t/.24)*(1-ease((t-.54)/.38));
+      const supportLoad=ease(t/.20)*(1-ease((t-.32)/.30));
+      const touchSettle=ease((t-.82)/.08)*(1-ease((t-.90)/.10));
+      const spineLag=ease((t-.06)/.24)*(1-ease((t-.58)/.36));
+      const forearmSwing=-sign*Math.cos(Math.PI*clamp(t-.09,0,1));
+      pelvis.position.x-=sign*(.46*preShift+.12*weight)*intensity;
+      pelvis.position.y-=load*(.64-.30*weight)+(.30*supportLoad+.26*touchSettle)*intensity;
+      pelvis.rotateY(-swing*.068*travel);
+      pelvis.rotateZ(sign*(.026*preShift-.014*touchSettle)*intensity);
+      spine.rotateY(swing*.048*travel);
+      spine.rotateZ(-sign*.018*spineLag*intensity);
       chest.rotateY(swing*.118*travel);
-      chest.rotateX(.067*travel);
+      chest.rotateX(.067*travel+.028*touchSettle*intensity);
       head.rotateY(-swing*.06*travel);
       head.rotateX(-.052*travel);
-      tail.rotateZ(sign*.075*wave(t)*intensity);
-      tail.rotateX(-.12*load);
+      tail.rotateZ(sign*(.082*wave(clamp(t-.05,0,1)))*intensity);
+      tail.rotateX(-.12*load-.045*touchSettle*intensity);
       for(const limb of legs){
         const side=limb===legs[0]?1:-1;
-        pitchBone(limb.arm,axis,side*swing*.248*travel);
-        pitchBone(limb.forearm,axis,-.13*load+side*swing*.052*travel);
+        pitchBone(limb.arm,axis,side*swing*.255*travel);
+        pitchBone(limb.forearm,axis,-.14*load+side*forearmSwing*.068*travel);
       }
     }else{
       if(heavy){
+        const preLoad=ease(t/.16)*(1-ease((t-.22)/.24))*stamp.power;
         const balance=ease(t/.24)*(1-ease((t-.56)/.27))*(.28+.72*stamp.power);
         const brace=ease((t-stamp.drop+.02)/(.67-stamp.drop))*(1-ease((t-.78)/.22))*stamp.power;
         const compression=ease((t-contact)/.055)*(1-ease((t-.735)/.19))*stamp.power;
-        pelvis.position.x-=sign*(1.44*balance+.38*wave(returnStep)**2);
-        pelvis.position.y-=.46*stamp.power*wave(clamp(t/.24,0,1))**2+.22*balance+.68*brace+.92*compression;
+        pelvis.position.x-=sign*(1.52*balance+.26*preLoad+.38*wave(returnStep)**2);
+        pelvis.position.y-=.52*stamp.power*wave(clamp(t/.24,0,1))**2+.24*preLoad+.22*balance+.70*brace+1.04*compression;
         pelvis.position.z+=.86*brace;
+        pelvis.rotateZ(-sign*.028*balance);
+        spine.rotateY(-sign*.075*preLoad+sign*.06*balance);
+        spine.rotateX(.065*compression);
         if(p.beat!=null){
           // Stay coiled between hits. Unwind through the planted side.
           const tension=(repeat?1:ease(t/.38))*(1-ease(returnStep));
@@ -1129,6 +1147,19 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const target=point.clone().addScaledVector(forward(root.rotation.y),-1.45*scale);
     target.y=leg.home.y+(heightAt?.(point.x,point.z)??0)+lift*scale;
     leg.contactRotation.copy(facing(root.rotation.y+leg.toeIn));
+    if(heightAt&&lift<.85){
+      const blend=1-ease(lift/.85);
+      const yaw=root.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
+      const rear=heightAt(target.x-.56*width*sn,target.z-.56*width*cs);
+      const front=heightAt(target.x+3.42*width*sn,target.z+3.42*width*cs);
+      const leftH=heightAt(target.x-1.1*width*cs+1.4*width*sn,target.z+1.1*width*sn+1.4*width*cs);
+      const rightH=heightAt(target.x+1.1*width*cs+1.4*width*sn,target.z-1.1*width*sn+1.4*width*cs);
+      const pitch=clamp(Math.atan2(rear-front,3.98*width),-.105,.105)*blend;
+      const roll=clamp(Math.atan2(rightH-leftH,2.2*width),-.095,.095)*blend;
+      axisX.set(cs,0,-sn);axisZ.set(sn,0,cs);
+      leg.contactRotation.premultiply(tilt.setFromAxisAngle(axisX,pitch))
+        .premultiply(tilt.setFromAxisAngle(axisZ,roll));
+    }
     plant(leg,target,root);
   }
   return {restore,update,arrive,storyFoot,show:style.show,

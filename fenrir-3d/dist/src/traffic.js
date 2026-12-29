@@ -119,7 +119,7 @@ export function street(scene,template,compact){
   batch(new T.BoxGeometry(),new T.MeshStandardMaterial({color:0x354452}),posts);
   const lights=batch(new T.SphereGeometry(.5,10,6),new T.MeshBasicMaterial({toneMapped:false}),bulbs);
   let heightAt=()=>0;
-  let previous='',night=true,detail=1;
+  let previous='',night=true,detail=1,storyClear=false,isPlaza=false;
   function render(){
     if(previous!==flow.phase){
       previous=flow.phase;
@@ -157,7 +157,9 @@ export function street(scene,template,compact){
     }
   }
   render();
-  return {flow,surface(sample){heightAt=sample;},setDetail(level){detail=level;},map(plaza,dark){group.visible=!plaza;night=dark;render();},
+  return {flow,surface(sample){heightAt=sample;},setDetail(level){detail=level;},
+    setStoryClear(clear){storyClear=!!clear;group.visible=!isPlaza&&!storyClear;},
+    map(plaza,dark){isPlaza=!!plaza;group.visible=!isPlaza&&!storyClear;night=dark;render();},
     shock(x,z,power){if(group.visible)flow.shock(x,z,power);},
     update(...args){if(group.visible){flow.update(...args);render();}}};
 }

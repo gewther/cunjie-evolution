@@ -79,38 +79,86 @@ export function graphics(renderer,env,mobile,reflect){
   }};
 }
 
-// One shared texture, with footprint direction and softness driven by ankle height.
+// Sculpted three-claw contact occlusion + broader lift penumbra + tail proximity shadow.
 export function footShadows(scene,heightAt=()=>0){
-  const c=document.createElement('canvas');c.width=c.height=96;
-  const ctx=c.getContext('2d'),g=ctx.createRadialGradient(48,48,0,48,48,48);
-  g.addColorStop(0,'#050b15');g.addColorStop(.53,'#050b15b8');g.addColorStop(1,'#050b1500');
-  ctx.fillStyle=g;ctx.fillRect(0,0,96,96);
-  const tex=new T.CanvasTexture(c);
-  const pads=[0,1].map(()=>{
+  function radial(ctx,x,y,r0,r1,c0,c1,c2){
+    const g=ctx.createRadialGradient(x,y,r0,x,y,r1);
+    g.addColorStop(0,c0);g.addColorStop(.55,c1);g.addColorStop(1,c2);
+    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+  }
+  const coreCanvas=document.createElement('canvas');coreCanvas.width=coreCanvas.height=128;
+  const cCtx=coreCanvas.getContext('2d');
+  // V71 sculpted Fenrir sole silhouette (+Z toes map to canvas bottom after rotateX(-PI/2)).
+  radial(cCtx,64,30,4,24,'rgba(2,5,11,.94)','rgba(2,5,11,.66)','rgba(2,5,11,0)');
+  radial(cCtx,64,56,3,22,'rgba(2,5,11,.88)','rgba(2,5,11,.54)','rgba(2,5,11,0)');
+  radial(cCtx,64,80,5,28,'rgba(2,5,11,.95)','rgba(2,5,11,.68)','rgba(2,5,11,0)');
+  radial(cCtx,38,104,2,16,'rgba(2,5,11,.92)','rgba(2,5,11,.56)','rgba(2,5,11,0)');
+  radial(cCtx,64,111,2,17,'rgba(2,5,11,.95)','rgba(2,5,11,.62)','rgba(2,5,11,0)');
+  radial(cCtx,90,104,2,16,'rgba(2,5,11,.92)','rgba(2,5,11,.56)','rgba(2,5,11,0)');
+  const coreTex=new T.CanvasTexture(coreCanvas);
+
+  const softCanvas=document.createElement('canvas');softCanvas.width=softCanvas.height=128;
+  const sCtx=softCanvas.getContext('2d');
+  radial(sCtx,64,64,0,62,'rgba(4,9,18,.82)','rgba(4,9,18,.38)','rgba(4,9,18,0)');
+  const softTex=new T.CanvasTexture(softCanvas);
+
+  const makePad=(tex,order)=>{
     const geo=new T.PlaneGeometry(1,1,8,12);
     geo.rotateX(-Math.PI/2);
     const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
-    mesh.visible=false;mesh.renderOrder=1;scene.add(mesh);return mesh;
-  });
+    mesh.visible=false;mesh.renderOrder=order;scene.add(mesh);return mesh;
+  };
+  const pads=[0,1].map(()=>makePad(coreTex,2));
+  const penumbras=[0,1].map(()=>makePad(softTex,1));
+  const tailGeo=new T.PlaneGeometry(1,1,4,4);tailGeo.rotateX(-Math.PI/2);
+  const tailShadow=new T.Mesh(tailGeo,new T.MeshBasicMaterial({map:softTex,transparent:true,depthWrite:false}));
+  tailShadow.visible=false;tailShadow.renderOrder=1;scene.add(tailShadow);
+
   const toe=new T.Vector3();
-  return (ankles,points,size,day)=>{
+  function conform(mesh,yaw){
+    const pos=mesh.geometry.attributes.position;
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    for(let j=0;j<pos.count;j++){
+      const x=pos.getX(j)*mesh.scale.x,z=pos.getZ(j)*mesh.scale.z;
+      pos.setY(j,heightAt(mesh.position.x+x*cs+z*sn,mesh.position.z-x*sn+z*cs));
+    }
+    pos.needsUpdate=true;
+  }
+  return (ankles,points,size,day,tailPos=null)=>{
     ankles.forEach((bone,i)=>{
-      const a=points[i],m=pads[i],s=size.scale*size.foot;
+      const a=points[i],m=pads[i],p=penumbras[i],s=size.scale*size.foot;
       bone.getObjectByName(bone.name==='FootL'?'ToesL':'ToesR').getWorldPosition(toe);
       const yaw=Math.atan2(toe.x-a.x,toe.z-a.z);
       const lift=Math.max(0,(a.y-heightAt(a.x,a.z))/size.scale-2.55);
-      m.position.set(a.x+Math.sin(yaw)*1.65*s,.021,a.z+Math.cos(yaw)*1.65*s);
+      const len=(7.6+2*((size.toe||1)-1))*s;
+      const cx=a.x+Math.sin(yaw)*1.75*s,cz=a.z+Math.cos(yaw)*1.75*s;
+      // Tight contact core locks claws & heel directly to the pavement when planted.
+      m.position.set(cx,.024,cz);
       m.rotation.y=yaw;
-      m.scale.set(5*s+lift*.4,1,(8.3+2*((size.toe||1)-1))*s+lift*.45);
-      const pos=m.geometry.attributes.position;
-      const sn=Math.sin(yaw),cs=Math.cos(yaw);
-      for(let j=0;j<pos.count;j++){
-        const x=pos.getX(j)*m.scale.x,z=pos.getZ(j)*m.scale.z;
-        pos.setY(j,heightAt(m.position.x+x*cs+z*sn,m.position.z-x*sn+z*cs));
-      }
-      pos.needsUpdate=true;
-      m.material.opacity=(day?.52:.68)/(1+lift*.64);m.visible=true;
+      m.scale.set(4.35*s+lift*.22,1,len+lift*.28);
+      conform(m,yaw);
+      m.material.opacity=(day?.74:.90)/(1+lift*1.55);
+      m.visible=m.material.opacity>.02;
+      // Broader penumbra swells & softens overhead as the 30m foot rises.
+      p.position.set(cx,.019,cz);
+      p.rotation.y=yaw;
+      p.scale.set(5.9*s+lift*.58,1,(len*1.22)+lift*.68);
+      conform(p,yaw);
+      p.material.opacity=(day?.34:.48)/(1+lift*.42);
+      p.visible=p.material.opacity>.02;
     });
+    if(tailPos){
+      const groundY=heightAt(tailPos.x,tailPos.z);
+      const tailLift=Math.max(0,(tailPos.y-groundY)/size.scale);
+      if(tailLift<10){
+        const s=size.scale;
+        tailShadow.position.set(tailPos.x,.018,tailPos.z);
+        tailShadow.scale.set((2.1+tailLift*.35)*s,1,(2.8+tailLift*.42)*s);
+        conform(tailShadow,0);
+        tailShadow.material.opacity=(day?.28:.42)/(1+tailLift*.46);
+        tailShadow.visible=tailShadow.material.opacity>.02;
+      }else tailShadow.visible=false;
+    }
   };
 }
 

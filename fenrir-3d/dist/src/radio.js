@@ -5,7 +5,6 @@ import lines,{banter} from './corpus.js';
 export function dialogue(voice){
   const panel=document.getElementById('radio'),btn=document.getElementById('captions');
   const deck=streetDeck();
-  const complicity=readComplicity();
   let aftermathPlayed=false;
   let peace=false;
   let enabled=true,returning=false,clock=0,until=0,quiet=0,high=false,steps=0,last=-10,entered=false;
@@ -96,9 +95,9 @@ export function dialogue(voice){
   }
   return {
     emotion,resetMood,
-    dispatch(text){return text.replaceAll('格维',dispatchName(complicity));},
+    dispatch(text){return text.replaceAll('格维',dispatchName(readComplicity()));},
     remember(){
-      const line=aftermath[complicity];
+      const line=aftermath[readComplicity()];
       if(!line||aftermathPlayed||!enabled||clock<until||mood)return;
       aftermathPlayed=true;panel.dataset.source='memory';
       panel.querySelector('b').textContent='芬里尔';

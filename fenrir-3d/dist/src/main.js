@@ -42,7 +42,6 @@ const chapter=new URLSearchParams(location.search).get('story');
 const dark=chapter==='blackout';
 const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct;
-const complicity=readComplicity();
 addStoryEntries(document.getElementById('panel'));
 let story=null,escape=null;
 const escaping=chapter==='escape';
@@ -58,15 +57,15 @@ const CAMERA_PRESETS = {
     label: '30m 全景',
   },
   eye: {
-    pos: new THREE.Vector3(-10.6, 1.70, 27.4),
-    target: new THREE.Vector3(-0.2, 13.4, 0.2),
-    fov: 58,
+    pos: new THREE.Vector3(-11.2, 1.70, 29.4),
+    target: new THREE.Vector3(-0.2, 12.2, 0.2),
+    fov: 57,
     label: '1.7m 人眼仰视',
   },
   low: {
-    pos: new THREE.Vector3(-7.0, 0.30, 27.6),
-    target: new THREE.Vector3(-0.8, 10.6, 0.4),
-    fov: 64,
+    pos: new THREE.Vector3(-7.4, 0.30, 29.0),
+    target: new THREE.Vector3(-0.6, 10.2, 0.4),
+    fov: 63,
     label: '0.3m 贴地机位',
   },
   sole: {
@@ -330,6 +329,10 @@ marks.onclick=()=>{
   try{localStorage.setItem('fenrir.marks',markMode);}catch{}
 };
 document.getElementById('views').addEventListener('click',showStats);
+document.addEventListener('pointerup',e=>{
+  const btn=e.target?.closest?.('button');
+  if(btn&&!btn.closest('#actHUD'))setTimeout(()=>btn.blur(),0);
+});
 showStats();
 const fx=scuffs(scene,env.wear.heightAt);
 const mist=plumes(scene,mobile);
@@ -387,12 +390,13 @@ function impact(foot,power,event){
   if(!pair)radio.step(power,env.pedestrians.near(point.x,point.z,17*size.scale),hits);
   const spatial=listener(camera,point);
   state.shakeAge=0;
-  const recoil=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
+  // V71 weight reads through chassis settle, sole contact & spray, not violent camera jitter.
+  const recoil=Math.min(.30,power*.32*spatial.vibration*Math.sqrt(size.height/30));
   state.shakePower=event==='leap'?Math.max(state.shakePower,recoil):recoil;
   if(!pair)sound(spatial,power,{wet,broken,hits,plaza:state.plaza,landing:event==='leap'||event==='rage'&&power>1.2});
   if(event==='brake')mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   const spray=wet&&env.pooled(point.x,point.z);
-  if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
+  if(power>=.5||spray||(wet&&power>=.14))mist.emit(point,yaw,length,Math.max(power,.26),wet,quality.level,state.plaza);
   if(power>=.5)fx.hit(point,power*length,wet,splash);
   return {hits};
 }
@@ -785,6 +789,7 @@ function setMap(map){
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
 setMap(escaping||interactiveAct?'night':initialMap(shortStory,query.get('map'),map));
+if(interactiveAct)env.setStoryStageClear(true);
 place.onchange=()=>{
   radio.resetMood();
   setMap(place.value);
@@ -984,6 +989,7 @@ gltfLoader.load(
       });
     }else if(interactiveAct){
       crowd.peace=true;radio.peace(true);
+      env.setStoryStageClear(true);
       story=storyActs({chapter,scene,env,unit,camera,nav,state,sound,voice,canvas,mist,quality,
         pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
         reduce:()=>query.has('reduced')||reducedMotion.matches});
@@ -1170,7 +1176,8 @@ renderer.setAnimationLoop(() => {
       env.reactorLight.intensity=armor.update(dt,wet,false,0,state.night);
       if(unit.position.y<1){
         ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
-        contacts(ankles,footPoints,size,!state.night);
+        if(tailTip)tailTip.getWorldPosition(tailPoint);
+        contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
       }
       // Keep traffic and bystanders moving without treating the drop as AI input.
       env.traffic.update(dt,crowd.people,[],null,size.scale);
@@ -1405,7 +1412,8 @@ renderer.setAnimationLoop(() => {
     env.reactorLight.color.lerp(moodLight[radio.mood],.92);
     if(radio.mood==='暴怒')env.reactorLight.intensity*=1.6;
   }
-  contacts(ankles,footPoints,size,!state.night);
+  if(tailTip)tailTip.getWorldPosition(tailPoint);
+  contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
   // Sample the planted sole between impacts, without replaying step effects.
   if(!state.paused&&!state.scrubbing&&motion?.running){
     supportTime+=dt*state.speed;
@@ -1421,8 +1429,8 @@ renderer.setAnimationLoop(() => {
   else{
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
-    if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,complicity);
-    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
+    if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,readComplicity());
+    const pleading=interactiveAct?false:crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading&&!state.under?.fatal)radio.appeal();
     if(!state.under?.fatal&&!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.remember();

@@ -721,15 +721,26 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   function air(x,z){gust=.32;gx=x;gz=z;}
   function restoreStreet(){
     for(const p of parked){p.car.scale.y=1;p.alarm=0;}
-    for(const l of streetLights){l.visible=true;l.userData.brownout=0;}
+    for(const l of streetLights){l.visible=true;l.userData.brownout=0;l.userData.storyOut=false;}
     gust=0;
   }
   const traffic=street(scene,buildSedan(),isTouchCompact);
-  const pedestrians=crowd(scene,isTouchCompact);
+  const pedGroup=new THREE.Group();
+  scene.add(pedGroup);
+  const pedestrians=crowd(pedGroup,isTouchCompact);
 
   const heightGauge = buildHeightGauge();
   heightGauge.position.set(12.2, 0, 0.2);
   scaleGroup.add(heightGauge);
+
+  function setStoryStageClear(active){
+    const clear=!!active;
+    pedGroup.visible=!clear;
+    traffic.setStoryClear(clear);
+    sedanDark.visible=!clear;
+    sedanSilver.visible=!clear;
+    heightGauge.visible=!clear;
+  }
 
   scene.add(scaleGroup);
 
@@ -990,7 +1001,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     ambientRipples.forEach((r,i)=>r.mesh.visible=i<[4,9,16][level]);
   }
   return {
-    air,contactCar,restoreStreet,storyCar,storyOutage,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
+    air,contactCar,restoreStreet,storyCar,storyOutage,setStoryStageClear,get carDamage(){return parked.some(p=>p.car.scale.y<1);},
     sightline:sightline(blockers.concat(streetLights,sedanDark,sedanSilver)),setDetail,daylight,pedestrians,traffic,wear,
     // A pair of shops, street lamps and lit windows per district circuit.
     circuit(index,power){
