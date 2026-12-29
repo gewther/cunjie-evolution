@@ -161,14 +161,22 @@ async function main() {
 
     // Wait for __CG_READY__ and GLB models (Fenrir + linkage + courier)
     const loadDeadline = Date.now() + 60000;
+    let ready = false;
     while (Date.now() < loadDeadline) {
       const check = await cdp.send('Runtime.evaluate', {
         expression: 'Boolean(window.__CG_READY__ && window.__CG_RENDER_FRAME__)',
         returnByValue: true,
       });
-      if (check?.result?.value === true) break;
+      ready = check?.result?.value === true;
+      if (ready) break;
       await new Promise(r => setTimeout(r, 250));
     }
+    if (!ready) throw new Error('CG scene was not ready after 60 seconds');
+    await cdp.send('Runtime.evaluate', {
+      expression: 'Promise.race([window.__V72_ASSETS_PROMISE__ || Promise.resolve(), new Promise(r => setTimeout(r, 5000))])',
+      awaitPromise: true,
+      returnByValue: true,
+    });
     // Give async linkage.glb & courier07.glb 1.5s to attach cleanly before frame 0
     await new Promise(r => setTimeout(r, 1500));
 

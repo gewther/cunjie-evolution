@@ -4,24 +4,56 @@ import * as T from 'three';
 const path=name=>new URL('../assets/district/'+name,import.meta.url).href;
 const loader=new T.TextureLoader();
 
-export function roadSurface(material){
-  // Retain the boulevard's masks, markings and wet reflection pass.
-  loader.load(path('asphalt-track.jpg'),map=>{
-    map.wrapS=map.wrapT=T.RepeatWrapping;
+export async function districtTexture(name,colorSpace=T.SRGBColorSpace){
+  if(typeof Image==='undefined')return null;
+  try{
+    const map=await loader.loadAsync(path(name));
+    map.colorSpace=colorSpace;
     map.anisotropy=4;
-    map.repeat.set(28,32);
-    material.bumpMap=map;
-    material.bumpScale=.012;
+    return map;
+  }catch{
+    console.warn('Using procedural fallback for '+name);
+    return null;
+  }
+}
+
+export async function roadSurface(material){
+  if(typeof Image==='undefined')return;
+  const [aggregate,normal]=await Promise.all([
+    districtTexture('asphalt-wet-color.jpg'),districtTexture('asphalt-wet-normal.jpg',T.NoColorSpace)
+  ]);
+  // Retain the boulevard's masks, markings and wet reflection pass.
+  for(const map of [aggregate,normal]){
+    if(!map)continue;
+    map.wrapS=map.wrapT=T.RepeatWrapping;
+    map.repeat.set(22,26);
+  }
+  if(normal){
+    material.normalMap?.dispose();
+    material.normalMap=normal;
+    material.normalScale.set(.7,.7);
+  }
+  if(aggregate){
+    material.bumpMap=aggregate;
+    material.bumpScale=.018;
     material.onBeforeCompile=shader=>{
+      // r187 chooses normalMap over bumpMap. Reuse the aggregate sample for
+      // the masked height gradient instead of sampling three more texels.
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         float aggregate = texture2D(bumpMap, vBumpMapUv).r;
         float roadMask = 1.0 - smoothstep(0.079, 0.082, abs(vMapUv.x - 0.5));
         diffuseColor.rgb += roadMask * vec3(.055,.071,.093) * aggregate * aggregate;
+      `).replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_BUMPMAP)
+          vec2 gritSlope = vec2(dFdx(aggregate), dFdy(aggregate)) * roadMask * bumpScale;
+          normal = perturbNormalArb(-vViewPosition, normal, gritSlope, faceDirection);
+        #endif
       `);
     };
-    material.needsUpdate=true;
-  },undefined,()=>console.warn('Using fallback road surface'));
+  }
+  if(normal||aggregate)material.needsUpdate=true;
 }
 
 // Compact xyz / normal / uv / spare, signed 16-bit per component.
@@ -81,6 +113,54 @@ export async function addBlocks(group,compact){
   batches(group,geo,mat,skyline(compact)).name='Mint • outer districts';
 }
 
+// All fixtures sample one atlas. Geometry carries the crop, so the texture
+// transform never changes when a shelter is added to the street.
+let signAtlas;
+function backlight(){
+  const material=new T.MeshStandardMaterial({color:0x172936,emissive:0x9aeaff,emissiveIntensity:1.35,roughness:.25});
+  if(typeof Image==='undefined')return {material};
+  signAtlas??=districtTexture('street-signs-atlas.jpg');
+  const ready=signAtlas.then(map=>{
+    if(!map)return;
+    material.map=material.emissiveMap=map;
+    material.color.setHex(0xffffff);
+    material.emissive.setHex(0xffffff);
+    material.needsUpdate=true;
+  });
+  return {material,ready};
+}
+
+// +Z faces. Reverse the horizontal axis on the back to keep lettering readable.
+function panels(quads){
+  const positions=[],uv=[],indices=[];
+  for(const [x,y,z,width,height,u0,u1,v0,v1] of quads){
+    const i=positions.length/3,dx=width/2,dy=height/2;
+    positions.push(x-dx,y-dy,z,x+dx,y-dy,z,x+dx,y+dy,z,x-dx,y+dy,z);
+    uv.push(u0,v0,u1,v0,u1,v1,u0,v1);
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function addRouteMap(shelter){
+  const frame=new T.Mesh(new T.BoxGeometry(.05,1.05,1.05),
+    new T.MeshStandardMaterial({color:0x344451,metalness:.68,roughness:.31}));
+  frame.name='港湾環状04 路線図 · 終電案内';
+  frame.position.set(-.43,1.35,.65);
+  const {material}=backlight();
+  material.emissiveIntensity=.86;
+  const face=new T.Mesh(panels([[0,0,0,.99,.99,.504,.994,.006,.494]]),material);
+  face.rotation.y=Math.PI/2;
+  face.position.x=.026;
+  frame.add(face);
+  shelter.add(frame);
+}
+
 export function streetFronts(group,specs){
   const metal=[],glass=[],light=[],amber=[];
   for(const [x,z,w,h,d] of specs.slice(0,6)){
@@ -119,6 +199,69 @@ export function streetFronts(group,specs){
     [light,0xcaedff,0x89dbff],[amber,0xffcc86,0xff8832]]){
     batches(group,geo,new T.MeshStandardMaterial({color,emissive:glow,roughness:list===glass?.21:.7}),list);
   }
+
+  // Cut 2C: compact hero street dressing. All repeated solids are instanced; all utility wire
+  // spans share one lightweight LineSegments draw call and stay above the sidewalk sightline.
+  const polePositions=[];
+  for(const x of [-11.48,11.48])for(const z of [-34,-10,10,34])polePositions.push([x,4.4,z,1,1,1]);
+  const poleMat=new T.MeshStandardMaterial({color:0x202d3a,metalness:.55,roughness:.48});
+  batches(group,new T.CylinderGeometry(.09,.13,8.8,8),poleMat,polePositions).name='Japanese utility poles';
+  const armGeo=new T.BoxGeometry(2.15,.12,.14);
+  // A single instanced crossarm mesh keeps the pole silhouettes consistent.
+  const arms=new T.InstancedMesh(armGeo,poleMat,polePositions.length);
+  arms.name='Utility crossarms'; group.add(arms);
+  polePositions.forEach(([x,,z],i)=>{const o=new T.Object3D();o.position.set(x,8.25,z);o.updateMatrix();arms.setMatrixAt(i,o.matrix);});
+  arms.instanceMatrix.needsUpdate=true; arms.computeBoundingSphere();
+  const transformerGeo=new T.CylinderGeometry(.28,.28,.62,10); transformerGeo.rotateZ(Math.PI/2);
+  const transformers=batches(group,transformerGeo,new T.MeshStandardMaterial({color:0x33414c,metalness:.3,roughness:.55}),polePositions.map(([x,,z])=>[x,7.63,z,1,1,1]));
+  transformers.name='Utility transformers';
+
+  const wire=[];
+  const wireY=[8.56,8.70,8.84];
+  for(const x of [-11.48,11.48])for(const y of wireY){
+    for(let i=0;i<3;i++){
+      const z0=-34+i*24,z1=z0+24, sag=1.0;
+      wire.push(x,y,z0, x,y-sag,z0+12, x,y-sag,z0+12, x,y,z1);
+    }
+  }
+  for(const z of [-34,34])for(const y of [8.58,8.78]){
+    wire.push(-11.48,y,z,0,y-.72,z,0,y-.72,z,11.48,y,z);
+  }
+  const wireGeo=new T.BufferGeometry();
+  wireGeo.setAttribute('position',new T.Float32BufferAttribute(wire,3));
+  const cable=new T.LineSegments(wireGeo,new T.LineBasicMaterial({color:0x16222e,transparent:true,opacity:.92}));
+  cable.name='Overhead utility cables'; cable.frustumCulled=false; group.add(cable);
+
+  const facadeEdge=[-17.5,17.5];
+  const ac=[];
+  for(const x of facadeEdge)for(const z of [-24,-4,18])for(const y of [7.1,10.1,13.1])ac.push([x, y, z, 1, 1, 1]);
+  const acMesh=batches(group,new T.BoxGeometry(.72,.48,.62),new T.MeshStandardMaterial({color:0x9aa6aa,roughness:.74}),ac);
+  acMesh.name='Wall AC condensers';
+  const signData=[[-15.92,7.2,-24,.006,.119],[15.92,7.2,-4,.131,.244],
+    [-15.92,7.2,18,.256,.369],[15.92,7.2,18,.381,.490]];
+  const signMesh=batches(group,new T.BoxGeometry(.64,2.43,.18),poleMat,signData.map(([x,y,z])=>[x,y,z,1,1,1]));
+  signMesh.name='Projecting commercial signboards';
+  const {material,ready}=backlight();
+  const faces=[],brackets=[];
+  for(const [x,y,z,u0,u1] of signData){
+    for(const side of [-1,1]){
+      faces.push([x,y,z+side*.092,side*.58,2.35,u0,u1,.006,.994]);
+      brackets.push([x+Math.sign(x)*1.24,y+side*.88,z,1.95,.065,.08]);
+    }
+  }
+  batches(group,geo,poleMat,brackets);
+  const signGlow=new T.Mesh(panels(faces),material);
+  signGlow.name='Signboard emissive faces';
+  group.add(signGlow);
+
+  const vending=[[-12.9,1.05,-1.5],[12.9,1.05,17.5]];
+  const vendingMesh=batches(group,new T.BoxGeometry(.62,1.92,.88),new T.MeshStandardMaterial({color:0x263542,metalness:.35,roughness:.34}),vending.map(([x,y,z])=>[x,y,z,1,1,1]));
+  vendingMesh.name='Rain-night vending machines';
+  batches(group,geo,poleMat,vending.map(([x,,z])=>[x,.045,z,.55,.09,.79]));
+  const vendingFace=batches(group,panels([[0,0,0,.83,1.83,.504,.994,.508,.994]]),material,
+    vending.map(([x,y,z])=>[x-Math.sign(x)*.312,y,z,1,1,1,-Math.sign(x)*Math.PI/2]));
+  vendingFace.name='Vending machine display panels';
+  return ready;
 }
 
 // One atlas and one geometry for six shopfronts. The UV rows include the fascia and window displays.

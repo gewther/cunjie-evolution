@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {crowd} from './crowd.js';
+import {addRouteMap} from './district.js';
 import {appealPose} from './appeal.js';
 import {footsteps} from './finale.js';
 
@@ -250,6 +251,7 @@ export function cinemaDirector({scene,env,unit,camera,controls,state,sound,voice
   const glass=box(.05,1.82,2.88,0x7599a5);
   glass.material.transparent=true;glass.material.opacity=.27;glass.material.depthWrite=false;
   glass.position.set(-.48,1.45,0);shelter.add(glass);
+  addRouteMap(shelter);
 
   const signTex=makeBusSignTexture();
   const signMat=signTex?new T.MeshBasicMaterial({map:signTex}):new T.MeshBasicMaterial({color:0x66dcff});

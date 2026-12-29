@@ -74,7 +74,7 @@ export function finish(){
     }
     const pulse=Math.sin(clock*2.5);
     if(core)core.emissiveIntensity=core.emissiveMap?1.12+.19*pulse+(running?.33:0)+1.7*solar:0;
-    return 15+2.2*pulse+(running?3:0)+solar*(26+5*Math.sin(clock*4));
+    return 22+2.2*pulse+(running?3:0)+solar*(26+5*Math.sin(clock*4));
   }
   return {add,detail,update};
 }

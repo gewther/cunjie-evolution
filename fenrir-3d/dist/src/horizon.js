@@ -8,7 +8,7 @@ export function initialMap(story,requested,saved){
 
 // The panorama follows camera rotation only (including the puddle camera).
 // Draw after opaque geometry, at the far plane, without writing depth.
-export function harbor(scene,loader=new T.TextureLoader()){
+export function harbor(scene,loader=typeof Image==='undefined'?null:new T.TextureLoader()){
   const sphere=new T.SphereGeometry(1,32,18);
   const wind={value:0};
   function dome(day){
@@ -66,21 +66,27 @@ export function harbor(scene,loader=new T.TextureLoader()){
     let pending=false;
     return on=>{
       mesh.visible=on;
-      if(!on||pending||uniforms.loaded.value)return;
+      if(!on||!loader||pending||uniforms.loaded.value)return;
       pending=true;
       const file=day?'day-harbor.webp':'night-harbor.webp';
-      loader.load(new URL('../assets/district/'+file,import.meta.url).href,map=>{
-        map.colorSpace=T.SRGBColorSpace;
-        uniforms.skyMap.value=map;
-        uniforms.loaded.value=true;
-        pending=false;
-      },undefined,()=>{pending=false;});
+      return new Promise(resolve=>{
+        function done(){pending=false;resolve();}
+        loader.load(new URL('../assets/district/'+file,import.meta.url).href,map=>{
+          map.colorSpace=T.SRGBColorSpace;
+          uniforms.skyMap.value=map;
+          uniforms.loaded.value=true;
+          done();
+        },undefined,done);
+      });
     };
   }
   const sun=dome(true),rain=dome(false);
   let phase=0;
   return {
-    setDay(on){sun(on);rain(!on);},
+    setDay(on){
+      const day=sun(on),night=rain(!on);
+      return on?day:night;
+    },
     update(dt){
       phase=(phase+dt*.041)%(Math.PI*2);
       wind.value=.017*Math.sin(phase);
