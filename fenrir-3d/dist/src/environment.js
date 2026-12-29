@@ -5,7 +5,7 @@ import {street,crossings} from './traffic.js';
 import {sightline} from './graphics.js';
 import {plazaScene} from './plaza.js';
 import {crowd} from './crowd.js';
-import {shopWindows,roadSurface,addBlocks,streetFronts} from './district.js';
+import {shopWindows,roadSurface,addBlocks,streetFronts,districtTexture} from './district.js';
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -259,12 +259,14 @@ function createWetRoadMaps(storyPool) {
 function facadeTexture(day) {
   let seed=517;
   const rand=()=> (seed=seed*48271%2147483647)/2147483647;
+  const windows=[];
   const canvas=makeCanvas(512,512,ctx=>{
     const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
     for(let r=0;r<8;r++)for(let i=0;i<8;i++){
       const x=i*64,y=r*64;
       const roll=rand(),blind=rand(),divider=rand()>.38?25:39;
       const lit=!day&&roll<.31;
+      if(lit)windows.push([x,y,divider]);
       fill(day?'#80919a':'#1b3043',x,y,64,64);
       fill(day?'#b3bdbd':'#394857',x,y,4,60);
       fill('#10213188',x+4,y,3,60);
@@ -301,6 +303,21 @@ function facadeTexture(day) {
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=2;
+  // The browser fallback emits only through lit glass, even while loading.
+  // Non-rasterizing Node scenes keep their shared canvas reference.
+  let emissiveMap=map;
+  if(!day&&typeof Image!=='undefined'){
+    emissiveMap=new THREE.CanvasTexture(makeCanvas(512,512,ctx=>{
+      ctx.fillStyle='#000';
+      ctx.fillRect(0,0,512,512);
+      for(const [x,y,divider] of windows){
+        ctx.drawImage(canvas,x+10,y+6,50,42,x+10,y+6,50,42);
+        ctx.fillRect(x+divider,y+6,2,42);
+        ctx.fillRect(x+10,y+17,50,2);
+      }
+    }));
+    emissiveMap.colorSpace=THREE.SRGBColorSpace;
+  }
   const roughCanvas=makeCanvas(512,512,ctx=>{
     ctx.fillStyle='#d1d1d1';ctx.fillRect(0,0,512,512);
     for(let r=0;r<8;r++)for(let i=0;i<8;i++){
@@ -322,7 +339,52 @@ function facadeTexture(day) {
   roughnessMap.colorSpace=THREE.NoColorSpace;
   const bumpMap=new THREE.CanvasTexture(bumpCanvas);
   bumpMap.colorSpace=THREE.NoColorSpace;
-  return {map,roughnessMap,bumpMap};
+  return {map,emissiveMap,roughnessMap,bumpMap,normalMap:null};
+}
+
+function wallLayers(atlas,repeat,offset){
+  function layer(texture){
+    if(!texture)return null;
+    const copy=texture.clone();
+    copy.wrapS=copy.wrapT=THREE.RepeatWrapping;
+    copy.repeat.copy(repeat);
+    copy.offset.copy(offset);
+    return copy;
+  }
+  const map=layer(atlas.map);
+  return {map,emissiveMap:atlas.emissiveMap===atlas.map?map:layer(atlas.emissiveMap),
+    roughnessMap:layer(atlas.roughnessMap),normalMap:layer(atlas.normalMap),bumpMap:layer(atlas.bumpMap)};
+}
+
+function setWallLighting({wallMat,maps},day){
+  Object.assign(wallMat,maps[day?1:0]);
+  wallMat.emissive.setHex(day?0x26384b:0xffffff);
+  wallMat.userData.baseEmission=wallMat.emissiveIntensity=day?.26:1.35;
+  wallMat.roughness=day?.54:.92;
+  wallMat.metalness=day?0:.08;
+  wallMat.needsUpdate=true;
+}
+
+async function upgradeFacades(walls){
+  if(typeof Image==='undefined')return;
+  const [map,emissiveMap,roughnessMap,normalMap]=await Promise.all([
+    districtTexture('facade-night-color.jpg'),districtTexture('facade-night-emissive.jpg'),
+    districtTexture('facade-night-rough.jpg',THREE.NoColorSpace),
+    districtTexture('facade-night-normal.jpg',THREE.NoColorSpace)
+  ]);
+  // Switch the four registered layers together. Never light the color image.
+  if(!map||!emissiveMap||!roughnessMap||!normalMap)return;
+  const atlas={map,emissiveMap,roughnessMap,normalMap,bumpMap:null};
+  for(const {wallMat,maps} of walls){
+    const old=maps[0];
+    maps[0]=wallLayers(atlas,old.map.repeat,old.map.offset);
+    // Preserve daytime and any active circuit dimming during a late load.
+    if(wallMat.map===old.map){
+      Object.assign(wallMat,maps[0]);
+      wallMat.needsUpdate=true;
+    }
+    for(const layer of new Set(Object.values(old)))layer?.dispose();
+  }
 }
 
 /**
@@ -330,81 +392,146 @@ function facadeTexture(day) {
  */
 function buildSedan(bodyHex = 0x1b2430, facingSign = 1) {
   const car = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyHex,
-    metalness: 0.82,
-    roughness: 0.24,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x070f17,
-    metalness: 0.25,
-    roughness: 0.08,
-  });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0e1116, roughness: 0.88 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b5, metalness: 0.88, roughness: 0.22 });
-
-  // Extrude 2D side silhouette along X (length 4.50m on Z, height 1.44m on Y)
-  const side = new THREE.Shape();
-  side.moveTo(-2.22, 0.22);
-  side.lineTo(2.18, 0.20);
-  side.quadraticCurveTo(2.26, 0.38, 2.20, 0.64);   // front bumper -> nose
-  side.lineTo(1.12, 0.82);                          // sloped hood
-  side.lineTo(0.42, 1.38);                          // raked windshield
-  side.lineTo(-0.78, 1.40);                         // roofline
-  side.lineTo(-1.74, 0.90);                         // fastback rear glass
-  side.lineTo(-2.18, 0.84);                         // short trunk lip
-  side.quadraticCurveTo(-2.26, 0.50, -2.22, 0.22);  // rear bumper
-
-  const bodyGeo = new THREE.ExtrudeGeometry(side, {
-    depth: 1.72,
-    bevelEnabled: true,
-    bevelThickness: 0.05,
-    bevelSize: 0.04,
-    bevelSegments: 2,
-  });
-  bodyGeo.translate(0, 0, -0.86);
-  bodyGeo.rotateY(-Math.PI * 0.5); // profile Z is forward (+Z = +x_shape)
-  const hull = new THREE.Mesh(bodyGeo, bodyMat);
-  hull.castShadow = true;
-  hull.receiveShadow = true;
-  hull.name='body';car.add(hull);
-
-  // Tinted upper greenhouse glass wrap
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.37, 1.92), glassMat);
-  cabin.position.set(0, 1.13, -0.22);
-  cabin.rotation.x = 0.03;
-  car.add(cabin);
-
-  // 4 wheels (radius 0.33m)
-  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18);
-  wheelGeo.rotateZ(Math.PI * 0.5);
-  const rimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 12);
-  rimGeo.rotateZ(Math.PI * 0.5);
-  for (const [wx, wz] of [[-0.84, 1.36], [0.84, 1.36], [-0.84, -1.36], [0.84, -1.36]]) {
-    const tire = new THREE.Mesh(wheelGeo, tireMat);
-    tire.position.set(wx, 0.33, wz);
-    tire.castShadow = true;
-    const rim = new THREE.Mesh(rimGeo, rimMat);
-    rim.position.set(wx, 0.33, wz);
-    car.add(tire, rim);
+  // traffic.street batches by material, so repeated parts share geometry too.
+  function part(name,geometry,material,x=0,y=0,z=0){
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.name=name;
+    mesh.position.set(x,y,z);
+    car.add(mesh);
+    return mesh;
+  }
+  // Profile coordinates are (forward, up). Include the bevel in the final width.
+  function profile(shape,width,round,lip,taper=0){
+    const geo=new THREE.ExtrudeGeometry(shape,{
+      depth:width-2*round,bevelThickness:round,bevelSize:lip,bevelSegments:2,curveSegments:5
+    });
+    geo.translate(0,0,round-width/2);
+    geo.rotateY(-Math.PI/2);
+    if(taper){
+      const p=geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const t=THREE.MathUtils.clamp((p.getY(i)-.86)/.52,0,1);
+        p.setX(i,p.getX(i)*(1-taper*t));
+      }
+      geo.computeVertexNormals();
+    }
+    return geo;
   }
 
-  // Sleek LED headlights (+Z front) & full-width red taillight bar (-Z rear)
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
-  headMat.color.multiplyScalar(1.55);
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b47 });
-  tailMat.color.multiplyScalar(1.4);
-  for (const lx of [-0.60, 0.60]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.04), headMat);
-    hl.position.set(lx, 0.56, 2.24);
-    hl.name='headlight';car.add(hl);
+  const side=new THREE.Shape();
+  side.moveTo(-2.16,.215);
+  // Cut both arches into the sill so the tires sit under the fenders.
+  for(const z of [-1.36,1.36]){
+    side.lineTo(z-.40,.215);
+    side.lineTo(z-.385,.34);
+    side.absarc(z,.34,.385,Math.PI,0,true);
+    side.lineTo(z+.40,.215);
   }
-  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 0.04), tailMat);
-  tailBar.position.set(0, 0.72, -2.24);
-  tailBar.name='tail';car.add(tailBar);
+  side.lineTo(2.13,.215);
+  side.lineTo(2.215,.30);
+  side.lineTo(2.215,.61);
+  side.quadraticCurveTo(2.20,.74,1.88,.77);
+  side.lineTo(1.08,.845);
+  side.lineTo(-1.69,.905);
+  side.lineTo(-2.17,.86);
+  side.lineTo(-2.215,.77);
+  side.lineTo(-2.215,.32);
+  side.closePath();
+  const hull=part('body',profile(side,1.68,.065,.025),new THREE.MeshPhysicalMaterial({
+    color:bodyHex,metalness:.78,roughness:.22,clearcoat:.92,clearcoatRoughness:.14
+  }));
+  hull.castShadow=hull.receiveShadow=true;
 
-  const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.97,4.62),
+  const glass=new THREE.Shape();
+  glass.moveTo(1.19,.84);
+  glass.lineTo(.52,1.295);
+  glass.quadraticCurveTo(.38,1.39,.16,1.39);
+  glass.lineTo(-.51,1.385);
+  glass.quadraticCurveTo(-.76,1.375,-.96,1.265);
+  glass.lineTo(-1.82,.89);
+  glass.closePath();
+  part('cabin',profile(glass,1.40,.052,.012,.085),new THREE.MeshPhysicalMaterial({
+    color:0x050b12,roughness:.06,metalness:.18,clearcoat:1
+  })).castShadow=true;
+  const roof=new THREE.Shape();
+  roof.moveTo(.49,1.32);
+  roof.quadraticCurveTo(.38,1.421,.16,1.424);
+  roof.lineTo(-.51,1.419);
+  roof.quadraticCurveTo(-.76,1.408,-.96,1.265);
+  roof.lineTo(-.53,1.35);
+  roof.lineTo(.25,1.35);
+  roof.closePath();
+  part('roof',profile(roof,1.32,.025,.016),new THREE.MeshPhysicalMaterial({
+    color:0x101924,metalness:.69,roughness:.19,clearcoat:.9
+  }));
+
+  // One unit box with local transforms for trim, light recesses and undertray.
+  const trimGeo=new THREE.BoxGeometry();
+  const trimMat=new THREE.MeshStandardMaterial({color:0x080e15,metalness:.44,roughness:.36});
+  function trim(name,x,y,z,w,h,d){
+    const mesh=part(name,trimGeo,trimMat,x,y,z);
+    mesh.scale.set(w,h,d);
+    return mesh;
+  }
+  trim('undertray',0,.31,0,1.29,.28,3.94);
+  trim('grille',0,.425,2.223,1.35,.22,.04);
+  trim('diffuser',0,.32,-2.214,1.48,.145,.058);
+  trim('rear lamp recess',0,.725,-2.223,1.53,.112,.04);
+  const mirrorGeo=new THREE.SphereGeometry(1,12,8);
+  const mirrorMat=new THREE.MeshPhysicalMaterial({color:0x192735,metalness:.65,roughness:.18,clearcoat:.85});
+  const headGeo=new THREE.BoxGeometry(.39,.046,.012);
+  const headMat=new THREE.MeshBasicMaterial({color:0xffe8c2});
+  headMat.color.multiplyScalar(1.65);
+  const tailGeo=new THREE.BoxGeometry(1.49,.023,.012);
+  const tailMat=new THREE.MeshBasicMaterial({color:0xff3645});
+  tailMat.color.multiplyScalar(1.55);
+  for(const s of [-1,1]){
+    trim('sill',s*.823,.245,0,.042,.076,1.90);
+    const pillar=trim('B pillar',s*.675,1.135,-.205,.024,.477,.068);
+    pillar.rotation.z=s*.112;
+    pillar.rotation.x=-.14;
+    trim('mirror stalk',s*.714,.936,.83,.115,.043,.068);
+    part('mirror',mirrorGeo,mirrorMat,s*.792,.964,.835).scale.set(.068,.059,.106);
+    trim('headlamp recess',s*.544,.596,2.219,.448,.089,.048);
+    part('headlight',headGeo,headMat,s*.544,.60,2.244);
+    part('tail',tailGeo,tailMat,0,.725+s*.025,-2.244);
+  }
+
+  const plateMap=new THREE.CanvasTexture(makeCanvas(256,128,ctx=>{
+    ctx.fillStyle='#fff7e0';ctx.fillRect(0,0,256,128);
+    ctx.fillStyle='#0b5137';ctx.textAlign='center';
+    ctx.font='bold 28px sans-serif';ctx.fillText('品川  330',128,33);
+    ctx.font='bold 32px sans-serif';ctx.fillText('わ',25,94);
+    ctx.font='bold 73px sans-serif';ctx.fillText('07-24',145,107);
+  }));
+  plateMap.colorSpace=THREE.SRGBColorSpace;
+  const plate=part('plate',new THREE.PlaneGeometry(.36,.18),new THREE.MeshStandardMaterial({
+    map:plateMap,emissiveMap:plateMap,emissive:0xffedcc,emissiveIntensity:1.08,roughness:.32
+  }),0,.523,-2.244);
+  plate.rotation.y=Math.PI;
+
+  const tireGeo=new THREE.CylinderGeometry(.33,.33,.22,24).rotateZ(Math.PI/2);
+  const tireMat=new THREE.MeshStandardMaterial({color:0x0e1116,roughness:.88});
+  const wheel=new THREE.Shape();
+  wheel.absarc(0,0,.211,0,Math.PI*2,false);
+  for(let i=0;i<7;i++){
+    const a=i*2*Math.PI/7;
+    const slot=new THREE.Path([[.184,.12],[.184,.445],[.184,.77],[.066,.60],[.066,.17]]
+      .map(([r,angle])=>new THREE.Vector2(r*Math.cos(a+angle),r*Math.sin(a+angle))));
+    slot.closePath();
+    wheel.holes.push(slot);
+  }
+  const rimGeo=new THREE.ExtrudeGeometry(wheel,{depth:.012,bevelEnabled:false,curveSegments:12});
+  rimGeo.translate(0,0,-.006).rotateY(Math.PI/2);
+  const rimMat=new THREE.MeshStandardMaterial({color:0x9aa6b5,metalness:.88,roughness:.22});
+  for(const s of [-1,1])for(const z of [-1.36,1.36]){
+    part('tire',tireGeo,tireMat,s*.738,.33,z).castShadow=true;
+    part('rim',rimGeo,rimMat,s*.854,.33,z);
+  }
+
+  const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.72,4.5),
     new THREE.MeshBasicMaterial({color:0x030912,transparent:true,opacity:.72,depthWrite:false}));
+  contact.name='contact shadow';
   contact.rotation.x=-Math.PI*.5;contact.position.y=.022;
   car.add(contact);
   // Subtle projected headlight pool on tarmac
@@ -564,9 +691,13 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   scene.add(cyanRim);
 
   // Focused chest reactor & warm sodium bounce point lights aligned to 23m avenue
-  const reactorLight = new THREE.PointLight(0x48e5ff, 16, 20, 1.5);
+  const reactorLight = new THREE.PointLight(0x48e5ff, 22, 46, 1.35);
   reactorLight.position.set(0, 19.6, 3.6);
-  scene.add(reactorLight);
+  const reactorStreetWash=new THREE.PointLight(0x48e5ff,26,34,1.45);
+  reactorStreetWash.name='reactorStreetWash';
+  reactorStreetWash.position.set(0,19.6*.28,3.6);
+  reactorStreetWash.castShadow=false;
+  scene.add(reactorLight,reactorStreetWash);
 
   const lampBounceLeft = new THREE.PointLight(0xffb45a, 34, 36, 1.5);
   lampBounceLeft.position.set(-10.2, 5.8, 12.0);
@@ -574,6 +705,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   lampBounceRight.position.set(10.2, 5.8, -6.0);
   // Cool wet-puddle bounce fill illuminating raised sole vents, piston & golden toes from below
   const soleBounceFill = new THREE.PointLight(0x8cd5f2, 24, 24, 1.35);
+  soleBounceFill.name='soleBounceFill';
   soleBounceFill.position.set(-3.4, 1.3, 8.2);
   scene.add(lampBounceLeft, lampBounceRight, soleBounceFill);
 
@@ -646,7 +778,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     opacity: 0.99,
     depthWrite: true,
   });
-  roadSurface(roadMat);
+  const roadReady=roadSurface(roadMat);
   const roadTop = new THREE.Mesh(new THREE.PlaneGeometry(140, 160), roadMat);
   roadTop.rotation.x = -Math.PI * 0.5;
   roadTop.position.y = 0.0;
@@ -686,30 +818,20 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     [18, -58, 24, 24.0, 14],
   ];
   for (const [bx, bz, bw, bh, bd] of bldgSpecs) {
-    const maps=atlases.map(atlas=>{
-      const tex={map:atlas.map.clone(),roughnessMap:atlas.roughnessMap.clone(),bumpMap:atlas.bumpMap.clone()};
-      for(const layer of Object.values(tex)){
-        layer.repeat.set(1,Math.round(bh/3.3)/8);
-        layer.offset.set((walls.length*3%8)/8,(walls.length*5%8)/8);
-      }
-      return tex;
-    });
+    const repeat=new THREE.Vector2(1,Math.round(bh/3.3)/8);
+    const offset=new THREE.Vector2((walls.length*3%8)/8,(walls.length*5%8)/8);
+    const maps=atlases.map(atlas=>wallLayers(atlas,repeat,offset));
     const wallMat = new THREE.MeshStandardMaterial({
-      map: maps[0].map,
-      emissiveMap: maps[0].map,
-      roughnessMap: maps[0].roughnessMap,
-      bumpMap: maps[0].bumpMap,
       bumpScale: 0.045,
-      emissive: new THREE.Color(0xf9e9d5),
-      emissiveIntensity: 0.26,
-      roughness: 0.84,
+      normalScale: new THREE.Vector2(.85,.85),
     });
-    walls.push({wallMat,maps});
-    const index=walls.length-1;
+    const index=walls.length;
     const box=architecture(bldgSpecs[index],index);
     const bldg=new THREE.Mesh(box,[wallMat,structure]);
     bldg.name='Rainport • '+box.userData.type+' '+index;
-    walls[index].geometry=box;
+    const wall={wallMat,maps,geometry:box};
+    setWallLighting(wall,false);
+    walls.push(wall);
     bldg.position.set(bx, bh * 0.5, bz);
     bldg.castShadow = true;
     bldg.receiveShadow = true;
@@ -726,7 +848,8 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     pier.position.set(px, 5.1, -44);
     cityGroup.add(pier);blockers.push(pier);
   }
-  streetFronts(cityGroup,bldgSpecs);
+  const wallsReady=upgradeFacades(walls);
+  const signsReady=streetFronts(cityGroup,bldgSpecs);
   shopWindows(cityGroup,bldgSpecs);
   addBlocks(cityGroup,isTouchCompact).catch(error=>console.warn("District fallback",error));
   scene.add(cityGroup);
@@ -747,16 +870,21 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   }
 
   const sedanDark = buildSedan(0x1b2634, 1);
+  sedanDark.name='sedanDark';
   sedanDark.position.set(-9.4, 0, 7.4);
   scaleGroup.add(sedanDark);
 
   const sedanSilver = buildSedan(0x4b5867, -1);
+  sedanSilver.name='sedanSilver';
   sedanSilver.position.set(9.4, 0, 24.0);
   scaleGroup.add(sedanSilver);
 
   let rainNight=true;
   const parked=[sedanDark,sedanSilver].map(car=>({
-    car,alarm:0,lamps:car.children.filter(o=>['tail','headlight'].includes(o.name))
+    car,alarm:0,lamps:['tail','headlight'].map(name=>{
+      const {color}=car.getObjectByName(name).material;
+      return {color,steady:color.clone()};
+    })
   }));
   const streetLights=scaleGroup.children.filter(o=>o.name==='lamp');
   let gust=0,gx=0,gz=0;
@@ -922,19 +1050,32 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     }
   }
 
+  let washPower=26;
+  function reactorActive(){
+    for(let o=reactorLight;o;o=o.parent)if(!o.visible)return false;
+    return true;
+  }
+  function syncWashPower(){
+    reactorStreetWash.intensity=rainNight&&reactorActive()?washPower*(detailLevel===0?.45:1):0;
+  }
   function updateAtmosphere(dt, focusPoint) {
     sky.update(dt);
     const raining = rainNight && rainGroup.visible;
     rainStrength.value = raining ? 1 : 0;
     if (raining) rainTime.value += dt;
     if (rainNight) {
-      // Keep the cyan ground bounce under the moving reactor. A landing
-      // briefly shifts it to the contact patch, respecting circuit outages.
+      const reactorOn = reactorActive();
       reactorLight.getWorldPosition(lightTarget);
+      reactorStreetWash.position.set(lightTarget.x,THREE.MathUtils.clamp(lightTarget.y*.28,2.6,6.2),lightTarget.z);
+      reactorStreetWash.color.copy(reactorLight.color);
+      washPower=THREE.MathUtils.damp(washPower,reactorOn?THREE.MathUtils.clamp(26*reactorLight.intensity/22,0,52):0,8,dt);
+      syncWashPower();
+      // The lower bounce drifts toward the impact patch on landing.
+      soleBounceFill.color.lerp(reactorLight.color,1-Math.exp(-6*dt));
       lightTarget.y = 1.35;
       impactLight *= Math.exp(-5 * dt);
       soleBounceFill.position.copy(lightTarget).lerp(impactCenter, impactLight);
-      soleBounceFill.intensity = bouncePower[2] * (raining ? 1.2 + 1.8 * impactLight : .85);
+      soleBounceFill.intensity = reactorOn ? bouncePower[2] * (raining ? 1.2 + 1.8 * impactLight : .85) : 0;
       lampBounceLeft.intensity = bouncePower[0];
       lampBounceRight.intensity = bouncePower[1];
     }
@@ -952,7 +1093,10 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     for(const p of parked){
       p.alarm=Math.max(0,p.alarm-dt);
       const blink=p.alarm&&Math.floor(p.alarm*5)%2;
-      for(const m of p.lamps){m.material.color.setHex(blink?0xff9900:m.name==='tail'?0xff3b47:0xffe4b8);m.material.color.multiplyScalar(m.name==='tail'?1.4:1.55);}
+      for(const {color,steady} of p.lamps){
+        if(blink)color.setHex(0xff9900).multiplyScalar(1.55);
+        else color.copy(steady);
+      }
     }
     if (rainGroup.visible) {
     // Center rain volume lightly around target focus so streaks fill low-angle & wide views alike
@@ -1041,6 +1185,10 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     cityGroup.getObjectByName('Rainport • shopfronts'),isTouchCompact);
   traffic.surface(wear.heightAt);pedestrians.surface(wear.heightAt);
   const sky=harbor(scene);
+  const skyReady=sky.setDay(false);
+  if(typeof window!=='undefined'){
+    window.__V72_ASSETS_PROMISE__=Promise.all([roadReady,wallsReady,signsReady,skyReady]).then(()=>undefined);
+  }
   let detailLevel=2;
   function daylight(square,on=square){
     rainNight=!on;
@@ -1048,13 +1196,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     wear.map(square);
     for(const r of stompRings){r.active=false;r.mesh.visible=false;}
     plaza.visible=square;sky.setDay(on);
-    for(const {wallMat,maps} of walls){
-      wallMat.map=wallMat.emissiveMap=maps[on?1:0].map;
-      wallMat.roughnessMap=maps[on?1:0].roughnessMap;
-      wallMat.bumpMap=maps[on?1:0].bumpMap;
-      wallMat.emissive.setHex(on?0x26384b:0xf9e9d5);
-      wallMat.roughness=on?.54:.67;
-    }
+    for(const wall of walls)setWallLighting(wall,on);
     traffic.map(square,!on);
     pedestrians.map(square);
     roadMat.emissive.setHex(on?0x303841:0);
@@ -1063,7 +1205,9 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
     }
     for(const car of [sedanDark,sedanSilver])car.getObjectByName('beam').visible=!on;
     for(const o of [cityGroup,roadTop,...curbs])o.visible=!square;
-    for(const o of [lampBounceLeft,lampBounceRight,soleBounceFill])o.visible=!on;
+    for(const o of [lampBounceLeft,lampBounceRight,soleBounceFill,reactorStreetWash])o.visible=!on;
+    soleBounceFill.intensity=on?0:bouncePower[2];
+    syncWashPower();
     hemi.color.setHex(on?0xd0edff:0x7fb4e8);
     hemi.groundColor.setHex(on?0xbdb19f:0x050910);
     hemi.intensity=on?1.75:.45;
@@ -1080,6 +1224,7 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
   }
   function setDetail(level){
     detailLevel=level;
+    syncWashPower();
     for(const {geometry:g} of walls)g.setDrawRange(0,level===0?g.userData.low:g.index.count);
     traffic.setDetail(level);
     pedestrians.setDetail(level);
@@ -1106,12 +1251,12 @@ export function buildRainyCityScene(scene, renderer, storyPool) {
         lamp.children[5].visible=rainNight&&detailLevel>0&&power>0&&!lamp.userData.storyOut;
       }
       bouncePower[index] = 65 * power;
-      [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity = bouncePower[index];
+      [lampBounceLeft,lampBounceRight,soleBounceFill][index].intensity = rainNight?bouncePower[index]:0;
     },
     scaleGroup,
     rainGroup,
     reflector,
-    reactorLight,
+    reactorLight,reactorStreetWash,soleBounceFill,
     setReflectionEnabled,
     pooled:roadMaps.pooled,triggerStompWave,
     updateAtmosphere,

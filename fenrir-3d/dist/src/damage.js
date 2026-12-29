@@ -186,7 +186,8 @@ export function damage(scene,road,square,blocks,shops,compact){
   function light(f,value){
     for(let i=8*f.index;i<8*f.index+8;i++)tint.setXYZ(i,value,value,value);
     tint.needsUpdate=true;
-    f.mesh.material[0].emissiveIntensity=.26*value;
+    const facade=f.mesh.material[0];
+    facade.emissiveIntensity=facade.userData.baseEmission*value;
   }
   function hit(p,power,yaw,scale){
     if(power<.5)return false;
@@ -263,7 +264,7 @@ export function damage(scene,road,square,blocks,shops,compact){
       light(f,.045+1.5*power);
       const facade=f.mesh.material[0];
       facade.color.setScalar(.28+.72*power);
-      facade.emissiveIntensity=1.45*power;
+      facade.emissiveIntensity=facade.userData.baseEmission*power;
     }
   },heightAt:(x,z)=>active.heightAt(x,z),map(isSquare){active=isSquare?tiles:asphalt;reset();},
     get depth(){return active.depth;},get damaged(){return fronts.filter(f=>f.stage).length;},

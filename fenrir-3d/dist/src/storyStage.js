@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {crowd} from './crowd.js';
+import {addRouteMap} from './district.js';
 import {appealPose} from './appeal.js';
 import {actView} from './actClock.js';
 import {footsteps} from './finale.js';
@@ -44,6 +45,7 @@ export function storyStage({chapter,scene,env,unit,camera,nav,state,pose,mist,qu
     const glass=prop(.05,1.82,2.88,0x7599a5);
     glass.material.transparent=true;glass.material.opacity=.27;glass.material.depthWrite=false;
     glass.position.set(-.48,1.45,0);shelter.add(glass);
+    addRouteMap(shelter);
     // A deep jamb frames the existing convenience-store frontage.
     for(const z of [set.door[1]-1.1,set.door[1]+1.1]){
       const jamb=prop(.92,2.9,.24,0x222c38);
