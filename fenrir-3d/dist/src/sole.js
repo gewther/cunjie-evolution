@@ -7,11 +7,11 @@ export function soleSuspension(hardware,unit,heightAt){
   const rubber=0x253340, steel=0x74818b, grip=0x49545e, brass=0xe39a43;
   for(const [side,sign] of [['L',1],['R',-1]]){
     const point=(x,y,z)=>new T.Vector3(sign*(4.3+.97014*x+.24254*z),y,-1.15+.97014*z-.24254*x);
-    function joint(name,parent,x,z){
+    function joint(name,parent,x,z,toeSign=0){
       const bone=new T.Bone();
       bone.name=name+side;
       hardware.getObjectByName(parent+side).add(bone);
-      pads.push({bone,center:point(x,0,z)});
+      pads.push({bone,center:point(x,0,z),sideSign:sign,isToe:name.includes('Toe'),toeSign});
     }
     // A closed, chamfered extrusion. Reuse the indexed rim for the bevel.
     function block(x,z,w,d,bottom,top,tint,sweep=0,taper=0){
@@ -57,8 +57,8 @@ export function soleSuspension(hardware,unit,heightAt){
     }
     block(.12,2.56,.65,.89,.21,.56,rubber);
     for(let i=-1;i<=1;i++)block(.12,2.56+.19*i,.43,.094,.16,.24,steel);
-    for(const [name,x,z] of [['Inner',-.61,4.04],['Center',.26,4.15],['Outer',1.26,3.95]]){
-      joint(name+'ToePad','Claw',x,z);
+    for(const [name,x,z,toeSign] of [['Inner',-.61,4.04,-1],['Center',.26,4.15,0],['Outer',1.26,3.95,1]]){
+      joint(name+'ToePad','Claw',x,z,toeSign);
       const middle=name==='Center';
       const w=middle?.49:.42;
       shoe(x,z,w,middle?1.11:.98,4,name==='Inner'?-.13:.13,.42,.23);
@@ -78,15 +78,43 @@ export function soleSuspension(hardware,unit,heightAt){
   tread.name='SoleTreads';tread.frustumCulled=false;tread.receiveShadow=true;
   tread.bind(new T.Skeleton(pads.map(p=>p.bone),pads.map(()=>new T.Matrix4())),new T.Matrix4());
   hardware.add(tread);
-  const sample=new T.Vector3();
+  const sample=new T.Vector3(),fwd=new T.Vector3(),lat=new T.Vector3();
   return ()=>{
-    for(const {bone,center} of pads){
+    const s=Math.max(.01,unit.scale.x);
+    for(const {bone,center,sideSign,isToe,toeSign} of pads){
       const frame=bone.parent.matrixWorld;
       sample.copy(center).applyMatrix4(frame);
       // Slide along the local strut. Ignore steeply raised/inverted soles.
       const up=frame.elements[5];
-      const gap=sample.y-heightAt(sample.x,sample.z);
-      bone.position.y=up>.45*unit.scale.x?T.MathUtils.clamp(.045-gap/up,0,.105):0;
+      const ground=heightAt(sample.x,sample.z);
+      const gap=sample.y-ground;
+      const upright=up>.45*s;
+      bone.position.y=upright?T.MathUtils.clamp(.045-gap/up,0,.105):0;
+      // V71 independent pad terrain conformance & load-bearing toe claw response.
+      if(upright&&gap<.16*s){
+        const load=T.MathUtils.clamp((.14*s-gap)/(.16*s),0,1);
+        const span=.52*s;
+        fwd.set(frame.elements[8],0,frame.elements[10]).normalize();
+        lat.set(frame.elements[0],0,frame.elements[2]).normalize();
+        const hF=heightAt(sample.x+fwd.x*span,sample.z+fwd.z*span);
+        const hB=heightAt(sample.x-fwd.x*span,sample.z-fwd.z*span);
+        const hR=heightAt(sample.x+lat.x*span,sample.z+lat.z*span);
+        const hL=heightAt(sample.x-lat.x*span,sample.z-lat.z*span);
+        const slopePitch=T.MathUtils.clamp(Math.atan2(hB-hF,2*span),-.14,.14)*load;
+        const slopeRoll=T.MathUtils.clamp(Math.atan2(hR-hL,2*span),-.12,.12)*load;
+        // Grounded toe claws splay subtly outward and flatten under chassis weight.
+        bone.rotation.x=slopePitch-(isToe?.038*load:0);
+        bone.rotation.y=isToe?sideSign*toeSign*.075*load:0;
+        bone.rotation.z=slopeRoll;
+      }else if(isToe&&upright){
+        // Airborne claws curl subtly downward in poise before touchdown.
+        const air=T.MathUtils.clamp((gap-.25*s)/(1.6*s),0,1);
+        bone.rotation.x=.075*air;
+        bone.rotation.y=-sideSign*toeSign*.035*air;
+        bone.rotation.z=0;
+      }else{
+        bone.rotation.set(0,0,0);
+      }
       bone.updateMatrixWorld(true);
     }
   };

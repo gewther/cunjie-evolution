@@ -14,6 +14,7 @@ import {stampControls} from './stamps.js';
 import {courier} from './courier.js';
 import {episode} from './episode.js';
 import {storyActs,addStoryEntries} from './storyActs.js';
+import {cinemaDirector,addCinemaEntry} from './director.js';
 import {storyLocation} from './storyStage.js';
 import {readComplicity} from './complicity.js';
 import {face,stops} from './nightShift.js';
@@ -39,11 +40,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { buildRainyCityScene } from './environment.js';
 
 const chapter=new URLSearchParams(location.search).get('story');
+const cgMode=new URLSearchParams(location.search).get('cg')==='lastbus';
+const cgExport=cgMode&&new URLSearchParams(location.search).get('export')==='1';
 const dark=chapter==='blackout';
 const interactiveAct=chapter==='promise'||chapter==='verdict';
-const shortStory=dark||chapter==='lights'||interactiveAct;
-const complicity=readComplicity();
+const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
+addCinemaEntry(document.getElementById('panel'));
 let story=null,escape=null;
 const escaping=chapter==='escape';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
@@ -58,15 +61,15 @@ const CAMERA_PRESETS = {
     label: '30m 全景',
   },
   eye: {
-    pos: new THREE.Vector3(-10.6, 1.70, 27.4),
-    target: new THREE.Vector3(-0.2, 13.4, 0.2),
-    fov: 58,
+    pos: new THREE.Vector3(-11.2, 1.70, 29.4),
+    target: new THREE.Vector3(-0.2, 12.2, 0.2),
+    fov: 57,
     label: '1.7m 人眼仰视',
   },
   low: {
-    pos: new THREE.Vector3(-7.0, 0.30, 27.6),
-    target: new THREE.Vector3(-0.8, 10.6, 0.4),
-    fov: 64,
+    pos: new THREE.Vector3(-7.4, 0.30, 29.0),
+    target: new THREE.Vector3(-0.6, 10.2, 0.4),
+    fov: 63,
     label: '0.3m 贴地机位',
   },
   sole: {
@@ -330,6 +333,10 @@ marks.onclick=()=>{
   try{localStorage.setItem('fenrir.marks',markMode);}catch{}
 };
 document.getElementById('views').addEventListener('click',showStats);
+document.addEventListener('pointerup',e=>{
+  const btn=e.target?.closest?.('button');
+  if(btn&&!btn.closest('#actHUD'))setTimeout(()=>btn.blur(),0);
+});
 showStats();
 const fx=scuffs(scene,env.wear.heightAt);
 const mist=plumes(scene,mobile);
@@ -387,12 +394,13 @@ function impact(foot,power,event){
   if(!pair)radio.step(power,env.pedestrians.near(point.x,point.z,17*size.scale),hits);
   const spatial=listener(camera,point);
   state.shakeAge=0;
-  const recoil=Math.min(.43,power*.46*spatial.vibration*Math.sqrt(size.height/30));
+  // V71 weight reads through chassis settle, sole contact & spray, not violent camera jitter.
+  const recoil=Math.min(.30,power*.32*spatial.vibration*Math.sqrt(size.height/30));
   state.shakePower=event==='leap'?Math.max(state.shakePower,recoil):recoil;
   if(!pair)sound(spatial,power,{wet,broken,hits,plaza:state.plaza,landing:event==='leap'||event==='rage'&&power>1.2});
   if(event==='brake')mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
   const spray=wet&&env.pooled(point.x,point.z);
-  if(power>=.5||spray)mist.emit(point,yaw,length,power,wet,quality.level,state.plaza);
+  if(power>=.5||spray||(wet&&power>=.14))mist.emit(point,yaw,length,Math.max(power,.26),wet,quality.level,state.plaza);
   if(power>=.5)fx.hit(point,power*length,wet,splash);
   return {hits};
 }
@@ -784,7 +792,8 @@ function setMap(map){
 }
 let map='avenue';
 try{map=localStorage.getItem('fenrir.map');}catch{}
-setMap(escaping||interactiveAct?'night':initialMap(shortStory,query.get('map'),map));
+setMap(escaping||interactiveAct||cgMode?'night':initialMap(shortStory,query.get('map'),map));
+if(interactiveAct||cgMode)env.setStoryStageClear(true);
 place.onchange=()=>{
   radio.resetMood();
   setMap(place.value);
@@ -855,9 +864,15 @@ function beginOpening(){
 // The courier is optional for loading the city. Keep eye-level controls
 // available even if its separate asset fails to decode.
 const directHero=new URLSearchParams(location.search).get('view')==='hero';
-let fallen=null;
+let fallen=null,cgCourier=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-if(hero||escaping)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+if(hero||escaping||cgMode)gltfLoader.loadAsync('./assets/courier07.glb').then(gltf=>{
+  if(cgMode){
+    cgCourier=gltf.scene;
+    cgCourier.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=true;}});
+    story?.setCourier?.(cgCourier);
+    return;
+  }
   fallen=new THREE.Group();
   const suit=hero?cloneRig(gltf.scene):gltf.scene;
   suit.position.y=-.935;
@@ -982,8 +997,26 @@ gltfLoader.load(
         if(!state.under)location.reload();
         else state.under.transition={origin,rotation};
       });
+    }else if(cgMode){
+      crowd.peace=true;radio.peace(true);
+      env.setStoryStageClear(true);
+      if(cgExport){
+        renderer.setDrawingBufferSize(innerWidth,innerHeight,1);
+        env.setDetail(2);
+        env.setReflectionEnabled(true);
+      }
+      story=cinemaDirector({scene,env,unit,camera,controls,state,sound,voice,mist,quality,
+        pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
+        rehome:()=>motion.cancel(true),
+        courierModel:cgCourier,exportMode:cgExport});
+      if(cgExport){
+        renderer.setAnimationLoop(null);
+        renderTick(0);
+        window.__CG_READY__=true;
+      }
     }else if(interactiveAct){
       crowd.peace=true;radio.peace(true);
+      env.setStoryStageClear(true);
       story=storyActs({chapter,scene,env,unit,camera,nav,state,sound,voice,canvas,mist,quality,
         pose:(side,point,lift)=>motion.storyFoot(side,point,lift),
         reduce:()=>query.has('reduced')||reducedMotion.matches});
@@ -1153,16 +1186,17 @@ const menuPanel=document.getElementById('panel');
 const drawActor=actorView(renderer,shell);
 const sheetFrame=sheetFrameGate();
 let hudTime=1,lastBusy=false;
-renderer.setAnimationLoop(() => {
-  if(document.hidden)return;
-  timer.update();
-  if(photos.reviewing)return;
-  const raw=timer.getDelta();
+function renderTick(forcedDt=null){
+  const exportTick=forcedDt!==null;
+  if(!exportTick&&document.hidden)return;
+  if(!exportTick)timer.update();
+  if(!exportTick&&photos.reviewing)return;
+  const raw=exportTick?forcedDt:timer.getDelta();
   if(state.under?.dead)return;
-  if(drawActor(Math.min(raw,.1)))return;
+  if(!exportTick&&drawActor(Math.min(raw,.1)))return;
   const locked=!!escape?.run.locked;
-  if(!sheetFrame(locked,raw))return;
-  quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
+  if(!exportTick&&!sheetFrame(locked,raw))return;
+  if(!exportTick)quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
   const dt = locked?0:Math.min(Math.max(raw, 0), 0.1);
   if(opening){
     if(opening(dt)){
@@ -1170,7 +1204,8 @@ renderer.setAnimationLoop(() => {
       env.reactorLight.intensity=armor.update(dt,wet,false,0,state.night);
       if(unit.position.y<1){
         ankles.forEach((foot,i)=>foot.getWorldPosition(footPoints[i]));
-        contacts(ankles,footPoints,size,!state.night);
+        if(tailTip)tailTip.getWorldPosition(tailPoint);
+        contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
       }
       // Keep traffic and bystanders moving without treating the drop as AI input.
       env.traffic.update(dt,crowd.people,[],null,size.scale);
@@ -1211,7 +1246,7 @@ renderer.setAnimationLoop(() => {
   }
 
   story?.advance(state.paused?0:dt);
-  if (!nav.update(dt,brain?.calling||motion?.responding)) controls.update();
+  if (!cgMode && !nav.update(dt,brain?.calling||motion?.responding)) controls.update();
   story?.inspect?.(dt);
   escape?.tick(dt);
   if (camera.position.y < 0.22) camera.position.y = 0.22;
@@ -1405,7 +1440,9 @@ renderer.setAnimationLoop(() => {
     env.reactorLight.color.lerp(moodLight[radio.mood],.92);
     if(radio.mood==='暴怒')env.reactorLight.intensity*=1.6;
   }
-  contacts(ankles,footPoints,size,!state.night);
+  if(tailTip)tailTip.getWorldPosition(tailPoint);
+  if(unit.visible)contacts(ankles,footPoints,size,!state.night,tailTip?tailPoint:null);
+  else contacts([],[],size,!state.night,null);
   // Sample the planted sole between impacts, without replaying step effects.
   if(!state.paused&&!state.scrubbing&&motion?.running){
     supportTime+=dt*state.speed;
@@ -1421,8 +1458,8 @@ renderer.setAnimationLoop(() => {
   else{
     const flow=state.plaza?null:env.traffic.flow;
     env.traffic.update(dt*state.speed,crowd.people,footPoints,hero?.position??(nav.pedestrian?camera.position:null),size.scale);
-    if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,complicity);
-    const pleading=crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
+    if(!shortStory&&!escaping)crowd.courierApproach(nav.pedestrian?(hero?.position??camera.position):null,readComplicity());
+    const pleading=(interactiveAct||cgMode)?false:crowd.update(dt*state.speed,unit.position,footPoints,size.scale,flow,env.rainGroup.visible,camera,env.reflector.visible);
     if(pleading&&!state.under?.fatal)radio.appeal();
     if(!state.under?.fatal&&!escaping&&!story&&refresh&&flow&&nav.pedestrian&&menuPanel.hidden){
       radio.remember();
@@ -1466,13 +1503,20 @@ renderer.setAnimationLoop(() => {
     if(telemetryEl.textContent!==label)telemetryEl.textContent=label;
   }
 
-  if(!state.plaza)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
-  updateLinkage?.(camera,quality.level,!!legCamera||soleCamera);
+  if(!state.plaza&&!cgMode)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
+  updateLinkage?.(camera,unit.visible?quality.level:0,unit.visible&&(!!legCamera||soleCamera||cgMode));
   story?.render(effectDt);
+  if(exportTick)renderer.shadowMap.needsUpdate=true;
   renderer.render(scene, camera);
   story?.capture?.();
   if(photos.pending)photos.capture(motion?.photoPose,brain);
-});
+}
+if(!cgExport)renderer.setAnimationLoop(() => renderTick(null));
+window.__CG_RENDER_FRAME__=(dt=1/60)=>{
+  if(dt>0)story?.api?.step(dt);
+  renderTick(dt);
+  return {time:story?.api?.time??0,shot:story?.api?.shot?.id??''};
+};
 
 // Expose verification hooks cleanly for debugging & automated checks
 Object.assign(window, {
