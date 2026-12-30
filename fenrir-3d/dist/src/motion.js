@@ -1,5 +1,6 @@
 import {palmY,palmDepth} from './handRig.js';
 import {pickupPose} from './pickupPlayer.js';
+import {poseHazard} from './fatalities.js';
 import {pressure,pressurePose} from './pressure.js';
 import {footprint,clearance} from './footprint.js';
 import {secondary} from './secondary.js';
@@ -1101,6 +1102,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    const hazard=input.brain?.contact?.hazard;
+    if(hazard){
+      if(phase||queued.length||effort)api.cancel();
+      for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
+      posed=true;
+      poseHazard(hazard,root,{pelvis,spine,head,tails,legs});
+      return;
+    }
     const player=input.brain?.contact?.pickup;
     if(player){
       if(phase||queued.length||effort)api.cancel();

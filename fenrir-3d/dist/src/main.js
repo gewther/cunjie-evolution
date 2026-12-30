@@ -1,5 +1,5 @@
 import {pressureInput} from './pressure.js';
-import {embodiment,pickupCamera} from './embodiment.js';
+import {embodiment,pickupCamera,hazardCamera} from './embodiment.js';
 import {handRig} from './handRig.js';
 import {pickupPose} from './pickupPlayer.js';
 import {helmet} from './immersion.js';
@@ -54,7 +54,7 @@ const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
 addCinemaEntry(document.getElementById('panel'));
-let story=null,escape=null,hands,bodyView,carryCamera;
+let story=null,escape=null,hands,bodyView,carryCamera,hazardCam;
 const escaping=chapter==='escape'||chapter==='contact';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
@@ -1033,16 +1033,22 @@ gltfLoader.load(
       bodyView=embodiment(camera,scene,(cue,power)=>sound(headset,power,
         cue==='impact'?{wet:true,broken:true}:{cue,wet:true}),document.getElementById('visor'));
       carryCamera=pickupCamera(unit,hands);
+      hazardCam=hazardCamera(unit,scene,document.getElementById('visor'),
+        (cue,power)=>sound(headset,power,{cue,wet:true}));
       // Reuse the hardware layer excluded from the planar reflection.
-      for(const part of [hands.hands.L,hands.hands.R,bodyView.arms,bodyView.legs])part.mesh.layers.set(29);
-      window.__V75_DEBUG__={setState(name){
-        if(!escape.snapshot(name))return false;
-        unit.position.set(0,0,-10);unit.rotation.set(0,0,0);
-        motion.cancel(true);rig.restore();mixer.setTime(0);
-        state.shakePower=0;state.shakeOffset.setScalar(0);
-        if(fallen)fallen.visible=false;
-        renderTick(0);return true;
-      }};
+      for(const part of [hands.hands.L,hands.hands.R,bodyView.arms,bodyView.legs,hazardCam.car])part.mesh.layers.set(29);
+      window.__V75_DEBUG__={
+        setState(name){
+          if(!escape.snapshot(name))return false;
+          unit.position.set(0,0,-10);unit.rotation.set(0,0,0);
+          motion.cancel(true);rig.restore();mixer.setTime(0);
+          state.shakePower=0;state.shakeOffset.setScalar(0);
+          if(fallen)fallen.visible=false;
+          renderTick(0);return true;
+        },
+        openArchive(){escape.ui.archive.show();return true;},
+        closeArchive(){escape.ui.archive.close();return true;}
+      };
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1572,10 +1578,11 @@ function renderTick(forcedDt=null){
     }else escape.ui.render(camera,canvas,dt);
     unit.updateMatrixWorld(true);
     carryCamera(camera,run,canvas,reduced);
+    hazardCam?.render(camera,run,canvas,reduced,dt);
     bodyView.update(dt,run,reduced,!!run.snapshot);
     camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
-    if(run.contact.pickup?.temper==='bold'&&!reduced)
-      env.reactorLight.intensity*=1.4+.5*Math.sin(run.contact.pickup.time*12);
+    if((run.contact.pickup?.temper==='bold'||run.contact.hazard?.kind==='reactor')&&!reduced)
+      env.reactorLight.intensity*=run.contact.hazard?.kind==='reactor'?2.6:1.4+.5*Math.sin(run.contact.pickup.time*12);
     sound(headset,1,{streetMask:run.locked||run.contact.ending&&run.contact.post<.8?0:1,roof:h.inside?1:0});
     if(h.inside&&!h.attack.hiss){
       sound(headset,1,{cue:'pressure'});h.attack.hiss=true;
@@ -1600,7 +1607,8 @@ function renderTick(forcedDt=null){
 
   if(!state.plaza&&!cgMode)env.sightline(camera.position,controls.target,!nav.pedestrian,camera.aspect<1?.28:.12);
   updateLinkage?.(camera,unit.visible?quality.level:0,unit.visible&&(!!legCamera||soleCamera||cgMode));
-  hardware?.update(camera,quality.level,effectDt,env.reactorLight.color,sunKit?.strength,radio.mood,state.night,motion?.running,motion?.braking);
+  const hardwareMood=escape?.run.contact.hazard?.kind==='reactor'?'暴怒':radio.mood;
+  hardware?.update(camera,quality.level,effectDt,env.reactorLight.color,sunKit?.strength,hardwareMood,state.night,motion?.running,motion?.braking);
   story?.render(effectDt);
   if(exportTick)renderer.shadowMap.needsUpdate=true;
   postFX.render(scene,camera,{reducedEffects:escaping&&(reducedMotion.matches||query.has('reduced'))});

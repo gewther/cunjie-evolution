@@ -1,6 +1,7 @@
 import {clearance} from './footprint.js';
 import {BANK,createLinePicker} from './dialogueBank.js';
 import {advancePickup,beginPickup,deathArchive} from './pickupPlayer.js';
+import {advanceHazard,beginHazard,HAZARD_KINDS,nearestCar} from './fatalities.js';
 import {styles} from './pursuit.js';
 
 // State is local to one run. No persistent affinity or random death rolls.
@@ -11,6 +12,12 @@ export const endings={
   drop:['掌沿之外','格维，抓住！','高度表最后一次回传，距湿柏油二十四厘米。'],
   crush:['掌中静默','压力超限！','最后一段录音里，只有液压加压与雨滴声。'],
   devour:['狼颚之下','热源逼近！','通信终结前 0.3 秒，拾音器录到一段极近的炉芯嗡鸣。'],
+  tail:['尾刃横扫','侧方来袭！','巷侧防撞墙留下一道三米长的湿滑刮痕，信标碎裂。'],
+  kick:['足尖抛掷','别停在正前方！','加速度计录下 9.6 米抛物线最高点，落地后信号中断。'],
+  car:['街车倾覆','远离路边车辆！','双闪警报持续了六秒，车底定位器未能再次回传。'],
+  reactor:['炉芯过载','胸甲辐射超限！','光学传感器出现瞬时白曝，护目镜遥测温度突破上限。'],
+  drag:['湿街拖行','抓不住路面了！','湿柏油路面上留下一道十一米长的鞋底擦痕与耳麦残片。'],
+  betray:['失约回头','不要回头！','录音只剩下他轻叫的一声「格维」，随后频道陷入雨声。'],
   signal:['最后的信号','格维，收到请回答。','调度台连续呼叫三次，信使 07 没有应答。'],
   back:['没有回头','别跑。你身后没有路了。','路口只录到了最后一串脚步声。'],
   wall:['死角','靠墙！找另一边的出口！','巷口的灯还亮着，定位停在防撞墙前。'],
@@ -37,14 +44,42 @@ export function contact(run,free=false,random=Math.random){
     look:0,truce:0,stand:0,listenDelay:0,reply:'',line:0,speaker:'fenrir',mood:'',
     hintText:'',hintTime:0,queued:null,gesture:null,refused:false,exhausted:0,
     fall:0,post:0,ending:null,view:'street',signal:false,corner:false,
-    actionId:0,actionTime:0,pickup:null,cool:0,stumble:0,
+    actionId:0,actionTime:0,pickup:null,hazard:null,cool:0,stumble:0,
+    betrayWindow:0,betrayGaze:0,betrayArmed:false,onArchiveChange:null,
     die(type){
       this.death=type;deathArchive(type);
+      this.onArchiveChange?.();
       this.ending=type==='stomp'?endingFor(run,this):type;
       this.lastWords=type==='stomp'&&h.attack?.gazeTemper?(BANK.gaze_after[h.attack.gazeTemper]?.[0]??null):null;
       this.lastSpeaker=this.lastWords?'fenrir':null;
       this.post=0;this.gesture=null;this.line=0;this.hintTime=0;this.queued=null;
+      this.pickup=null;this.hazard=null;this.betrayWindow=0;
       h.caught=false;h.inside=false;h.roof=Infinity;run.sprint=false;
+    },
+    rehearse(kind,pos,yaw){
+      if(run.locked||this.ending)return false;
+      if(HAZARD_KINDS.includes(kind)){
+        beginHazard(run,kind,pos,yaw,{instant:true,rehearsal:true});
+        return true;
+      }
+      if(['drop','crush','devour'].includes(kind)){
+        const p=beginPickup(run,pos,yaw);
+        p.stage=kind;p.time=0;
+        const style=p.temper,mood=temperMood(style);
+        const fen=picker.pick(`death_${kind}_fenrir`,style),gevi=picker.pick(`death_${kind}_gevi`);
+        this.exchange(
+          {speaker:'fenrir',text:fen,seconds:1.5,mood},
+          {speaker:'gevi',text:gevi,seconds:1.2,mood:'urgent'},
+          kind==='devour'?1.3:kind==='crush'?1.0:.85
+        );
+        return true;
+      }
+      if(kind==='stomp'){
+        this.engaged=true;this.truce=0;this.pickup=null;this.hazard=null;
+        this.say(picker.pick('challenge_reply',temper()),2.2,'fenrir',temperMood(temper()));
+        return true;
+      }
+      return false;
     },
     say(text,seconds=3,speaker='fenrir',mood=''){
       if(!text)return;
@@ -77,7 +112,7 @@ export function contact(run,free=false,random=Math.random){
       }
     },
     talk(action){
-      if(run.locked||this.ending||h.caught||this.pickup)return;
+      if(run.locked||this.ending||h.caught||this.pickup||this.hazard)return;
       const attack=h.attack&&!h.attack.hit?h.attack:null;
       const style=temper(),mood=temperMood(style);
       if(['radio','wave','call','yield','pickup'].includes(action)){
@@ -159,6 +194,7 @@ export function contact(run,free=false,random=Math.random){
           if(accept){
             const grace=styles[style]?.grace??7;
             this.passes++;this.truce=mercy?grace:Math.min(5,grace);this.refused=false;
+            this.betrayArmed=true;this.betrayWindow=0;this.betrayGaze=0;
             if(attack)attack.retract=true;
             this.exchange(
               {speaker:'gevi',text:geviText,seconds:1.2,mood:mercy?'urgent':''},
@@ -192,10 +228,37 @@ export function contact(run,free=false,random=Math.random){
       if(run.energy<.06)this.exhausted=2;
       if(this.ending){this.post+=dt;return;}
       if(h.caught)return this.die('stomp');
+      if(this.hazard)return advanceHazard(run,dt);
       if(this.pickup)return advancePickup(run,dt);
       this.stepDialogue(dt);
+      // Betrayal trap: during mercy truce, Fenrir calls Gevi's name from behind.
+      // Looking back at him breaks the promise and triggers the 'betray' fatality.
+      if(this.truce>0&&this.betrayArmed&&this.range<20&&this.truce<3.6&&!this.betrayWindow){
+        this.betrayArmed=false;this.betrayWindow=3.2;this.betrayGaze=0;
+        this.say(picker.pick('betray_call',temper()),2.2,'fenrir','冷酷');
+        this.hint('别回头！继续往前走！',2.4);
+      }
+      if(this.betrayWindow>0){
+        this.betrayWindow=Math.max(0,this.betrayWindow-dt);
+        const lookBack=Math.cos((run.yaw??0)-(this.bearing+Math.PI));
+        if(lookBack>.84&&this.range<20){
+          this.betrayGaze+=dt;
+          if(this.betrayGaze>=.45){
+            beginHazard(run,'betray',pos,yaw,{instant:true});
+            return;
+          }
+        }else this.betrayGaze=Math.max(0,this.betrayGaze-dt*2);
+      }
       if(this.approach&&this.range<=14.5){this.engaged=false;this.approach=this.summon=0;}
       if(!h.attack&&!run.cover){
+        const front=((run.player.x-pos.x)*Math.sin(yaw)+(run.player.z-pos.z)*Math.cos(yaw))/Math.max(.01,this.range);
+        if(this.engaged&&!this.truce&&!this.cool){
+          if(front<-.35&&this.range<11){beginHazard(run,'tail',pos,yaw);return;}
+          const fleeing=run.running&&Math.cos((run.yaw??0)-this.bearing)<-.3;
+          if(front>.4&&this.range>=4.8&&this.range<=9.8&&fleeing&&(h.temper==='bold'||this.taunts>0)){
+            beginHazard(run,'kick',pos,yaw);return;
+          }
+        }
         const close=this.free&&(this.request||this.curious)&&this.range<=15;
         const interested=this.interest||this.corner||run.energy<.2;
         const hunt=!this.free&&this.range<=12.5&&interested&&!this.truce&&!this.cool&&
@@ -204,6 +267,15 @@ export function contact(run,free=false,random=Math.random){
         if(close||hunt){beginPickup(run,pos,yaw);return;}
       }
       const a=h.attack;
+      if(a&&!a.hit&&!a.retract&&!run.cover&&!this.free){
+        const near=nearestCar(run.player);
+        if(near.dist<2.65&&a.remaining<1.25&&a.remaining>.35){
+          beginHazard(run,'car',pos,yaw,{carPos:near.car});return;
+        }
+        if(this.down&&run.energy<.16&&a.remaining<1.6&&a.remaining>.4&&(a.temper==='wry'||a.temper==='calm')){
+          beginHazard(run,'drag',pos,yaw);return;
+        }
+      }
       if(a&&a!==this.last){
         this.last=a;this.signal=false;this.refused=false;
         const st=a.temper||h.temper||'calm';
@@ -266,9 +338,10 @@ export function mobileControls(run){
     sensitivity:1,auto:true,track:false,snap:0,side:0,burst:0,cool:0,
     reset(){this.side=this.burst=this.snap=0;this.track=false;},
     dodge(sign){
-      const p=run.contact?.pickup;
+      const p=run.contact?.pickup,hz=run.contact?.hazard;
+      if(hz&&hz.stage==='impact')return false;
       if(p&&p.stage!=='stoop'&&p.stage!=='miss'&&p.stage!=='withdraw')return false;
-      if(run.locked||run.hunt.caught||run.contact?.ending||this.cool>0||run.energy<.24&&p?.stage!=='stoop')return false;
+      if(run.locked||run.hunt.caught||run.contact?.ending||this.cool>0||run.energy<.24&&p?.stage!=='stoop'&&hz?.stage!=='windup')return false;
       this.side=sign;this.burst=burstTime;this.cool=1.25;run.energy=Math.max(0,run.energy-.24);
       return true;
     },
