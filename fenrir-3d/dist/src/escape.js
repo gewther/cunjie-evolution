@@ -173,7 +173,7 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     if(c.ending){if(pointer!==undefined)release();return;}
     if(c.pickup){
       const p=c.pickup,hold=p.stage==='hold';
-      const metric=p.temper==='bold'?'压力 '+Math.round(p.pressure*100)+'%':p.temper==='wry'?'平衡 '+Math.round(p.balance*100)+'%':'身份确认 '+p.gazes+' / 2';
+      const metric=p.temper==='bold'?'压力 '+Math.round(p.pressure*100)+'%':p.temper==='wry'?'平衡 '+Math.round(p.balance*100)+'%':'回应 '+p.gazes+' / 2';
       aim.textContent=hold?'23 m　'+metric:p.stage==='stoop'?'掌影 · 闪避':'信使 07';
       status.textContent=hold?(p.loose?'松劲 · 现在挣扎！':(holdTime[p.temper]-p.time).toFixed(1)+' s'):
         p.stage==='stoop'?p.remaining.toFixed(1)+' s':'';

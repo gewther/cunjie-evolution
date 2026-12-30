@@ -1,4 +1,5 @@
 import {respond} from './pickupPlayer.js';
+import {FEED_LINES,SPEAKERS} from './dialogueBank.js';
 import {phoneControls} from './phone.js';
 import {endings,dodgeSide} from './contact.js';
 
@@ -25,16 +26,7 @@ function preferences(el,touch){
   apply();
 }
 
-const lines={
-  drop:['高度骤降，接通街面拾音。','格维！能听见吗？'],
-  crush:['掌内压力超出量程。','锁销落下了。切到街面。'],
-  devour:['散热口出现第二个热源。','下颚关闭。信标丢失。'],
-  signal:['信使 07，请保持通话。','格维？格维！'],
-  wall:['拐角的摄像头还能看见他。','调度台，巷口没有第二个出口。'],
-  back:['07，转身！看你的身后！','画面停了。切到街口。'],
-  power:['备用电源只够发一次信号。','遥测中断。正在搜索信标。'],
-  plea:['他停了一下。','刚才那句话，录下来了吗？']
-};
+// Post-contact monitoring feed lines are authored in dialogueBank.js (FEED_LINES).
 
 // Place the XM-048 optical sensor clear of the visor, shoulders and chest
 // reactor, angled down the avenue so the fallen courier and wet street fill
@@ -117,7 +109,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       const dx=e.clientX-swipe.x;swipe=undefined;
       if(type!=='pointerup')return;
       const sign=Math.abs(dx)>12?Math.sign(dx):dodgeSide(run,nav.clear);
-      if(!t.dodge(sign))c.say(t.cool?'先站稳，再闪避。':'耐力不足。',.8);
+      if(!t.dodge(sign))c.hint(t.cool?'先站稳，再闪避。':'耐力不足。',.9);
     });
   }
   for(const type of ['resize','orientationchange','pagehide'])window.addEventListener(type,reset);
@@ -157,11 +149,15 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     const phase=c.post<1?0:c.post<3?1:c.post<5?2:3;
     if(phase!==lastBeat){
       lastBeat=phase;
-      const line=phase===2&&c.lastWords?c.lastWords:lines[c.ending][phase-1];
+      const entry=FEED_LINES[c.ending]?.[phase-1]||['dispatch',''];
+      const useLast=phase===2&&c.lastWords;
+      const speaker=useLast?(c.lastSpeaker||'fenrir'):entry[0];
+      const line=useLast?c.lastWords:entry[1];
+      const tag=SPEAKERS[speaker]?SPEAKERS[speaker]+' · ':'';
       el('feedText').textContent=phase===0?'信使 07 · 生命信号中断':
-        phase===3?note+(c.signal?'  求救坐标已送达。':''):line;
+        phase===3?note+(c.signal?'  求救坐标已送达。':''):tag+line;
       if(phase===1)sound(ear,.55,{cue:'signal'});
-      if(phase===1||phase===2)options.voice?.speak(line,true);
+      if(phase===1||phase===2)options.voice?.speak(line,speaker);
       if(c.ending==='power'&&phase===1)sound(ear,.42,{ferry:'radio'});
       if(phase===2&&c.signal)sound(ear,.4,{cue:'lock'});
     }
@@ -200,14 +196,23 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     slip.classList.toggle('spent',t.cool>0||run.energy<.24&&p?.stage!=='stoop');
     if(c.sequence&&c.sequence!==spoken){
       spoken=c.sequence;
-      sound(ear,.35,{cue:c.signal?'signal':'lock'});
-      options.voice?.speak(c.reply);
+      if(c.speaker==='dispatch')sound(ear,.36,{cue:'signal'});
+      else if(c.speaker==='fenrir')sound(ear,.22,{cue:'lock'});
+      if(c.speaker!=='hint')options.voice?.speak(c.reply,c.speaker,c.mood);
     }
-    const hint=hold?(p.loose?'松劲！现在可以挣脱。':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
-    const hide=!tray.hidden||(!c.line&&!hint);
+    const fallbackHint=hold?(p.loose?'松劲！现在挣脱！':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
+    const hasLine=c.line>0&&!!c.reply;
+    const hintText=c.hintTime>0?c.hintText:fallbackHint;
+    const hide=!tray.hidden||(!hasLine&&!hintText);
     if(reply.hidden!==hide)reply.hidden=hide;
-    const message=c.line?c.reply:hint;
-    if(!reply.hidden&&reply.textContent!==message)reply.textContent=message;
+    if(!reply.hidden){
+      const sp=hasLine?(c.speaker||'fenrir'):'hint';
+      const label=SPEAKERS[sp];
+      const text=hasLine?c.reply:hintText;
+      const rendered=label?`${label} · ${text}`:text;
+      if(reply.dataset.speaker!==sp)reply.dataset.speaker=sp;
+      if(reply.textContent!==rendered)reply.textContent=rendered;
+    }
   }
 
   function render(camera,canvas,dt){

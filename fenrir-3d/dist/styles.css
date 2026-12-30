@@ -1044,4 +1044,8 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
  radial-gradient(ellipse 13px 19px at 6% 49%,#122c424c 45%,#b9e8f878 70%,transparent 85%) no-repeat;
  mask-image:radial-gradient(ellipse,transparent 24%,black 72%)}
 #escapeHUD.snapshot>:not(#visor),.escaping:has(#escapeHUD.snapshot) #stick{display:none!important}
+#runReply[data-speaker="fenrir"]{color:#cdfbff;border-color:#5fe3f566;background:#061826f2}
+#runReply[data-speaker="gevi"]{color:#fff0dc;border-color:#f2b47c77;background:#1f1610ee}
+#runReply[data-speaker="dispatch"]{color:#b8f5dc;border-color:#5ad4a466;background:#071d1bee;font-family:ui-monospace,Consolas,system-ui}
+#runReply[data-speaker="hint"]{color:#9fc5d6;border-color:#7aa6b833;background:#06121bcc;font-weight:500;font-size:12.5px}
 @media(prefers-reduced-motion:reduce){#visor::before,#visor svg{filter:opacity(.46)}}
