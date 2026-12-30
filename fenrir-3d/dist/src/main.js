@@ -1,5 +1,5 @@
 import {pressureInput} from './pressure.js';
-import {embodiment,pickupCamera,hazardCamera,pinnedCamera} from './embodiment.js';
+import {embodiment,pickupCamera,hazardCamera,pinnedCamera,intimateCamera} from './embodiment.js';
 import {handRig} from './handRig.js';
 import {pickupPose} from './pickupPlayer.js';
 import {helmet} from './immersion.js';
@@ -54,7 +54,7 @@ const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
 addCinemaEntry(document.getElementById('panel'));
-let story=null,escape=null,hands,bodyView,carryCamera,hazardCam,pinCam;
+let story=null,escape=null,hands,bodyView,carryCamera,hazardCam,pinCam,intimateCam;
 const escaping=chapter==='escape'||chapter==='contact';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
@@ -1035,6 +1035,7 @@ gltfLoader.load(
       carryCamera=pickupCamera(unit,hands);
       hazardCam=hazardCamera(unit,scene,document.getElementById('visor'),
         (cue,power)=>sound(headset,power,{cue,wet:true}));
+      intimateCam=intimateCamera(unit,(cue,power)=>sound(headset,power,{cue,wet:true}));
       pinCam=pinnedCamera(unit,(cue,power)=>sound(headset,power,{cue,wet:true}));
       // Reuse the hardware layer excluded from the planar reflection.
       for(const part of [hands.hands.L,hands.hands.R,bodyView.arms,bodyView.legs,hazardCam.car])part.mesh.layers.set(29);
@@ -1581,6 +1582,10 @@ function renderTick(forcedDt=null){
     carryCamera(camera,run,canvas,reduced);
     hazardCam?.render(camera,run,canvas,reduced,dt);
     pinCam?.(camera,run,canvas,reduced);
+    intimateCam?.(camera,run,canvas,reduced);
+    const intimate=run.contact.intimate;
+    if(intimate?.mode==='inspect'&&intimate.heat>.4)
+      env.reactorLight.intensity*=1+.45*(intimate.heat-.4);
     bodyView.update(dt,run,reduced,!!run.snapshot);
     camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
     if((run.contact.pickup?.temper==='bold'||run.contact.hazard?.kind==='reactor')&&!reduced)

@@ -1,4 +1,5 @@
 import {respond} from './pickupPlayer.js';
+import {intimateChoices,respondIntimate} from './intimate.js';
 import {pinnedChoices,respondPinned} from './pinned.js';
 import {FEED_LINES,SPEAKERS} from './dialogueBank.js';
 import {archiveUI} from './archiveUI.js';
@@ -121,25 +122,30 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     btn.onclick=()=>{tray.hidden=true;c.talk(btn.dataset.say);};
   }
   el('askPickup').hidden=!c.free;
+  for(const id of ['askInspect','askToe']){
+    const button=el(id);if(button)button.hidden=!c.free;
+  }
+  const activeChoices=()=>c.intimate?intimateChoices(c.intimate):pinnedChoices(c.pinned);
+  const choose=id=>c.intimate?respondIntimate(run,id):respondPinned(run,id);
   const askPin=el('askPin');if(askPin)askPin.hidden=!c.free;
   const keys=['grip','look','fight'],buttons=['lastStand','lastPlea','lastSend'].map(el);
   const btn4=el('lastBreak');
   const allButtons=btn4?[...buttons,btn4]:buttons;
   allButtons.forEach((b,i)=>b.onclick=()=>{
-    if(c.pinned){
-      const choices=pinnedChoices(c.pinned);
-      if(choices?.[i])respondPinned(run,choices[i].id);
+    if(c.intimate||c.pinned){
+      const choices=activeChoices();
+      if(choices?.[i])choose(choices[i].id);
       return;
     }
     if(i<3)c.pickup?respond(run,keys[i]):c.talk(['stand','yield','radio'][i]);
   });
   window.addEventListener('keydown',e=>{
     if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||run.locked)return;
-    if(c.pinned&&['round1','round2'].includes(c.pinned.stage)){
+    if(c.intimate||c.pinned){
       const match=/^(?:Digit|Numpad)([1234])$/.exec(e.code);
-      const choices=pinnedChoices(c.pinned);
+      const choices=activeChoices();
       if(match&&choices?.[Number(match[1])-1]){
-        e.preventDefault();respondPinned(run,choices[Number(match[1])-1].id);
+        e.preventDefault();choose(choices[Number(match[1])-1].id);
       }
       return;
     }
@@ -220,13 +226,14 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     }
     const {x,z}=run.player;
     c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
-    const p=c.pickup,hz=c.hazard,pin=c.pinned,hold=p?.stage==='hold';
+    const p=c.pickup,hz=c.hazard,pin=c.intimate||c.pinned,hold=p?.stage==='hold';
     const pinActive=!!pin&&['round1','round2'].includes(pin.stage);
     hud.classList.toggle('carried',(!!p&&!['stoop','miss','withdraw'].includes(p.stage))||hz?.stage==='impact');
-    hud.classList.toggle('pinned',!!pin);
+    hud.classList.toggle('pinned',!!c.pinned);
+    hud.classList.toggle('intimate',!!c.intimate);
     if(pinActive){
-      const choices=pinnedChoices(pin);
-      held=false;
+      const choices=activeChoices();
+      held=null;
       if(btn4)btn4.hidden=false;
       allButtons.forEach((b,i)=>{
         const ch=choices[i];
@@ -261,7 +268,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       else if(c.speaker==='fenrir')sound(ear,.22,{cue:'lock'});
       if(c.speaker!=='hint')options.voice?.speak(c.reply,c.speaker,c.mood);
     }
-    const fallbackHint=pinActive?(pin.gapWindow>0?'泄压亮缝！立刻点「钻出爪缝」！':'动弹不得 · 按 1–4 应对 · 推摇杆挣扎'):
+    const fallbackHint=c.intimate?'':pinActive?(pin.gapWindow>0?'泄压亮缝！立刻点「钻出爪缝」！':'动弹不得 · 按 1–4 应对 · 推摇杆挣扎'):
       hold?(p.loose?'松劲！现在挣脱！':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
     const hasLine=c.line>0&&!!c.reply;
     const hintText=c.hintTime>0?c.hintText:fallbackHint;
@@ -271,6 +278,8 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       const sp=hasLine?(c.speaker||'fenrir'):'hint';
       const label=SPEAKERS[sp];
       const text=hasLine?c.reply:hintText;
+      const silent=c.intimate&&hasLine?hintText:'';
+      if(reply.dataset.hint!==silent)reply.dataset.hint=silent;
       const rendered=label?`${label} · ${text}`:text;
       if(reply.dataset.speaker!==sp)reply.dataset.speaker=sp;
       if(reply.textContent!==rendered)reply.textContent=rendered;
@@ -280,7 +289,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   function render(camera,canvas,dt){
     if(!head)return;
     const player=run.player;
-    if(c.pickup||c.hazard||c.pinned)return;
+    if(c.pickup||c.hazard||c.pinned||c.intimate)return;
     if(!c.ending){
       // motion.restore() restores these bones on the following frame.
       const attentive=c.look||c.truce||c.free&&!c.engaged||c.down;
