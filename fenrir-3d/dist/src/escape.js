@@ -1,3 +1,4 @@
+import {beginPickup,holdTime} from './pickupPlayer.js';
 import {contact,mobileControls} from './contact.js';
 import {contactHUD} from './contactHUD.js';
 import {shadowField} from './immersion.js';
@@ -16,9 +17,20 @@ export function escapeRun(side=1){
     cover:false,danger:0,result:'',locked:true,manual(){},
     get threatened(){return seen>0;},
     get goal(){return stops[Math.min(2,this.index)];},
-    view(x,z,yaw,pitch){player.x=x;player.z=z;this.yaw=yaw;return {x,z,yaw,pitch};},
+    view(x,z,yaw,pitch){
+      const p=this.contact?.pickup;
+      if(p?.stage==='hold'){
+        const base=p.heading+(p.side==='L'?.095:-.095);
+        if(!p.oriented){p.oriented=true;yaw=base;pitch=.34;}
+        yaw=base+clamp(yaw-base,-1.34,1.34);pitch=clamp(pitch,-1.43,1.21);
+      }
+      player.x=x;player.z=z;this.yaw=yaw;this.pitch=pitch;
+      return {x,z,yaw,pitch};
+    },
     pace(dt,key,moving){
-      if(this.contact?.ending)return 0;
+      const p=this.contact?.pickup;
+      this.running=moving&&(key||this.sprint)&&!spent;this.moving=moving;
+      if(this.contact?.ending||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
       const fast=(key||this.sprint)&&moving&&!spent;
       this.energy=clamp(this.energy+dt*(fast?-.23:.118),0,1);
       if(!this.energy)spent=true;
@@ -30,8 +42,8 @@ export function escapeRun(side=1){
     sense(dt,pos,yaw){
       if(this.locked||!dt)return;
       const c=this.contact;
-      c?.tick(dt,pos);
-      if(c?.ending)return;
+      c?.tick(dt,pos,yaw);
+      if(c?.ending||c?.pickup)return;
       hunt.advance(dt);
       if(hunt.caught){this.result='caught';this.locked=true;return;}
       if(!c?.free)this.time=Math.max(0,this.time-dt);
@@ -56,6 +68,7 @@ export function escapeRun(side=1){
     decide(pos,yaw,scale,stride,braking){
       if(this.locked)return {forward:0,turn:0};
       const c=this.contact;
+      if(c?.pickup)return {forward:0,turn:0};
       if(c?.ending)return {forward:c.post>2.3?1:0,turn:c.post>1&&c.post<2.3?.72:0};
       if(c?.gesture&&!braking){
         const act=c.gesture;c.gesture=null;
@@ -158,6 +171,15 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     run.sense(dt,unit.position,unit.rotation.y);
     ui.tick(dt);
     if(c.ending){if(pointer!==undefined)release();return;}
+    if(c.pickup){
+      const p=c.pickup,hold=p.stage==='hold';
+      const metric=p.temper==='bold'?'压力 '+Math.round(p.pressure*100)+'%':p.temper==='wry'?'平衡 '+Math.round(p.balance*100)+'%':'身份确认 '+p.gazes+' / 2';
+      aim.textContent=hold?'23 m　'+metric:p.stage==='stoop'?'掌影 · 闪避':'信使 07';
+      status.textContent=hold?(p.loose?'松劲 · 现在挣扎！':(holdTime[p.temper]-p.time).toFixed(1)+' s'):
+        p.stage==='stoop'?p.remaining.toFixed(1)+' s':'';
+      el('runFuel').value=run.energy;fuel=undefined;
+      return;
+    }
     if(stage!==run.index){
       if(stage>=0){env.circuit(stage,1);sound(ear,1,{cue:'lock'});}
       stage=run.index;
@@ -201,7 +223,28 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     const danger=Math.max(run.danger*.76,(1-run.energy)*.52).toFixed(2);
     if(risk!==danger){risk=danger;hud.style.setProperty('--risk',risk);}
   }
-  return {run,tick,ui,shadow:()=>shadow(run.hunt.attack)};
+  function snapshot(name){
+    const stages={palm_eye:['hold',0],drop_fall:['drop',.85],jaw_devour:['devour',2.84],
+      palm_crush:['crush',2.6*(.5-Math.sin(Math.asin(1-2*(.88-.55)/.45)/3))]};
+    if(!Object.hasOwn(stages,name)&&!['boots_radio','down_brace'].includes(name))return false;
+    run.locked=true;run.snapshot=name;run.energy=1;
+    hud.classList.add('snapshot');sheet.hidden=true;
+    Object.assign(run.player,{x:0,z:-1});
+    Object.assign(run.hunt,{attack:null,inside:false,stagger:0,roof:Infinity,caught:false});
+    Object.assign(c,{pickup:null,ending:null,fall:0,down:false,actionTime:0});
+    if(stages[name]){
+      const [stage,time]=stages[name];
+      const p=beginPickup(run,unit.position,0);
+      Object.assign(p,{stage,time,temper:'calm'});
+    }else if(name==='boots_radio'){
+      c.action='radio';c.actionTime=1.03;
+    }else{
+      c.down=true;c.fall=1;
+      Object.assign(run.player,{x:2.2,z:8.6});
+    }
+    return true;
+  }
+  return {run,tick,ui,snapshot,shadow:()=>shadow(c.pickup?.stage==='stoop'?c.pickup:run.hunt.attack)};
 }
 
 // Sample the clock on every callback, even while skipping GPU work.

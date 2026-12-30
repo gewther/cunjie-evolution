@@ -1,0 +1,210 @@
+
+import * as T from 'three';
+import {partsBatch} from './handRig.js';
+import {gravity} from './pickupPlayer.js';
+
+const clamp=T.MathUtils.clamp,smooth=T.MathUtils.smoothstep;
+const coat=0x31535b,rubber=0x131c24,trim=0x66878c,brass=0xe39842;
+const V=T.Vector3,Q=T.Quaternion;
+function sleeves(camera){
+  const {root,joint,box,build}=partsBatch('Gevi · gloves',.18);
+  const wrists=[-1,1].map(side=>{
+    const wrist=joint(root),sleeve=joint(wrist);
+    box(sleeve,coat,0,-.23,0,.114,.38,.108,.82);
+    box(sleeve,trim,0,-.112,0,.112,.017,.106);
+    box(sleeve,0x172f37,0,-.075,0,.11,.045,.102);
+    box(sleeve,brass,side*.031,-.074,.054,.03,.02,.007);
+    box(wrist,rubber,0,.008,0,.074,.106,.044,1.08);
+    box(wrist,0x34434c,0,.018,.024,.068,.048,.014);
+    const digits=[],lengths=[.056,.071,.067,.051];
+    for(let i=0;i<4;i++){
+      const finger=joint(wrist,(i-1.5)*.0185,.054,0);
+      const len=lengths[i];
+      box(finger,rubber,0,len*.48,0,.0155,len,.022,.72);
+      box(finger,0x2a3841,0,len*.3,.011,.014,.018,.006);
+      digits.push(finger);
+    }
+    box(wrist,rubber,-side*.043,.022,.005,.024,.06,.03,.76).rotation.z=side*.46;
+    return {side,wrist,sleeve,digits};
+  });
+  const radio=joint(wrists[0].wrist,.006,.056,.034);
+  radio.rotation.y=.31;
+  box(radio,0x0a1016,0,.034,0,.084,.172,.048,.96);
+  box(radio,0x32454a,0,.072,.025,.072,.045,.008);
+  box(radio,0x66bc9c,0,.079,.03,.058,.019,.005);
+  for(let i=0;i<4;i++)box(radio,0x43515a,0,.034-.009*i,.027,.058,.004,.006);
+  box(radio,0x111c22,-.023,.192,0,.011,.152,.011,.65);
+  box(radio,0x455561,-.023,.132,0,.02,.032,.02);
+  box(radio,brass,.043,.05,0,.008,.036,.031);
+  const led=box(radio,0x44ff8c,.023,.122,.015,.018,.011,.016);
+  return {...build(camera),radio,led,wrists};
+}
+function boots(scene){
+  const {root,joint,box,build}=partsBatch('Gevi · raincoat',.26);
+  const feet=[-1,1].map(s=>{
+    const foot=joint(root,s*.142);
+    // Rain trousers & tall waterproof boots clearly visible when looking down.
+    box(foot,0x213740,0,.42,.04,.13,.46,.138,1.15);
+    box(foot,0x192a32,0,.225,.01,.142,.075,.156);
+    box(foot,rubber,0,.135,-.062,.152,.175,.315,.82);
+    box(foot,0x293841,0,.095,-.195,.158,.098,.168,.78);
+    box(foot,0x0c1114,0,.034,-.095,.166,.056,.395);
+    box(foot,brass,0,.056,-.275,.118,.024,.034);
+    for(let i=0;i<3;i++)box(foot,trim,0,.158+i*.022,-.168+i*.022,.104,.011,.014);
+    // Slim rear coat hem behind calves so it frames without hiding the boots.
+    box(root,coat,.11*s,.58,.185,.195,.28,.115,.88).rotation.z=s*.11;
+    box(root,trim,.12*s,.445,.185,.19,.018,.12);
+    return foot;
+  });
+  return {...build(scene),feet};
+}
+
+export function embodiment(camera,scene,emit=()=>{},visor){
+  const arms=sleeves(camera),legs=boots(scene),axis=new V(0,1,0),dir=new V(),inv=new Q();
+  let clock=0,stride=0,breath=0,actionId=0,splash=0,down=false,lastStage='',wind=0,click=-1;
+  function update(dt,run,reduced=false,snapshot=false){
+    const c=run.contact,p=c.pickup,stage=p?.stage||'',fall=c.fall||0;
+    const air=!!p&&!['stoop','miss','withdraw'].includes(stage);
+    const tension=air?.81:Math.max(fall,clamp((.45-run.energy)*2.2,0,1));
+    if(snapshot){clock=.36;stride=0;splash=fall;down=!!fall;}
+    clock+=dt;if(run.moving)stride+=dt*(run.running?12:7);
+    const swing=run.moving?Math.sin(stride):0;
+    const factor=reduced?.15:1;
+    const bob=.0115*tension*factor*Math.sin(clock*5.6);
+    camera.position.y+=bob;
+    if(c.stumble){
+      camera.rotation.z+=factor*.114*c.stumble*Math.sin(10*c.stumble);
+      camera.position.y-=factor*.18*Math.sin(Math.PI*c.stumble/.72);
+    }
+    if(dt&&!snapshot){
+      if(c.actionId!==actionId&&c.action!=='wave')emit('ptt',.8);
+      actionId=c.actionId;
+      if(tension&&(breath-=dt)<=0){emit('breath',.36+.55*tension);breath=1.92-.92*tension;}
+      if(stage!==lastStage){
+        if(stage==='withdraw')emit('shoe',1);
+        if(['stoop','lift','crush','devour'].includes(stage))emit('servoGrip',stage==='crush'?1:.66);
+        wind=0;click=-1;lastStage=stage;
+      }
+      if(air&&(wind-=dt)<=0){emit('windFall',stage==='drop'?.36+p.time*.32:.17);wind=.29;}
+      if(stage==='hold'&&p.temper==='bold'&&Math.floor((p.time-.55)/2.4)>click){
+        click++;emit('servoGrip',.96);
+      }
+      const hit=!!(c.down||run.hunt.stagger);
+      if(hit&&!down){splash=1;emit('tinnitus',.78);}
+      down=hit;
+      if(c.death&&!c.impact){c.impact=true;emit('impact',1);emit('tinnitus',1);}
+    }
+    splash=Math.max(0,splash-dt*.63);
+    const squeeze=p?.pose?.squeeze||0,off=!!c.ending;
+    if(visor){
+      const crack=off?Math.max(0,1-c.post*2.5):smooth(squeeze,.36,.94);
+      const fog=stage==='devour'?p.pose.offer:0;
+      for(const [key,value] of [['splash',splash],['crack',crack],['steam',fog]])
+        visor.style.setProperty('--'+key,value.toFixed(2));
+    }
+    const action=c.actionTime||0,show=action>0&&!fall&&!off;
+    const radio=show&&c.action!=='wave';
+    const fatigue=run.running&&run.energy<.45;
+    arms.mesh.visible=!off&&!!(air||fall||show||fatigue);
+    legs.mesh.visible=!off&&!fall&&(air||camera.rotation.x<-.48);
+    if(legs.mesh.visible){
+      legs.mesh.position.copy(camera.position);
+      legs.mesh.position.y-=air?1.52:1.7+bob;
+      legs.mesh.rotation.y=camera.rotation.y;
+      legs.mesh.translateZ(air?-.48:-.22);
+      for(const [i,f] of legs.feet.entries()){
+        const cycle=(i?1:-1)*(air?Math.sin(clock*3)*.56*factor:swing);
+        f.position.z=.215*cycle;f.position.y=.112*Math.max(0,cycle);
+        f.rotation.x=air?.31+.2*cycle:.1*cycle;f.rotation.y=i?-.13:.13;
+      }
+      legs.refresh();
+    }
+    if(arms.mesh.visible){
+      const width=Math.min(1,camera.aspect/.92);
+      const lift=smooth(1.2-action,0,.21)*smooth(action,0,.23);
+      for(const {wrist,sleeve,side:s,digits} of arms.wrists){
+        const call=show&&(radio?s<0:s>0)?lift:0;
+        const cross=smooth(fall,.38,1);
+        let x=.3*width,y=-.51,z=-.43,angle=.21;
+        if(air){
+          const fight=Math.sin(26*p.push)*p.push*factor;
+          x=(.29-.072*p.grip+.04*fight)*width;y=-.34+.062*p.grip+.05*fight;
+          z=-.43-.085*p.push;angle=.48-.3*p.push;
+        }else if(fall){
+          // Keep forearms framing the lower-left and lower-right edges so the
+          // descending 30 m claws dominate the centre 70 % of the viewport.
+          x=(.34-.065*cross)*width;y=-.46+.18*smooth(fall,0,.44)+.17*cross;
+          z=-.46+.04*cross+s*.02;angle=.26+.44*cross;
+        }else if(fatigue)y=-.395+.042*swing*s*factor;
+        x+=(.225*width-x)*call;
+        y+=(-.135-y)*call;z+=(-.405-z)*call;
+        angle+=(radio?-.13:factor*.46*Math.sin(12*clock))*call;
+        wrist.position.set(s*x,y,z);
+        wrist.rotation.set(-.28-.5*(p?.grip||0)+(fall?.22*cross:0),s*-.22,s*angle,'ZXY');
+        dir.set(s*.38*width,-.49,-.12).sub(wrist.position).negate().normalize()
+          .applyQuaternion(inv.copy(wrist.quaternion).invert());
+        sleeve.quaternion.setFromUnitVectors(axis,dir);
+        for(const finger of digits)finger.rotation.x=air?-.72-.75*p.grip+.46*p.push:radio&&s<0?-1.22:-.32;
+      }
+      arms.radio.scale.setScalar(radio?1:0);
+      const lit=reduced||Math.sin(action*14)>-.26;
+      arms.tint(arms.led,lit?.2:3.8,lit?6:1.28,.23);
+      arms.refresh();
+    }
+    return {bob,radio,brace:fall>.6,air};
+  }
+  return {arms,legs,update};
+}
+
+// Late camera pass. Navigation owns the angles, IK owns translation.
+export function pickupCamera(unit,hands){
+  const head=unit.getObjectByName('Head'),rot=new Q(),anchor=new V(),eye=new V(),mouth=new V();
+  const aim=new Q(),start=new Q(),matrix=new T.Matrix4(),up=new V(0,1,0);
+  const look=(from,to)=>aim.setFromRotationMatrix(matrix.lookAt(from,to,up));
+  return (camera,run,canvas,reduced)=>{
+    const p=run.contact.pickup;
+    if(!p||['stoop','miss','withdraw'].includes(p.stage))return;
+    const {stage,time:t,pose}=p,sign=p.side==='L'?1:-1;
+    const pos=camera.position;
+    hands.palmAnchor(p.side,anchor,rot);
+    const groundBlend=smooth(pose.up,0,.15);
+    pos.lerp(anchor,groundBlend);
+    eye.set(0,.18,3.36).applyMatrix4(head.matrixWorld);
+    // Hold a natural horizon with the visor in the upper third.
+    const basis=unit.rotation.y+sign*.095;
+    if(stage==='lift'||stage==='putdown'){
+      const lift=pose.up;
+      const weight=stage==='lift'?smooth(lift,0,.82):smooth(lift,0,1);
+      start.setFromEuler(new T.Euler(.87-.53*lift,basis,0,'YXZ'));
+      camera.quaternion.slerp(start,weight);
+      if(stage==='putdown'&&p.escape&&!reduced)camera.rotation.z+=.43*Math.sin(Math.PI*lift);
+    }else{
+      camera.rotation.set(run.pitch??.34,run.yaw??basis,0,'YXZ');
+      if(stage==='hold'){
+        camera.rotation.z=(reduced?.05:.48)*sign*pose.tilt;
+        if(p.look)camera.quaternion.slerp(look(pos,eye),smooth(p.look,0,.68));
+      }
+      if(stage==='crush'){
+        const a=smooth(t,0,1.58);
+        // Face the inner knuckles as they sweep from the distal edge.
+        mouth.set(0,3.25,-3.87).applyMatrix4(hands.hands[p.side].hand.matrixWorld);
+        camera.quaternion.slerp(look(pos,mouth),a);
+        canvas.style.opacity=String(1-smooth(pose.squeeze,.84,1));
+      }
+      if(stage==='devour'){
+        mouth.set(0,-.63,4.48).applyMatrix4(head.matrixWorld);
+        pos.lerp(mouth,smooth(t,1.1,3.15));
+        eye.set(0,-.27,2.94).applyMatrix4(head.matrixWorld);
+        camera.quaternion.slerp(look(pos,eye),smooth(t,0,2.18));
+        canvas.style.opacity=String(1-smooth(t,3.04,3.73));
+      }
+      if(stage==='drop'){
+        pos.set(sign*.55,23,7.78).applyMatrix4(unit.matrixWorld);
+        pos.y=Math.max(.24,pos.y-.5*gravity*t*t);
+        eye.set(0,28,0).applyMatrix4(unit.matrixWorld);
+        camera.quaternion.slerp(look(pos,eye),smooth(t,0,.66));
+        if(!reduced)camera.rotateZ(sign*.44*Math.sin(1.75*t));
+      }
+    }
+  };
+}

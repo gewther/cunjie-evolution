@@ -31,7 +31,7 @@ export function shadowField(T,scene){
   return attack=>{
     mesh.visible=!!attack?.marks&&!attack.hit;
     if(!mesh.visible)return;
-    const center=attack.marks[1];
+    const center=attack.marks[attack.stage==='stoop'?0:1];
     mesh.position.set(center.x,.092,center.z);
     mesh.scale.setScalar(center.w*11);
     attack.marks.forEach((p,i)=>{
@@ -51,6 +51,6 @@ export function helmet(run,camera,floor,canvas,reduced){
   if(!reduced){
     const t=h.stagger/.64;
     camera.rotation.z+=.12*Math.sin(Math.PI*t)*t;
-    camera.position.y-=.054*t+.028*(1-run.energy)*Math.sin(run.time*9);
+    camera.position.y-=.054*t;
   }
 }

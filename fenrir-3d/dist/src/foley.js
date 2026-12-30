@@ -148,6 +148,38 @@ export function foley(btn,reactions){
       for(const offset of [0,.35,.84,1.19])layer('tone',690,1120,.095,.23,offset);
       return;
     }
+    if(cue==='breath'){
+      layer('bandpass',480,860+620*power,.085,.52);
+      layer('bandpass',1150,410,.105,.64,.36);
+      return;
+    }
+    if(cue==='tinnitus'){
+      if(roofFilter){
+        const hz=roofFilter.frequency;
+        hz.cancelScheduledValues(t);hz.setValueAtTime(410,t);
+        hz.exponentialRampToValueAtTime(roofFilter.last,t+1.4);
+      }
+      layer('lowpass',540,94,.27,.8);
+      layer('tone',3280,3010,.018,1.4);
+      return;
+    }
+    if(cue==='ptt'){
+      layer('tone',1070,1060,.079,.122);
+      layer('bandpass',2850,910,.133,.26,.062);
+      return;
+    }
+    if(cue==='servoGrip'){
+      layer('highpass',3100,1360,.24,.082);
+      layer('tone',213,67,.17,.14,.046);
+      layer('bandpass',270,1710,.24,.98,.07);
+      layer('tone',196,704,.065,.93,.11);
+      return;
+    }
+    if(cue==='windFall'){
+      layer('bandpass',240+power*940,520+power*1750,.42,.69);
+      layer('lowpass',620,350,.26,.6);
+      return;
+    }
     if(cue==='shoe'){
       layer('tone',154,68,.068,.085);
       layer('bandpass',wet?1950:880,420,.09,wet?.16:.085,.018);

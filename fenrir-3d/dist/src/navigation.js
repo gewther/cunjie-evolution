@@ -262,7 +262,13 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if(dt&&(u||v))route?.manual();
     const touch=route?.touch;
     const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||!!(touch?.auto&&Math.hypot(side,forward)>.91);
-    if(touch&&dt&&(touch.track||touch.snap>0)){
+    const held=route?.contact?.pickup?.stage==='hold';
+    if(held&&touch&&dt&&(touch.track||touch.snap>0)){
+      const p=route.contact.pickup,k=1-Math.exp(-dt*12);
+      yaw+=(p.heading+(p.side==='L'?.095:-.095)-yaw)*k;
+      pitch+=(.66-pitch)*k;
+      touch.snap=Math.max(0,touch.snap-dt);
+    }else if(touch&&dt&&(touch.track||touch.snap>0)){
       touch.tilt?.reset();
       focusBone??=state.unit.getObjectByName('Head')??state.unit;
       const pt=focusBone.getWorldPosition(focusPoint);
