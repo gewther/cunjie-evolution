@@ -943,3 +943,10 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 @media(pointer:coarse) and (min-height:600px){
   #viewportShell #stick{width:clamp(112px,25vmin,136px)}
 }
+
+#viewportShell.underView #sceneCanvas{pointer-events:auto;touch-action:none}
+#underHUD{pointer-events:none}
+#underHUD button{pointer-events:auto}
+#holdHint:not([hidden]){position:absolute;top:18%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:12;padding:9px 16px;border-radius:20px;font:600 14px system-ui;color:#a4f8ee;background:#041720df;border:1px solid #6bdccd88;white-space:nowrap}
+#escapeHUD.inShadow #runStatus{color:#ffc479;font-weight:700}
+#escapeHUD.inShadow #runDash{border-color:#ffb96b;color:#ffdfaa;box-shadow:0 0 16px #ff994455}

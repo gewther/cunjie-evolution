@@ -179,6 +179,13 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if(route?.locked)return;
     route?.manual();
     following=false;
+    if(state.under&&!state.under.fatal){
+      const view=state.under;
+      view.lookX=Math.max(-1.31,Math.min(1.31,(view.lookX||0)-(e.clientX-lastX)*.006));
+      view.lookY=Math.max(-1.4,Math.min(.55,(view.lookY||0)-(e.clientY-lastY)*.006));
+      lastX=e.clientX;lastY=e.clientY;
+      return;
+    }
     yaw -= (e.clientX-lastX)*.006;
     pitch = Math.min(1.54, Math.max(-1.45,pitch-(e.clientY-lastY)*.006));
     lastX = e.clientX; lastY = e.clientY;
@@ -228,7 +235,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   }
   function settle(dt,feet,points,shape){
     if(!actor)return;
-    if(!state.under)actor.protect(dt,feet,points,shape,clear);
+    if(!state.under&&!route?.hunt?.attack)actor.protect(dt,feet,points,shape,clear);
     const displaced=x!==actor.position.x||z!==actor.position.z;
     x=actor.position.x;z=actor.position.z;
     actor.animate(dt,state.unit.position,active&&!thirdPerson());

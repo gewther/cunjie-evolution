@@ -1,3 +1,5 @@
+import {shadowField} from './immersion.js';
+import {pursuit} from './pursuit.js';
 import {steer} from './hunt.js';
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -6,7 +8,8 @@ export function escapeRun(side=1){
   const player={x:-12*side,z:31},last={x:0,z:0};
   const patrol=[{x:2,z:19},{x:-4,z:2},{x:4,z:-22},{x:-3,z:4}];
   let waypoint=0,search=0,spent=false,seen=0,investigated=false;
-  const run={
+  const hunt=pursuit(player);
+  const run={hunt,
     start:{...player},player,stops,index:0,time:90,energy:1,sprint:false,visible:false,
     cover:false,danger:0,result:'',locked:true,manual(){},
     get threatened(){return seen>0;},
@@ -17,10 +20,13 @@ export function escapeRun(side=1){
       this.energy=clamp(this.energy+dt*(fast?-.23:.118),0,1);
       if(!this.energy)spent=true;
       if(this.energy>=.25)spent=false;
-      return fast?6.4:3.25;
+      const slow=hunt.inside&&hunt.attack.remaining<1.05;
+      return (fast?6.4:3.25)*(slow?.28:hunt.stagger?.57:1);
     },
     sense(dt,pos,yaw){
       if(this.locked||!dt)return;
+      hunt.advance(dt);
+      if(hunt.caught){this.result='caught';this.locked=true;return;}
       this.time=Math.max(0,this.time-dt);
       this.cover=stops.some(s=>Math.abs(player.x-s.x)<2.1&&Math.abs(player.z-s.z)<3);
       if(range(player,this.goal)<2.05)this.index++;
@@ -36,16 +42,22 @@ export function escapeRun(side=1){
       seen=close?seen+dt:0;
       const fear=this.cover?0:clamp(1-d/29+(this.visible?.22:0),0,1);
       this.danger+=(fear-this.danger)*(1-Math.exp(-dt*3));
-      this.result=this.index===3?'safe':!this.time?'late':seen>=1.45?'caught':'';
+      this.result=this.index===3?'safe':!this.time?'late':'';
       if(this.result)this.locked=true;
     },
     decide(pos,yaw,scale,stride,braking){
       if(this.locked)return {forward:0,turn:0};
+      if(this.visible&&!braking){
+        const attack=hunt.plan(pos,yaw,scale);
+        if(attack)return {forward:0,turn:0,attack};
+      }
       if(!search&&range(pos,patrol[waypoint])<5)waypoint=(waypoint+1)%patrol.length;
       const dest=search?last:patrol[waypoint];
       const dx=clamp(dest.x,-8,8)-pos.x,dz=dest.z-pos.z;
       const diff=Math.atan2(dx,dz)-yaw;
       const angle=Math.atan2(Math.sin(diff),Math.cos(diff));
+      if(this.visible&&Math.hypot(dx,dz)<10.8*scale&&Math.abs(angle)<.85)
+        return {forward:0,turn:0};
       // One curious glance at the last known position per pursuit.
       if(search>1.4&&search<3.35&&!investigated&&!braking&&Math.hypot(dx,dz)<6){
         investigated=true;
@@ -59,11 +71,12 @@ export function escapeRun(side=1){
 }
 
 // Keep rendering and input separate from the deterministic route simulation.
-export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
+export function escapeGame(T,scene,env,unit,nav,sound,audio){
   const side=Math.random()<.5?1:-1,run=escapeRun(side);
   const el=id=>document.getElementById(id),hud=el('escapeHUD'),sheet=el('escapeSheet');
   const go=el('runGo'),dash=el('runDash'),status=el('runStatus'),aim=el('runAim');
   const ear={gain:1,delay:0,pan:0,cutoff:4800};
+  const shadow=shadowField(T,scene);
   let pointer,beat=0,stage=-1,started=false;
   const release=()=>{pointer=undefined;run.sprint=false;dash.classList.remove('pressed');};
   dash.onpointerdown=e=>{
@@ -89,7 +102,7 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
   document.addEventListener('fullscreenchange',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('keydown',e=>{
-    if(run.result==='caught'||e.repeat||e.target.matches?.('button,a'))return;
+    if(e.repeat||e.target.matches?.('button,a'))return;
     if(e.code==='Escape'||e.code==='Space'){e.preventDefault();run.locked?go.click():pause();}
   });
   run.startYaw=-side*.94;
@@ -130,28 +143,34 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,onCaught){
     }
     if(run.result){
       nav.resetInput();release();
-      if(run.result==='caught'){
-        el('viewportShell').classList.remove('escaping');
-        hud.hidden=true;onCaught();return;
-      }
-      sheet.hidden=false;el('runTitle').textContent=run.result==='safe'?'撤离成功':'撤离窗口关闭';
+
+      sheet.hidden=false;el('runTitle').textContent=run.result==='safe'?'撤离成功':run.result==='caught'?'未能脱离落点':'撤离窗口关闭';
       el('runHelp').textContent='已点亮 '+Math.min(stage,2)+' / 2 座信号站 · 用时 '+(90-run.time).toFixed(1)+' 秒';
       go.textContent='再来一局';sound(ear,1,{cue:'signal'});return;
     }
+    const h=run.hunt;
+    hud.classList.toggle('inShadow',h.inside);
+    if(h.nearMiss&&!h.attack?.rewarded&&h.attack){
+      run.energy=Math.min(1,run.energy+.22);
+      h.attack.rewarded=true;
+    }
     const bpm=Math.round(78+run.danger*73+(run.sprint?7:0));
-    beat-=dt;if(beat<=0){beat=60/bpm;sound(ear,1,{cue:'heart'});}
+    beat-=dt;if(beat<=0){beat=60/bpm;sound(ear,h.inside?1.45:1,{cue:'heart'});}
     const a=Math.atan2(run.goal.x-run.player.x,run.player.z-run.goal.z)+run.yaw;
     lamps[stage].ring.rotation.y=run.yaw;
     const dist=Math.ceil(range(run.player,run.goal));
     const label=Math.ceil(run.time)+' s　'+(stage===2?'撤离口':'信号站 0'+(stage+1))+' · '+dist+' m';
     if(aim.textContent!==label)aim.textContent=label;
     el('runArrow').style.transform='rotate('+a+'rad)';
-    const line=(run.cover?'屋檐隐蔽':run.threatened?'快离开脚下':run.visible?'已被发现':'未暴露')+'　'+bpm+' BPM';
+    const attack=h.attack;
+    const warning=h.nearMiss?'极限闪避 · 耐力恢复':h.stagger?'冲击失衡':
+      attack&&!attack.hit?(attack.remaining<=.8?(h.inside?'锁定 · 快冲刺':'落点锁定'):h.inside?'冲出阴影':'避开落点')+' '+attack.remaining.toFixed(1)+' s':'';
+    const line=(warning||(run.cover?'屋檐隐蔽':run.threatened?'快离开脚下':run.visible?'已被发现':'未暴露'))+'　'+bpm+' BPM';
     if(status.textContent!==line)status.textContent=line;
     el('runFuel').value=run.energy;
-    hud.style.setProperty('--risk',(run.danger*.76).toFixed(2));
+    hud.style.setProperty('--risk',(Math.max(run.danger*.76,(1-run.energy)*.52)).toFixed(2));
   }
-  return {run,tick};
+  return {run,tick,shadow:()=>shadow(run.hunt.attack)};
 }
 
 // Sample the clock on every callback, even while skipping GPU work.

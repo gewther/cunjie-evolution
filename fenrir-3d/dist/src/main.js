@@ -1,3 +1,5 @@
+import {pressureInput} from './pressure.js';
+import {helmet} from './immersion.js';
 import {film,signalDialogue,footsteps} from './finale.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {escapeGame,sheetFrameGate} from './escape.js';
@@ -372,6 +374,12 @@ function impact(foot,power,event){
   const point=foot.getWorldPosition(new THREE.Vector3());
   const toe=foot.getObjectByName(foot.name==='FootL'?'ToesL':'ToesR').getWorldPosition(new THREE.Vector3());
   if(event==='under'){
+    if(escape){
+      point.addScaledVector(toe.clone().sub(point).setY(0).normalize(),1.55*size.foot*size.scale);
+      env.wear.hit(point,power,unit.rotation.y,size.foot*size.scale);
+      fx.hit(point,power*size.scale,true);
+      mist.emit(point,unit.rotation.y,size.scale,power,true,quality.level,false);
+    }
     if(state.under?.hits){
       point.copy(state.under.landing);
       fx.hit(point,power*size.scale,env.rainGroup.visible);
@@ -672,10 +680,22 @@ resetPulse.onclick=()=>{
   motion.cancel();field.reframe();refreshPulse();transitionToPreset('wide');
 };
 const stamps=stampControls(document.querySelector('.hud-dock'),command);
+const holdHint=document.getElementById('holdHint');
+const pressControls=pressureInput(document.querySelectorAll('.hud-dock [data-motion="heavy"]'),
+  ()=>!!motion&&!opening&&!escaping&&!state.under&&!shortStory&&!field.active&&!state.paused,
+  ()=>command('heavy'),()=>{
+    hunting(false);patrol(false);prepare();
+    if(!motion.pressure)return motion.suspend();
+  },handle=>{if(motion.pressure===handle)motion.cancel();});
 window.addEventListener('keydown',e=>{
   if(photos.reviewing||escaping||shortStory||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   if(shell.classList.contains('viewActor')||shell.classList.contains('tuning')||
       e.target.matches('input,select,textarea,[contenteditable]'))return;
+  if(e.code==='Escape'&&motion?.pressure&&!field.active){
+    pressControls.cancel();
+    if(motion.pressure)motion.cancel();
+    return;
+  }
   if(e.code==='KeyL'&&!field.active){
     e.preventDefault();combat(true,true);return;
   }
@@ -697,7 +717,7 @@ window.addEventListener('keydown',e=>{
   }
   if(e.code==='Space' && !e.target.matches('input,button,select,a,textarea,[contenteditable]')){
     e.preventDefault();
-    command('heavy');
+    pressControls.down('space');
   }
 });
 // Wire UI Buttons
@@ -999,18 +1019,7 @@ gltfLoader.load(
       shell.classList.add('escaping');
       document.getElementById('escapeHUD').hidden=false;
       state.escape=true;radio.peace(true);
-      escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton,()=>{
-        const origin=camera.position.clone(),rotation=camera.quaternion.clone();
-        escape=null;
-        beginUnder(true);
-        if(!state.under){
-          // At a dead end, turn back toward the open street before staging the shot.
-          unit.rotation.y=Math.atan2(-unit.position.x,-unit.position.z);
-          motion.cancel();beginUnder(true);
-        }
-        if(!state.under)location.reload();
-        else state.under.transition={origin,rotation};
-      });
+      escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton);
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1154,6 +1163,7 @@ function leaveUnder(){
   if(!state.under)return;
   if(escaping){location.search='?map=night';return;}
   if(state.under.fatal)voice.stop();
+  else sound(headset,1,{streetMask:0});
   if(state.under.start)unit.position.copy(state.under.start);
   motion.cancel();
   if(fallen)fallen.visible=false;
@@ -1212,7 +1222,8 @@ function renderTick(forcedDt=null){
   const locked=!!escape?.run.locked;
   if(!exportTick&&!sheetFrame(locked,raw))return;
   if(!exportTick)quality.frame(raw,!!motion&&!opening&&!state.paused&&!locked);
-  const dt = locked?0:Math.min(Math.max(raw, 0), 0.1);
+  const slow=escape?.run.hunt.nearMiss>.22&&!reducedMotion.matches;
+  const dt = locked?0:Math.min(Math.max(raw, 0), 0.1)*(slow?.62:1);
   if(opening){
     if(opening(dt)){
       const wet=env.rainGroup.visible;
@@ -1507,6 +1518,29 @@ function renderTick(forcedDt=null){
     }
     const phase=v.fatal?(v.dead?'结局':v.clock>=14.5&&v.clock<18.7?'收脚':v.clock>=18.7&&v.clock<24.5?'停步':v.clock>=24.5&&v.clock<29.5?'抬脚':v.elapsed>=12.28?'重踏 '+v.hits+'/3':v.elapsed>=11?'逼近':v.elapsed>=9.9?'坠落':v.elapsed>=8.2?'抬离':v.contact?'失联':v.elapsed<1.5?'抬脚':v.elapsed<2.5||v.elapsed>=5.5&&v.elapsed<6?'悬停':'缓降'):label;
     if(underLabel.textContent!==phase)underLabel.textContent=phase;
+  }
+  if(!escaping&&!shortStory){
+    const banner=holdHint;
+    if(motion?.pressure){
+      banner.hidden=false;
+      const label=motion.pressure.held?'悬压 · 松开落脚　Esc 取消':'下压 · Esc 取消';
+      if(banner.textContent!==label)banner.textContent=label;
+    }else banner.hidden=true;
+  }
+  if(escape){
+    const run=escape.run,h=run.hunt;
+    escape.shadow();
+    helmet(run,camera,env.wear.heightAt(run.player.x,run.player.z),canvas,reducedMotion.matches);
+    sound(headset,1,{streetMask:run.locked?0:1,roof:h.inside?1:0});
+    if(h.inside&&!h.attack.hiss){
+      sound(headset,1,{cue:'pressure'});h.attack.hiss=true;
+    }
+  }else if(state.under&&!state.under.fatal){
+    const view=state.under,covered=view.time>1.45&&view.time<6.95;
+    sound(headset,1,{streetMask:state.paused||!state.night?0:1,roof:covered?1:0});
+    if(covered&&!state.paused&&view.time>=view.nextBeat){
+      sound(headset,1,{cue:'heart'});view.nextBeat=view.time+.52;
+    }
   }
   mist.update(effectDt,camera);
   env.updateAtmosphere(effectDt, controls.target);
