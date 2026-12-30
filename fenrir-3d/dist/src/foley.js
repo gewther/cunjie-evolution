@@ -204,6 +204,24 @@ export function foley(btn,reactions){
       layer('lowpass',420,160,.28,1.35);
       return;
     }
+    if(cue==='hydraulicKneel'){
+      layer('bandpass',1850,230,.28,1.32);
+      layer('tone',164,61,.2,1.18);
+      layer('lowpass',320,62,.38,.32,1.17);
+      return;
+    }
+    if(cue==='reactorHum'){
+      layer('tone',78,126,.18,1.85);
+      layer('tone',158,255,.09,1.74,.06);
+      layer('bandpass',350,1160,.17,1.24,.12);
+      return;
+    }
+    if(cue==='clawPress'){
+      layer('bandpass',2700,730,.21,.28);
+      layer('lowpass',470,115,.31,.46,.08);
+      layer('tone',122,48,.18,.38,.11);
+      return;
+    }
     if(cue==='hydraulicRelease'){
       layer('highpass',2400,720,.32,.72);
       layer('bandpass',1450,380,.24,.68,.06);

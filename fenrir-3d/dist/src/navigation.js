@@ -261,6 +261,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     if(state.under||state.escape&&state.paused||route?.locked||(actor&&state.paused))dt=0;
     if(dt&&(u||v)){
       route?.manual();
+      if(route?.contact?.intimate)route.intimateMove?.(u,v,dt);
       if(route?.contact?.pinned)route.pinnedStruggle?.(u,v,dt);
     }
     const touch=route?.touch;

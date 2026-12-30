@@ -408,6 +408,68 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   }
   // Pin the courier underfoot with live leg IK so the ten-joint sole and three
   // gold claws hover or press right above the courier's face without clipping.
+  let intimateActive=false;
+  const claw=new V(),eyeAxis=new V(),rear=new V();
+  function playerIntimate(s,input){
+    const sign=s.side==='L'?1:-1,leg=legs[sign>0?0:1],other=legs[sign>0?1:0];
+    const diff=s.heading-s.yaw,t=s.elapsed,wry=s.temper==='wry';
+    const entry=s.stage==='approach'?ease(s.time/s.duration):1;
+    root.rotation.y=s.yaw+Math.atan2(Math.sin(diff),Math.cos(diff))*entry;
+    const axis=axisX.copy(lateral).applyQuaternion(root.quaternion);
+    const forward=axisZ.set(0,0,1).applyQuaternion(root.quaternion);
+    const sway=input.reduced?0:Math.sin(t*1.7);
+    for(const l of legs){
+      l.pos.copy(l.home).applyQuaternion(root.quaternion).add(root.position);
+      l.orientation.setFromAxisAngle(up,root.rotation.y+l.toeIn);
+    }
+    articulate?.(s.jawOpen);
+    if(s.mode==='inspect'){
+      const k=ease(s.kneel),lean=s.lean,length=shape.leg||1;
+      pelvis.position.y-=length*(8.4*k+.55*lean);
+      pelvis.position.z+=length*(.8*k+.65*lean);
+      pelvis.rotateZ(.11*k*sign);
+      pitchBone(spine,axis,.56*k+.16*lean);
+      pitchBone(chest,axis,.34*k+.10*lean);
+      pitchBone(head,axis,-.58*k-.12*lean);
+      // Cancel residual neck pitch against the optical axis of the fitted visor.
+      eyeAxis.set(0,0,1).applyQuaternion(head.getWorldQuaternion(world));
+      pitchBone(head,axis,(Math.asin(clamp(eyeAxis.y,-1,1))+.085)*k);
+      head.rotateZ((wry?.14:.035)*k);
+      pitchBone(tail,axis,.7*k);
+      tails[1]?.rotateZ(.12*k*sway);
+      leg.pos.addScaledVector(forward,4.8*scale*k);
+      other.pos.addScaledVector(forward,-8.4*scale*k*length);
+      pitchBone(other.arm,axis,-.95*k);
+      pitchBone(other.forearm,axis,-.42*k);
+      pitchBone(leg.arm,axis,-.48*k);
+      pitchBone(leg.forearm,axis,-.84*k);
+      fitReach();
+      plant(leg,leg.contact,root,sign*.32);
+      plant(other,other.contact,root,-sign*.1);
+    }else{
+      const press=s.toeDepth;
+      pelvis.position.y-=1.65*press;
+      pitchBone(spine,axis,.34*entry+.12*press);
+      pitchBone(head,axis,.54*entry+.14*press);
+      if(wry)head.rotateZ(.12*entry);
+      const angle=-.34-.18*press;
+      // Middle digit ridge in hardware.js relative to Toes in the bind pose.
+      // Use the ankle's inward transverse axis so negative flexion lowers the tip.
+      const width=shape.foot||1,reach=width*(shape.toe||1);
+      claw.set(sign*1.18*width,-.5,2.77*reach).multiplyScalar(scale);
+      rear.copy(axis).negate();
+      leg.orientation.setFromAxisAngle(up,root.rotation.y-sign*Math.atan2(1.18*width,2.77*reach))
+        .premultiply(tilt.setFromAxisAngle(rear,angle));
+      const gap=s.gapWindow>0?Math.sin(Math.PI*s.gapWindow/(wry?1.4:1.15)):0;
+      leg.pos.addScaledVector(forward,scale*(3.9*entry+.13*sway*gap));
+      leg.pos.addScaledVector(axis,-sign*.5*scale*entry);
+      const height=clamp(1.06-.34*press+.16*gap,.62,.92);
+      leg.pos.y=height-claw.add(leg.toeOffset).applyQuaternion(leg.orientation).y;
+      fitReach();
+      plant(other,other.contact,root,0);
+      plant(leg,leg.contact,root,sign*.16);
+    }
+  }
   function playerPinned(pin,input){
     const sign=pin.side==='L'?1:-1,leg=legs[sign>0?0:1],other=legs[sign>0?1:0];
     const diff=pin.heading-pin.yaw;
@@ -1130,6 +1192,24 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    const intimate=input.brain?.contact?.intimate;
+    if(intimateActive&&!intimate){
+      restore();
+      articulate?.(0);
+      for(const l of legs){
+        l.pos.copy(home(l,root.position,root.rotation.y));
+        l.orientation.copy(facing(root.rotation.y+l.toeIn));
+      }
+    }
+    intimateActive=!!intimate;
+    if(intimate){
+      if(phase||queued.length||effort)api.cancel();
+      restore();
+      for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
+      posed=true;
+      playerIntimate(intimate,input);
+      return;
+    }
     const pin=input.brain?.contact?.pinned;
     if(pin){
       if(phase||queued.length||effort)api.cancel();
