@@ -1,3 +1,5 @@
+import {pressure,pressurePose} from './pressure.js';
+import {footprint,clearance} from './footprint.js';
 import {secondary} from './secondary.js';
 import {signalTime,pleaDuration,beat,strikes,release as tossTime} from './finale.js';
 import {levels,full,fury} from './stamps.js';
@@ -63,6 +65,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       rotation:root.quaternion.clone().invert().multiply(foot.getWorldQuaternion(new Q())),
       a:knee.position.length()*scale,b:foot.position.length()*scale};
   });
+  for(const leg of legs){
+    leg.toeBindInverse=leg.toes.getWorldQuaternion(new Q()).invert().multiply(root.quaternion);
+    leg.toeOffset=leg.toes.getWorldPosition(new V()).sub(leg.foot.getWorldPosition(new V()))
+      .applyQuaternion(root.quaternion.clone().invert());
+    leg.project=footprint(leg,T,scale,shape);
+  }
   // Keep gait destinations on their reference plane. Adjust the IK target
   // separately, so a planted foot never accumulates offsets between frames.
   const track=new Q(),tilt=new Q(),axisX=new V(),axisZ=new V();
@@ -189,6 +197,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   let flick=0;
+  // Project a predicted forefoot centre back to a reachable ankle position.
+  function landingMark(p,aim){
+    const goal=new V(aim.x,p.origin.y,aim.z).sub(p.from).applyAxisAngle(up,-p.yaw);
+    goal.x=p.sign*clamp(goal.x*p.sign,.55*scale,5.9*scale);
+    goal.z=clamp(goal.z-2.35*width,-1.1*scale,6.4*scale*(shape.leg||1));
+    return goal.applyAxisAngle(up,p.yaw).add(p.from);
+  }
   function start(input,auto){
     let {turn,forward:push}=input;
     const yaw=root.rotation.y,from=root.position.clone();
@@ -199,6 +214,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       run=!!choice.run;turn=choice.turn;push=choice.forward;
       aiTurn=choice.pivot||0;tempo=choice.tempo??1;
       look=choice.look?.root.position.clone()??null;
+      if(choice.attack){
+        next=choice.attack.side;
+        queued.push({kind:'heavy',pressure:pressure(choice.attack),stamp:{...full,drop:.48,height:3.55,toe:0}});
+      }
       if(choice.gesture&&!effort){
         gesture=choice.gesture;next=choice.side;
         queued.push(gesture.act==='bluff'||gesture.act==='splash'?'heavy':'gesture');
@@ -308,6 +327,15 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       finalFacing:facing(landingYaw+leg.toeIn),time:0,hit:false,initial:velocity,delta,spin,omega,
       oldDrive:drive,signed,oldEffort:effort,amount,
       duration:kind==='heavy'?stamp.seconds:kind==='squat'?1.9:brake?.64:sprint?(corner?.59:.46):period*(1-.38*agility*pivot)};
+    if(pending?.pressure){
+      phase.press=pending.pressure;
+      phase.duration=phase.press.land+1.2;
+      const attack=phase.press.attack;
+      if(attack){
+        phase.mark=landingMark(phase,attack);
+        phase.correction=(attack.style?.shift??1.8)*scale;
+      }
+    }
     if(pending?.under){
       phase.under=pending.under;
       phase.duration=phase.under.fatal?18+pleaDuration:8;
@@ -540,6 +568,16 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       for(const l of legs)plant(l,l.contact,root);
       return;
     }
+    if(act==='inspect'){
+      // Lean down towards a hand on the shin without shifting either ankle.
+      const low=ease(t/.35)*(1-ease((t-.60)/.4));
+      pelvis.position.y-=2.2*low;
+      spine.rotateX(.18*low);head.rotateX(.11*low);
+      for(const limb of legs)limb.arm.rotateZ(-Math.sign(limb.home.x)*.14*low);
+      fitReach();
+      for(const limb of legs)plant(limb,limb.contact,root);
+      return;
+    }
     if(act==='scan'||act==='listen'||act==='breathe'){
       const look=ease(t/.22)*(1-ease((t-.56)/.44));
       const lag=ease((t-.12)/.31)*(1-ease((t-.64)/.36));
@@ -770,7 +808,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     // Load the support leg first. Hold the raised sole still before accelerating down.
     const liftUp=ease((t-.105)/.325);
     const fall=clamp((t-stamp.drop)/(contact-stamp.drop),0,1);
-    const raised=liftUp*(1-(p.tease||p.under?smooth(fall):fall**stamp.curve));
+    const raised=liftUp*(1-(p.tease||p.under||p.press?smooth(fall):fall**stamp.curve));
     const reach=ease((t-.2)/.26);
     const driveDown=ease(fall);
     const repeat=p.beat>0;
@@ -797,6 +835,10 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         const extension=(repeat?land+(stamp.apex-land)*raised:p.tease?3.2*reach:Math.max(land,stamp.apex)*reach-
           (Math.max(land,stamp.apex)-land)*driveDown)*(1-ease(returnStep));
         leg.pos.addScaledVector(forward(p.yaw),length*extension);
+        if(p.mark){
+          leg.pos.lerpVectors(p.origin,p.mark,reach*(1-ease(returnStep)));
+          leg.orientation.slerpQuaternions(p.orientation,p.finalFacing,reach);
+        }
         if(p.aimAt){
           // Track during lift only. Lock the destination before the foot descends.
           if(!p.offset || (!repeat&&t<stamp.drop&&!p.aimAt.dead)){
@@ -961,6 +1003,11 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     fitReach();
     for(const l of legs)plant(l,l.contact,root,heavy&&l===leg?sign*.23*raised:0);
     if(!p.hit&&!squat&&t>=contact-1e-9){
+      if(p.press){
+        p.hit=true;
+        weightedImpact(leg.foot,1,p.mark?'under':'pressure');
+        return;
+      }
       if(p.under){
         p.hit=true;
         p.under.contact=true;
@@ -1023,13 +1070,23 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const p=phase;
       // A long frame can cross contact, change direction or start recovery.
       // Resolve each boundary on the ground before consuming leftover time.
+      if(p.mark&&p.press.attack.retract&&!p.retreat){
+        p.retreat={start:p.time,pose:pressurePose(p.time,p.press.land)};
+        p.hit=true;p.press.attack.hit=true;
+        p.duration=p.time+1.36;
+      }
+      if(p.press?.held){
+        p.press.land=Math.max(p.press.land,p.time+dt+2.1);
+        p.duration=p.press.land+1.2;
+      }
       let until=p.duration;
+      if(p.press&&!p.hit)until=p.press.land;
       if(p.kind==='about'&&!p.hit)until=p.duration*.77;
       if(p.kind==='leap'&&!p.hit)until=p.touch;
       if(p.kind==='pulse'&&!p.hit)until=p.duration*.51;
       if(p.under&&!p.hit)until=p.under.fatal?pleaDuration+7.75:5.25;
       else if(p.under?.fatal)until=pleaDuration+(p.time<pleaDuration+tossTime-1e-9?tossTime:(strikes[p.under.hits]??18));
-      if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under){
+      if(p.kind==='heavy'&&!p.gesture&&!p.tease&&!p.under&&!p.press){
         if(!p.hit)until=p.stamp.seconds*.68;
         else if(p.grind&&p.progress<1){
           const turnAt=p.slideStart+p.extra*.53;
@@ -1051,6 +1108,20 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
       const elapsed=p.grind?p.time-clamp(p.time-p.slideStart,0,p.extra):p.time;
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
+      if(p.press)t=pressurePose(p.time,p.press.land);
+      if(p.retreat)t=p.retreat.pose*(1-ease((p.time-p.retreat.start)/1.36));
+      // Limit steering speed and stop all correction 0.8 s before contact.
+      if(p.mark&&!p.retreat&&slice>0&&before<p.press.land-.8){
+        const goal=landingMark(p,input.brain.hunt.predict()).sub(p.mark);
+        // Split frames at lift, feint and lock boundaries so slow frames get no extra travel.
+        const end=Math.min(p.time,p.press.land-.8);
+        const lift=Math.max(0,Math.min(end,1.6)-before)*2.7*scale;
+        const resume=p.press.attack.style?.resume??1.6;
+        const shift=Math.max(0,end-Math.max(before,resume))*2.7*scale;
+        goal.clampLength(0,lift+Math.min(shift,p.correction));
+        p.correction=Math.max(0,p.correction-Math.max(0,goal.length()-lift));
+        p.mark.add(goal);
+      }
       if(p.under){
         // Run the actual lift in reverse to clear the observer before retraction.
         p.under.clock=p.time;
@@ -1062,6 +1133,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
           a<15.5?4+1.25*(a-12)/3.5:5.25+.36*(a-15.5)/2.5;
         t=s<1.85?.48*s/1.85:s<5.25?.48+.2*(s-1.85)/3.4:
           s<6.05?.68:s<6.95?.68-.2*(s-6.05)/.9:.48*(8-s)/1.05;
+        if(!p.under.fatal&&s<5.25)t=s<1.6?.48*s/1.6:s<3.4?.48:.48+.2*(s-3.4)/1.85;
         p.under.time=s;
       }
       if(p.tease&&!p.devour){
@@ -1087,6 +1159,16 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
       if(p.devour)style.reset();else style.update(slice,input,p,idleWeight);
       finishPose(slice,p,input);
+      if(p.under&&!p.under.fatal){
+        p.under.roof=clearance(p.under.point,p.leg.project()).height;
+      }
+      if(p.mark){
+        const hunt=input.brain.hunt;
+        if(p.retreat){hunt.inside=false;hunt.roof=Infinity;}
+        else if(slice>0)hunt.sample(p.press.attack,p.leg.project(),p.time,p.press.land,input.brain.cover);
+        if(hunt.caught)break;
+        if(p.time>=p.duration-1e-9)hunt.finish();
+      }
       if(p.time<p.duration-1e-9){
         if(dt<=1e-9)break;
         restore();posed=true;
@@ -1163,6 +1245,12 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     plant(leg,target,root);
   }
   return {restore,update,arrive,storyFoot,show:style.show,
+    suspend(){
+      const handle=pressure();
+      queued.push({kind:'heavy',pressure:handle,stamp:{...full,apex:4,land:4,drop:.48,height:3.55,toe:0}});
+      return handle;
+    },
+    get pressure(){return phase?.press??queued.find(p=>p.pressure)?.pressure;},
     underfoot(clear,fatal=false){
       if(phase||effort||queued.length)return null;
       const yaw=root.rotation.y,dir=forward(yaw);
@@ -1194,7 +1282,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
           Object.assign(under,{across,lane,steps:0,side:Math.sign(leg.home.x),dir,travel,landing,hits:0,lift:0,
             start:root.position.clone(),support:legs[1-index].pos.clone(),actorPos:new V(),throwFrom:new V(),tip:new V()});
         }
-        queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,toe:.32}});
+        queued.push({kind:'heavy',under,stamp:{...full,drop:.48,land,apex:land,height:fatal?full.height:3.55,toe:fatal?.32:0}});
         return under;
       }
       return null;

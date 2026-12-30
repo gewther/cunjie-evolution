@@ -16,6 +16,8 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   };
   const keys = new Set();
   let driving=false, active = false, yaw = 0, pitch = 0, x = 0, z = 22;
+  let tap=null,drag=null,focusBone;
+  const focusPoint=camera.position.clone();
   let moveId, lookId, lastX, lastY, side = 0, forward = 0, timeout;
   function tip(text) {
     clearTimeout(timeout);
@@ -138,13 +140,13 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     side = forward = 0;
     stick.firstElementChild.style.transform = '';
   }
-  function reset() { stop(); lookId = undefined; keys.clear(); }
+  function reset() { tap=drag=null;route?.touch?.reset();stop(); lookId = undefined; keys.clear(); }
   for (const name of ['blur','resize','orientationchange','pagehide']) window.addEventListener(name,reset);
   document.addEventListener('visibilitychange',reset);
   window.addEventListener('keydown', e => {
     if(route?.locked||el('photoReview')?.open)return;
     if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey) switchView();
-    if (e.code === 'Escape') {
+    if (!route && e.code === 'Escape') {
       menu(false);
       shell.classList.remove('immersive');
       fullscreen();
@@ -173,19 +175,36 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     lookId = e.pointerId;
     canvas.setPointerCapture(lookId);
     lastX = e.clientX; lastY = e.clientY;
+    if(route?.touch)drag={x:lastX,y:lastY,t:e.timeStamp};
   });
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== lookId) return;
     if(route?.locked)return;
     route?.manual();
     following=false;
-    yaw -= (e.clientX-lastX)*.006;
-    pitch = Math.min(1.54, Math.max(-1.45,pitch-(e.clientY-lastY)*.006));
+    if(state.under&&!state.under.fatal){
+      const view=state.under;
+      view.lookX=Math.max(-1.31,Math.min(1.31,(view.lookX||0)-(e.clientX-lastX)*.006));
+      view.lookY=Math.max(-1.4,Math.min(.55,(view.lookY||0)-(e.clientY-lastY)*.006));
+      lastX=e.clientX;lastY=e.clientY;
+      return;
+    }
+    if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10)drag=null;
+    const gain=.006*(route?.touch?.sensitivity??1);
+    yaw -= (e.clientX-lastX)*gain;
+    pitch = Math.min(1.54, Math.max(-1.45,pitch-(e.clientY-lastY)*gain));
     lastX = e.clientX; lastY = e.clientY;
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) {
     stick.addEventListener(event,e => { if (e.pointerId === moveId) stop(); });
-    canvas.addEventListener(event,e => { if (e.pointerId === lookId) lookId = undefined; });
+    canvas.addEventListener(event,e => { if(e.pointerId!==lookId)return;
+      lookId=undefined;
+      if(event==='pointerup'&&drag&&!route.locked&&e.timeStamp-drag.t<260){
+        if(tap&&drag.t-tap.t<330&&Math.hypot(tap.x-drag.x,tap.y-drag.y)<52){
+          route.touch.snap=.34;tap=null;
+        }else tap=drag;
+      }
+      drag=null; });
   }
   function clear(a,b) {
     if(state.plaza)return Math.abs(a)<39&&Math.abs(b)<49;
@@ -228,7 +247,7 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   }
   function settle(dt,feet,points,shape){
     if(!actor)return;
-    if(!state.under)actor.protect(dt,feet,points,shape,clear);
+    if(!state.under&&!route?.hunt?.attack)actor.protect(dt,feet,points,shape,clear);
     const displaced=x!==actor.position.x||z!==actor.position.z;
     x=actor.position.x;z=actor.position.z;
     actor.animate(dt,state.unit.position,active&&!thirdPerson());
@@ -241,13 +260,34 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     const v = forward + keys.has('KeyW') - keys.has('KeyS');
     if(state.under||state.escape&&state.paused||route?.locked||(actor&&state.paused))dt=0;
     if(dt&&(u||v))route?.manual();
-    const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
+    const touch=route?.touch;
+    const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||!!(touch?.auto&&Math.hypot(side,forward)>.91);
+    if(touch&&dt&&(touch.track||touch.snap>0)){
+      touch.tilt?.reset();
+      focusBone??=state.unit.getObjectByName('Head')??state.unit;
+      const pt=focusBone.getWorldPosition(focusPoint);
+      const dx=x-pt.x,dz=z-pt.z;
+      const turn=Math.atan2(dx,dz)-yaw;
+      const mix=1-Math.exp(-dt*(touch.snap>0?19:10));
+      yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*mix;
+      pitch+=(Math.min(1.52,Math.atan2(pt.y-1.7,Math.hypot(dx,dz)))-pitch)*mix;
+      touch.snap=Math.max(0,touch.snap-dt);
+    }else if(touch?.tilt&&dt&&!route.contact?.ending){
+      const motion=touch.tilt.consume(dt);
+      yaw+=motion.yaw*touch.sensitivity;
+      pitch=Math.min(1.54,Math.max(-1.45,pitch+motion.pitch*touch.sensitivity));
+    }
     const pace=route?.pace?route.pace(dt,run,Math.hypot(u,v)>.1):actor?(run?4.5:moveId===undefined?2.18:3.65):3.4;
     const step = dt*pace/Math.max(1,Math.hypot(u,v));
-    const nx = x + step*(u*Math.cos(yaw)-v*Math.sin(yaw));
-    const nz = z - step*(v*Math.cos(yaw)+u*Math.sin(yaw));
-    if (clear(nx,z)) x = nx;
-    if (clear(x,nz)) z = nz;
+    const dodge=touch?.step(dt)??0;
+    const dx=(step*u+dodge)*Math.cos(yaw)-step*v*Math.sin(yaw);
+    const dz=-step*v*Math.cos(yaw)-(step*u+dodge)*Math.sin(yaw);
+    // Substep a swipe so a slow mobile frame cannot skip thin obstacles.
+    const slices=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.18));
+    for(let i=0;i<slices;i++){
+      if(clear(x+dx/slices,z))x+=dx/slices;
+      if(clear(x,z+dz/slices))z+=dz/slices;
+    }
     if(route){
       const guided=route.view(x,z,yaw,pitch);
       x=guided.x;z=guided.z;yaw=guided.yaw;pitch=guided.pitch;

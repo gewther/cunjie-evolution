@@ -37,7 +37,7 @@ export function foley(btn,reactions){
       .then(buffer=>{atlas=buffer;})
       .catch(()=>{loading=null;}); // Keep procedural layers if decoding fails.
   }
-  let ctx,noise,enabled=false,street;
+  let ctx,noise,enabled=false,street,roofFilter;
   // Fixed-size ambience, created only after the player enables audio in
   // the blackout chapter. Keep the rain when the last machine stops.
   function streetSound(){
@@ -53,7 +53,10 @@ export function foley(btn,reactions){
         source.buffer=noise;source.loop=true;
         const rain=ctx.createBiquadFilter();
         rain.type='bandpass';rain.frequency.value=1850;rain.Q.value=.62;
-        source.connect(rain).connect(out);
+        roofFilter=ctx.createBiquadFilter();
+        roofFilter.type='lowpass';roofFilter.frequency.value=8800;
+        roofFilter.last=8800;
+        source.connect(rain).connect(roofFilter).connect(out);
       }
       out.connect(ctx.destination);source.start(ctx.currentTime);
       return out.gain;
@@ -84,11 +87,17 @@ export function foley(btn,reactions){
       btn.setAttribute('aria-pressed',String(enabled));
     }catch{enabled=false;btn.textContent='声音不可用';}
   };
-  return function sound(spatial,power,{cue,hits=0,slide=false,pull=false,landing=false,incoming=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask}={}){
+  return function sound(spatial,power,{cue,hits=0,slide=false,pull=false,landing=false,incoming=false,wet=false,broken=false,plaza=false,note,bonus=false,outage=false,corona=false,ferry,streetMask,roof=0}={}){
     if(!enabled||ctx.state!=='running')return;
     if(streetMask!==undefined){
       if(!street)street=streetSound();
-      street(streetMask);return;
+      street(streetMask);
+      const cutoff=8800-8260*roof;
+      if(roofFilter.last!==cutoff){
+        roofFilter.frequency.setTargetAtTime(cutoff,ctx.currentTime,.085);
+        roofFilter.last=cutoff;
+      }
+      return;
     }
     const t=ctx.currentTime+spatial.delay;
     const output=ctx.createGain(),air=ctx.createBiquadFilter();
@@ -142,6 +151,11 @@ export function foley(btn,reactions){
     if(cue==='shoe'){
       layer('tone',154,68,.068,.085);
       layer('bandpass',wet?1950:880,420,.09,wet?.16:.085,.018);
+      return;
+    }
+    if(cue==='pressure'){
+      layer('bandpass',2500,380,.18,.72);
+      layer('tone',154,72,.09,.56);
       return;
     }
     if(cue==='heart'){

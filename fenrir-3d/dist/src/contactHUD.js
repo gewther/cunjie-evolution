@@ -1,0 +1,244 @@
+import {phoneControls} from './phone.js';
+import {endings,dodgeSide} from './contact.js';
+
+function preferences(el,touch){
+  const shell=el('viewportShell');
+  const ids=['lookSpeed','stickSize','swapHands','autoDash'];
+  const values={};
+  try{Object.assign(values,JSON.parse(localStorage.getItem('fenrir.touch')||'{}'));}catch{}
+  for(const id of ids){
+    const input=el(id),key=input.type==='checkbox'?'checked':'value';
+    if(id in values)input[key]=values[id];
+    input.oninput=()=>{
+      values[id]=input[key];
+      try{localStorage.setItem('fenrir.touch',JSON.stringify(values));}catch{}
+      apply();
+    };
+  }
+  function apply(){
+    touch.sensitivity=(Number(el('lookSpeed').value)||100)/100;
+    touch.auto=el('autoDash').checked!==false;
+    shell.style?.setProperty('--padSize',(Number(el('stickSize').value)||118)+'px');
+    shell.classList.toggle('southpaw',!!el('swapHands').checked);
+  }
+  apply();
+}
+
+const lines={
+  signal:['信使 07，请保持通话。','格维？格维！'],
+  wall:['拐角的摄像头还能看见他。','调度台，巷口没有第二个出口。'],
+  back:['07，转身！看你的身后！','画面停了。切到街口。'],
+  power:['备用电源只够发一次信号。','遥测中断。正在搜索信标。'],
+  plea:['他停了一下。','刚才那句话，录下来了吗？']
+};
+
+// Place the XM-048 optical sensor clear of the visor, shoulders and chest
+// reactor, angled down the avenue so the fallen courier and wet street fill
+// the view without Fenrir's own upper torso or arms blocking the lens.
+export function wolfCamera(T,unit,head,aim,camera,pos=new T.Vector3(),dir=new T.Vector3(),inv=new T.Quaternion()){
+  head.getWorldPosition(pos);
+  const s=Math.max(.25,unit.scale?.x||1);
+  dir.set(0,0,1).applyQuaternion(unit.quaternion);
+  dir.y=0;
+  if(dir.lengthSq()<1e-6)dir.set(0,0,1);else dir.normalize();
+  const dx=aim.x-pos.x,dz=aim.z-pos.z,horiz=Math.hypot(dx,dz);
+  if(horiz>.8*s){
+    const ax=dx/horiz,az=dz/horiz;
+    // Keep optical sightline forward of the chest when courier is underfoot,
+    // blending gently toward the courier azimuth only when clear in front.
+    if(ax*dir.x+az*dir.z>.35){dir.set(ax,0,az);}
+  }
+  inv.copy(unit.quaternion).invert();
+  const local=dir.clone().applyQuaternion(inv);
+  const radius=Math.hypot(local.x*7.8,local.z*5.8)*s;
+  let cx=pos.x+dir.x*radius,cz=pos.z+dir.z*radius;
+  cx=T.MathUtils.clamp(cx,-15.8,15.8);
+  camera.position.set(cx,pos.y-.6*s,cz);
+  const lookX=T.MathUtils.clamp(cx+dir.x*8.5*s,-15.8,15.8);
+  const lookZ=cz+dir.z*8.5*s;
+  camera.lookAt(lookX,Math.max(.4,aim.y),lookZ);
+}
+
+export function contactHUD(T,run,unit,nav,el,sound,ear,options){
+  const c=run.contact,h=run.hunt,t=run.touch;
+  const hud=el('escapeHUD'),tray=el('talkTray'),watch=el('watchHead'),slip=el('runSlip');
+  const reply=el('runReply'),choice=el('lastChoice'),feed=el('afterFeed');
+  const head=unit.getObjectByName('Head'),feet=['FootL','FootR'].map(n=>unit.getObjectByName(n));
+  const forward=new T.Vector3(),pos=new T.Vector3(),aim=new T.Vector3(),origin=new T.Vector3();
+  let focusID,swipe,spoken=0,tilt=0,turn=0,shown='',lastBeat=-1;
+  preferences(el,t);
+  const phone=phoneControls(T,run,el);
+  const temperament=el('runTemper');
+  if(options.temper){
+    temperament.value=h.temper=options.temper.value;
+    temperament.onchange=()=>{
+      options.temper.value=h.temper=temperament.value;
+      options.temper.onchange();
+    };
+    const level=el('runQuality'),original=el('quality');
+    level.value=original.value;
+    level.onchange=()=>{original.value=level.value;original.onchange();};
+  }
+  if(c.free){
+    el('runTitle').textContent='自由接触';
+    el('runHelp').textContent='没有倒计时。喊他的名字，挥手后靠近脚边触碰装甲。挑衅或未经允许靠得太近，会引发追猎。';
+    el('runSwitch').textContent='雨港追猎';el('runSwitch').href='?story=escape';
+    el('runGo').textContent='进入雨港并开启声音';
+  }
+  el('contactVoice').onclick=()=>{
+    options.voice?.toggle(false);
+    const on=el('speech').getAttribute('aria-pressed')==='true';
+    el('contactVoice').textContent=on?'本机中文配音 · 开':el('speech').textContent;
+  };
+  function reset(){
+    phone.reset();t.reset();focusID=swipe=undefined;tray.hidden=true;
+    watch.classList.remove('pressed');
+  }
+  watch.onpointerdown=e=>{
+    if(run.locked||focusID!==undefined)return;
+    focusID=e.pointerId;watch.setPointerCapture(focusID);
+    t.track=true;t.snap=.2;watch.classList.add('pressed');
+  };
+  slip.onpointerdown=e=>{
+    if(run.locked||swipe)return;
+    slip.setPointerCapture(e.pointerId);swipe={id:e.pointerId,x:e.clientX};
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    watch.addEventListener(type,e=>{
+      if(e.pointerId!==focusID)return;
+      focusID=undefined;t.track=false;watch.classList.remove('pressed');
+    });
+    slip.addEventListener(type,e=>{
+      if(e.pointerId!==swipe?.id)return;
+      const dx=e.clientX-swipe.x;swipe=undefined;
+      if(type!=='pointerup')return;
+      const sign=Math.abs(dx)>12?Math.sign(dx):dodgeSide(run,nav.clear);
+      if(!t.dodge(sign))c.say(t.cool?'先站稳，再闪避。':'耐力不足。',.8);
+    });
+  }
+  for(const type of ['resize','orientationchange','pagehide'])window.addEventListener(type,reset);
+  document.addEventListener('fullscreenchange',reset);
+  el('runTalk').onclick=()=>{if(!run.locked)tray.hidden=!tray.hidden;};
+  for(const btn of document.querySelectorAll('[data-say]')){
+    btn.onclick=()=>{tray.hidden=true;c.talk(btn.dataset.say);};
+  }
+  el('lastPlea').onclick=()=>c.talk('yield');
+  el('lastStand').onclick=()=>c.talk('stand');
+  el('lastSend').onclick=()=>c.talk('radio');
+  el('feedRetry').onclick=()=>location.reload();
+  el('feedCam').onclick=()=>{c.view='street';};
+  el('feedWolf').onclick=()=>{c.view='wolf';};
+  el('feedWatch').onclick=()=>{
+    c.view='follow';c.followStart=c.post;
+  };
+  function loss(){
+    const [title,,note]=endings[c.ending];
+    if(!shown){
+      hud.classList.remove('blackout');
+      shown=title;nav.resetInput();reset();
+      origin.copy(unit.position);
+      hud.classList.add('offline');feed.hidden=false;
+      el('feedTitle').textContent=title;
+      el('fullFinal').hidden=c.ending!=='signal';
+      c.view={plea:'wolf',signal:'street',wall:'alley',back:'rear',power:'street'}[c.ending];
+      sound(ear,.6,{ferry:'static'});
+      options.voice?.stop();
+    }
+    const phase=c.post<1?0:c.post<3?1:c.post<5?2:3;
+    if(phase!==lastBeat){
+      lastBeat=phase;
+      const line=phase===2&&c.lastWords?c.lastWords:lines[c.ending][phase-1];
+      el('feedText').textContent=phase===0?'信使 07 · 生命信号中断':
+        phase===3?note+(c.signal?'  求救坐标已送达。':''):line;
+      if(phase===1)sound(ear,.55,{cue:'signal'});
+      if(phase===1||phase===2)options.voice?.speak(line,true);
+      if(c.ending==='power'&&phase===1)sound(ear,.42,{ferry:'radio'});
+      if(phase===2&&c.signal)sound(ear,.4,{cue:'lock'});
+    }
+    const feedLabel=phase===0?'07   /   OFFLINE':c.view==='wolf'?'XM-048   /   光学视野':
+      c.view==='follow'?'追踪镜头   /   雨港':c.view==='rear'?'CAM 07   /   车道记录':
+      c.view==='alley'?'CAM 12   /   巷口':c.ending==='power'&&phase<2?'备用链路   /   搜索中':'CAM 03   /   街道监控';
+    if(el('feedID').textContent!==feedLabel)el('feedID').textContent=feedLabel;
+  }
+  function tick(dt){
+    if(c.ending){loss();phone.tick();return;}
+    phone.tick();
+    c.footDistance=Infinity;
+    for(const b of feet){
+      if(!b)continue;
+      b.getWorldPosition(pos);
+      c.footDistance=Math.min(c.footDistance,Math.hypot(pos.x-run.player.x,pos.z-run.player.z));
+    }
+    const {x,z}=run.player;
+    c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
+    const rescue=c.down&&!h.attack?.hit&&h.attack.remaining>.55;
+    hud.classList.toggle('blackout',!!h.attack&&!h.attack.retract&&c.down&&!rescue);
+    if(choice.hidden===rescue)choice.hidden=!rescue;
+    if(rescue&&!tray.hidden)tray.hidden=true;
+    el('lastPlea').disabled=!!h.attack&&h.attack.remaining<=.8;
+    el('lastStand').disabled=!!h.attack?.stood||run.energy<.22;
+    el('lastSend').disabled=c.signal;
+    slip.classList.toggle('spent',t.cool>0||run.energy<.24);
+    if(c.sequence&&c.sequence!==spoken){
+      spoken=c.sequence;
+      sound(ear,.35,{cue:c.signal?'signal':'lock'});
+      options.voice?.speak(c.reply);
+    }
+    const hint=rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
+    const hide=!tray.hidden||(!c.line&&!hint);
+    if(reply.hidden!==hide)reply.hidden=hide;
+    const message=c.line?c.reply:hint;
+    if(!reply.hidden&&reply.textContent!==message)reply.textContent=message;
+  }
+
+  function render(camera,canvas,dt){
+    if(!head)return;
+    const player=run.player;
+    if(!c.ending){
+      // motion.restore() restores these bones on the following frame.
+      const attentive=c.look||c.truce||c.free&&!c.engaged||c.down;
+      const delta=c.bearing+Math.PI-unit.rotation.y;
+      const k=1-Math.exp(-dt*5);
+      turn+=((attentive?T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.72,.72):0)-turn)*k;
+      tilt+=((attentive?Math.min(.64,Math.atan2(25,c.range)*.56):0)-tilt)*k;
+      head.rotateY(turn);head.rotateX(tilt);
+      if(c.fall){
+        camera.position.y=Math.min(camera.position.y,1.7-1.39*c.fall);
+        if(!options.reduced){
+          camera.rotation.z+=.44*c.fall;
+          camera.rotation.x=Math.min(1.53,camera.rotation.x+.22*c.fall);
+        }
+      }
+      return;
+    }
+    // Cut only after telemetry is lost. Continue simulating the street.
+    const recovery=c.ending==='power'?1.55:.48;
+    canvas.style.opacity=String(T.MathUtils.smoothstep(c.post,recovery,recovery+.65));
+    const fallen=options.fallen?.();
+    if(fallen){
+      fallen.visible=true;fallen.rotation.set(0,run.yaw,Math.PI/2,'YXZ');
+      fallen.position.set(player.x,.28,player.z);
+    }
+    aim.set(player.x,.4,player.z);
+    if(c.view==='wolf'){
+      wolfCamera(T,unit,head,aim,camera,pos,forward);
+    }else if(c.view==='rear'||c.view==='alley'){
+      const rear=c.view==='rear';
+      camera.position.set(T.MathUtils.clamp(player.x+(player.x>0?-6:6),-12,12),
+        rear?1.5:6, T.MathUtils.clamp(player.z+(player.z>0?-8:8),-32,32));
+      aim.y=rear?2.4:1;camera.lookAt(aim);
+    }else if(c.view==='follow'){
+      const time=c.post-c.followStart;
+      const angle=unit.rotation.y+2.55+(options.reduced?0:.38*Math.sin(time*.4));
+      camera.position.set(16*Math.sin(angle),6,16*Math.cos(angle)).add(unit.position);
+      camera.position.x=T.MathUtils.clamp(camera.position.x,-14,14);
+      camera.position.z=T.MathUtils.clamp(camera.position.z,-34,34);
+      aim.copy(unit.position);aim.y+=13;camera.lookAt(aim);
+    }else{
+      const side=player.x>0?-1:1;
+      camera.position.set(side*10.4,10,T.MathUtils.clamp(player.z+(player.z>0?-14:14),-32,32));
+      aim.lerp(origin,.25);aim.y=3.5;camera.lookAt(aim);
+    }
+  }
+  return {reset,tick,render};
+}
