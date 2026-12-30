@@ -32,6 +32,33 @@ const lines={
   plea:['他停了一下。','刚才那句话，录下来了吗？']
 };
 
+// Place the XM-048 optical sensor clear of the visor, shoulders and chest
+// reactor, angled down the avenue so the fallen courier and wet street fill
+// the view without Fenrir's own upper torso or arms blocking the lens.
+export function wolfCamera(T,unit,head,aim,camera,pos=new T.Vector3(),dir=new T.Vector3(),inv=new T.Quaternion()){
+  head.getWorldPosition(pos);
+  const s=Math.max(.25,unit.scale?.x||1);
+  dir.set(0,0,1).applyQuaternion(unit.quaternion);
+  dir.y=0;
+  if(dir.lengthSq()<1e-6)dir.set(0,0,1);else dir.normalize();
+  const dx=aim.x-pos.x,dz=aim.z-pos.z,horiz=Math.hypot(dx,dz);
+  if(horiz>.8*s){
+    const ax=dx/horiz,az=dz/horiz;
+    // Keep optical sightline forward of the chest when courier is underfoot,
+    // blending gently toward the courier azimuth only when clear in front.
+    if(ax*dir.x+az*dir.z>.35){dir.set(ax,0,az);}
+  }
+  inv.copy(unit.quaternion).invert();
+  const local=dir.clone().applyQuaternion(inv);
+  const radius=Math.hypot(local.x*7.8,local.z*5.8)*s;
+  let cx=pos.x+dir.x*radius,cz=pos.z+dir.z*radius;
+  cx=T.MathUtils.clamp(cx,-15.8,15.8);
+  camera.position.set(cx,pos.y-.6*s,cz);
+  const lookX=T.MathUtils.clamp(cx+dir.x*8.5*s,-15.8,15.8);
+  const lookZ=cz+dir.z*8.5*s;
+  camera.lookAt(lookX,Math.max(.4,aim.y),lookZ);
+}
+
 export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   const c=run.contact,h=run.hunt,t=run.touch;
   const hud=el('escapeHUD'),tray=el('talkTray'),watch=el('watchHead'),slip=el('runSlip');
@@ -194,10 +221,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     }
     aim.set(player.x,.4,player.z);
     if(c.view==='wolf'){
-      head.getWorldPosition(pos);
-      const fwd=forward.set(0,0,1).applyQuaternion(unit.quaternion);
-      camera.position.copy(pos).addScaledVector(fwd,4.25);
-      camera.lookAt(aim);
+      wolfCamera(T,unit,head,aim,camera,pos,forward);
     }else if(c.view==='rear'||c.view==='alley'){
       const rear=c.view==='rear';
       camera.position.set(T.MathUtils.clamp(player.x+(player.x>0?-6:6),-12,12),

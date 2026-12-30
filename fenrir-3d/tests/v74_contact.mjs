@@ -3,6 +3,7 @@ import {T,load,asset} from './helpers/rig.mjs';
 const {createMotion}=await import(asset('src/motion.js'));
 const {escapeRun}=await import(asset('src/escape.js'));
 const {contact,mobileControls,endingFor}=await import(asset('src/contact.js'));
+const {wolfCamera}=await import(asset('src/contactHUD.js'));
 const {scene:model}=await load('fenrir_v3_rigged_web');
 const unit=new T.Group();unit.add(model);
 for(const hz of [30,60,120]){
@@ -65,3 +66,25 @@ a.remaining=2;active.hunt.inside=true;life.down=true;
 life.talk('stand');assert(life.stand>0&&active.pace(0,false,true)===6.4);
 const left=active.energy;life.talk('stand');assert.equal(left,active.energy);
 a.remaining=.7;life.talk('yield');assert(!a.retract&&life.refused);
+
+// Verify XM-048 optical feed stays clear of visor/chest/shoulders and street walls.
+const cam=new T.PerspectiveCamera(45,16/9,.08,600);
+const head=unit.getObjectByName('Head');
+for(const sc of [.5,1,1.35]){
+  unit.scale.setScalar(sc);unit.position.set(0,0,0);unit.rotation.set(0,.4,0);unit.updateMatrixWorld(true);
+  const hPos=head.getWorldPosition(new T.Vector3());
+  for(const [ax,az] of [[0,0],[0,6],[5,3],[-6,2],[0,-5]]){
+    const aim=new T.Vector3(ax,.4,az);
+    wolfCamera(T,unit,head,aim,cam);
+    const localCam=unit.worldToLocal(cam.position.clone());
+    const localHead=unit.worldToLocal(hPos.clone());
+    const ox=localCam.x-localHead.x,oz=localCam.z-localHead.z;
+    assert(Math.hypot(ox/7.6,oz/5.6)>=.99,`optical cam too close: ${ox},${oz}`);
+    assert(localCam.y>=localHead.y-.75,`optical cam too low`);
+    assert(Math.abs(cam.position.x)<=15.81,`optical cam clipped building wall`);
+  }
+}
+unit.scale.setScalar(1);unit.position.set(11.5,0,0);unit.rotation.set(0,0,0);unit.updateMatrixWorld(true);
+wolfCamera(T,unit,head,new T.Vector3(14,.4,2),cam);
+assert(Math.abs(cam.position.x)<=15.81);
+console.log('XM-048 optical view clearance PASS');
