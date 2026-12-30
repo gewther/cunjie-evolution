@@ -1,3 +1,5 @@
+import {beginStroll,advanceStroll} from './palmStroll.js';
+import {recall} from './bond.js';
 import {clearance} from './footprint.js';
 import {BANK,createLinePicker} from './dialogueBank.js';
 import {advancePickup,beginPickup,deathArchive} from './pickupPlayer.js';
@@ -37,12 +39,12 @@ export function endingFor(run,c){
 
 const temperMood=t=>t==='calm'?'冷酷':t==='wry'?'傲慢':'';
 
-export function contact(run,free=false,random=Math.random){
+export function contact(run,free=false,random=Math.random,storage){
   const h=run.hunt;
   const picker=createLinePicker(random);
   const temper=()=>h.attack?.temper||h.temper||'calm';
   const c={
-    free,picker,range:Infinity,bearing:0,engaged:!free,trust:0,calls:0,passes:0,taunts:0,dodges:0,
+    free,picker,storage,stroll:null,requestStroll:false,range:Infinity,bearing:0,engaged:!free,trust:0,calls:0,passes:0,taunts:0,dodges:0,
     look:0,truce:0,stand:0,listenDelay:0,reply:'',line:0,speaker:'fenrir',mood:'',
     hintText:'',hintTime:0,queued:null,gesture:null,refused:false,exhausted:0,
     fall:0,post:0,ending:null,view:'street',signal:false,corner:false,
@@ -55,11 +57,11 @@ export function contact(run,free=false,random=Math.random){
       this.lastWords=type==='stomp'&&h.attack?.gazeTemper?(BANK.gaze_after[h.attack.gazeTemper]?.[0]??null):null;
       this.lastSpeaker=this.lastWords?'fenrir':null;
       this.post=0;this.gesture=null;this.line=0;this.hintTime=0;this.queued=null;
-      this.pickup=null;this.hazard=null;this.pinned=this.intimate=null;this.betrayWindow=0;
+      this.pickup=null;this.hazard=null;this.stroll=this.pinned=this.intimate=null;this.betrayWindow=0;
       h.caught=false;h.inside=false;h.roof=Infinity;run.sprint=false;
     },
     rehearse(kind,pos,yaw){
-      if(run.locked||this.ending)return false;
+      if(run.locked||this.ending||this.stroll)return false;
       if(HAZARD_KINDS.includes(kind)){
         beginHazard(run,kind,pos,yaw,{instant:true,rehearsal:true});
         return true;
@@ -114,16 +116,17 @@ export function contact(run,free=false,random=Math.random){
       }
     },
     talk(action){
-      if(run.locked||this.ending||h.caught||this.pickup||this.hazard||this.pinned||this.intimate)return;
+      if(run.locked||this.ending||h.caught||this.pickup||this.hazard||this.pinned||this.intimate||this.stroll)return;
       const attack=h.attack&&!h.attack.hit?h.attack:null;
       const style=temper(),mood=temperMood(style);
       if(['radio','wave','call','yield','pickup','pin'].includes(action)){
         this.action=action;this.actionTime=1.2;this.actionId++;
       }
-      if(action==='inspect'||action==='toe'){
+      this.requestStroll=false;
+      if(action==='inspect'||action==='toe'||action==='stroll'){
         if(!this.free)return;
         if(attack)return this.hint('先离开脚下的阴影。',1.4);
-        this.requestInspect=action==='inspect';this.requestToe=!this.requestInspect;
+        this.requestInspect=action==='inspect';this.requestToe=action==='toe';this.requestStroll=action==='stroll';
         this.request=this.requestPin=this.curious=false;
         this.truce=this.betrayWindow=0;
         if(this.range>16){
@@ -168,7 +171,7 @@ export function contact(run,free=false,random=Math.random){
           const key=this.calls===1?'call_first':this.dodges?'call_dodged':'call_again';
           this.exchange(
             {speaker:'gevi',text:picker.pick('gevi_call'),seconds:1.2},
-            {speaker:'fenrir',text:picker.pick(key,style),seconds:2.9,mood}
+            {speaker:'fenrir',text:this.calls===1&&recall(this,style)||picker.pick(key,style),seconds:2.9,mood}
           );
           break;
         }
@@ -255,8 +258,10 @@ export function contact(run,free=false,random=Math.random){
       if(run.energy<.06)this.exhausted=2;
       if(this.ending){this.post+=dt;return;}
       if(h.caught)return this.die('stomp');
+      if(this.stroll)return advanceStroll(run,dt,pos,yaw);
       if(this.intimate)return advanceIntimate(run,dt,pos,yaw);
-      if(this.free&&(this.requestInspect||this.requestToe)){
+      if(this.free&&(this.requestInspect||this.requestToe||this.requestStroll)){
+        if(this.range<=16&&this.requestStroll)return void beginStroll(run,pos,yaw);
         if(this.range<=16){beginIntimate(run,this.requestInspect?'inspect':'toe',pos,yaw);return;}
         this.summon=this.approach=6;
         this.stepDialogue(dt);return;
@@ -386,7 +391,7 @@ export function mobileControls(run){
     reset(){this.side=this.burst=this.snap=0;this.track=false;},
     dodge(sign){
       const p=run.contact?.pickup,hz=run.contact?.hazard;
-      if(run.contact?.pinned||run.contact?.intimate)return false;
+      if(run.contact?.stroll||run.contact?.pinned||run.contact?.intimate)return false;
       if(hz&&hz.stage==='impact')return false;
       if(p&&p.stage!=='stoop'&&p.stage!=='miss'&&p.stage!=='withdraw')return false;
       if(run.locked||run.hunt.caught||run.contact?.ending||this.cool>0||run.energy<.24&&p?.stage!=='stoop'&&hz?.stage!=='windup')return false;

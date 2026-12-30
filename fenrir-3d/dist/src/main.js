@@ -1,5 +1,6 @@
+import {strollPose} from './palmStroll.js';
 import {pressureInput} from './pressure.js';
-import {embodiment,pickupCamera,hazardCamera,pinnedCamera,intimateCamera} from './embodiment.js';
+import {embodiment,strollCamera,pickupCamera,hazardCamera,pinnedCamera,intimateCamera} from './embodiment.js';
 import {handRig} from './handRig.js';
 import {pickupPose} from './pickupPlayer.js';
 import {helmet} from './immersion.js';
@@ -54,7 +55,7 @@ const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
 addCinemaEntry(document.getElementById('panel'));
-let story=null,escape=null,hands,bodyView,carryCamera,hazardCam,pinCam,intimateCam;
+let story=null,escape=null,hands,bodyView,carryCamera,hazardCam,pinCam,intimateCam,strollCam;
 const escaping=chapter==='escape'||chapter==='contact';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
@@ -1033,6 +1034,7 @@ gltfLoader.load(
       bodyView=embodiment(camera,scene,(cue,power)=>sound(headset,power,
         cue==='impact'?{wet:true,broken:true}:{cue,wet:true}),document.getElementById('visor'));
       carryCamera=pickupCamera(unit,hands);
+      strollCam=strollCamera(unit,hands,(cue,power)=>sound(headset,power,{cue,wet:true}));
       hazardCam=hazardCamera(unit,scene,document.getElementById('visor'),
         (cue,power)=>sound(headset,power,{cue,wet:true}));
       intimateCam=intimateCamera(unit,(cue,power)=>sound(headset,power,{cue,wet:true}));
@@ -1361,9 +1363,9 @@ function renderTick(forcedDt=null){
     input.brain?.observe?.(step,input.observer,unit.position,size.scale);
     if(escape){
       const {contact:c,snapshot}=escape.run;
-      const p=c.pickup;
+      const p=c.pickup||c.stroll;
       input.reduced=reducedMotion.matches||query.has('reduced');
-      for(const side of ['L','R'])hands.setPose(side,p?.side===side?pickupPose(p,input.reduced):{});
+      for(const side of ['L','R'])hands.setPose(side,p?.side===side?(c.stroll?strollPose:pickupPose)(p,input.reduced):{});
       hands.update(quality.level,p?.side,snapshot?Infinity:step);
       if(p)input.handTilt=hands.hands[p.side].tilt;
     }
@@ -1580,6 +1582,7 @@ function renderTick(forcedDt=null){
     }else escape.ui.render(camera,canvas,dt);
     unit.updateMatrixWorld(true);
     carryCamera(camera,run,canvas,reduced);
+    strollCam?.(camera,run,canvas,reduced);
     hazardCam?.render(camera,run,canvas,reduced,dt);
     pinCam?.(camera,run,canvas,reduced);
     intimateCam?.(camera,run,canvas,reduced);

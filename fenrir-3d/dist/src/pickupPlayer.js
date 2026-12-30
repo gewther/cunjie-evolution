@@ -1,3 +1,4 @@
+import {recordBond} from './bond.js';
 import {createLinePicker} from './dialogueBank.js';
 import {recordArchive} from './fatalities.js';
 
@@ -14,7 +15,7 @@ export function deathArchive(type,storage){
   return recordArchive(type,storage);
 }
 
-export function beginPickup(run,pos,yaw){
+export function beginPickup(run,pos,yaw,stroll=null){
   const c=run.contact,picker=c.picker||fallbackPicker;
   const {x,z}=run.player,heading=Math.atan2(x-pos.x,z-pos.z);
   const side=Math.sin(heading-yaw)<0?'R':'L';
@@ -29,6 +30,11 @@ export function beginPickup(run,pos,yaw){
   c.pickup=p;c.gesture=null;c.request=false;c.curious=false;c.interest=false;
   c.down=false;c.fall=0;c.truce=0;
   run.sprint=false;
+  if(stroll){
+    Object.assign(p,{side:stroll.side,heading:yaw,temper:stroll.temper,strollComplete:stroll.completed});
+    enter(run,p,stroll.outcome);
+    return p;
+  }
   c.hint?.('掌影落下，立刻向侧边闪避！',1.4);
   c.say(picker.pick('stoop_fenrir',temper),2.2,'fenrir',moodFor(temper));
   return p;
@@ -167,10 +173,14 @@ export function advancePickup(run,dt){
       p.start={...run.player};run.touch?.reset();enter(run,p,'lift');
     }else if(stage==='lift')enter(run,p,'hold');
     else if(stage==='hold')enter(run,p,failure[temper]);
-    else if(stage==='putdown')enter(run,p,'withdraw');
+    else if(stage==='putdown'){
+      recordBond({encounters:1,escapes:1,lastOutcome:'pickup_putdown',lastTemper:temper},c.storage);
+      enter(run,p,'withdraw');
+    }
     else if(stage==='withdraw'||stage==='miss'){
       c.pickup=null;c.cool=4;c.gesture=null;
     }else{
+      recordBond({encounters:1,deaths:1,strolls:p.strollComplete?1:0,lastOutcome:stage,lastTemper:temper},c.storage);
       c.pickup=null;c.die(stage);
     }
   }

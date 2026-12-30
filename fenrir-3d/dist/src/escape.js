@@ -1,3 +1,4 @@
+import {beginStroll,advanceStroll,respondStroll} from './palmStroll.js';
 import {beginPickup,holdTime} from './pickupPlayer.js';
 import {beginHazard} from './fatalities.js';
 import {tryIntimateMove,beginIntimate,advanceIntimate,respondIntimate} from './intimate.js';
@@ -21,6 +22,24 @@ export function escapeRun(side=1){
     get threatened(){return seen>0;},
     get goal(){return stops[Math.min(2,this.index)];},
     view(x,z,yaw,pitch){
+      const s=this.contact?.stroll;
+      if(this.contact?.landing){
+        ({x,z}=this.contact.landing);this.contact.landing=null;
+      }
+      if(s){
+        if(!s.oriented){
+          s.oriented=true;
+          const turn=s.walkYaw+(s.side==='L'?.48:-.48)-yaw;
+          s.turn=Math.atan2(Math.sin(turn),Math.cos(turn));s.tilt=.14-pitch;s.blend=0;
+        }
+        if(s.blend<1){
+          const u=s.stage==='lift'?s.time/s.duration:1;
+          const blend=u*u*(3-2*u);
+          yaw+=s.turn*(blend-s.blend);pitch+=s.tilt*(blend-s.blend);s.blend=blend;
+        }
+        pitch=clamp(pitch,-1.45,1.35);
+        if(s.landing)({x,z}=s.landing);
+      }
       const p=this.contact?.pickup;
       if(p?.stage==='hold'){
         const base=p.heading+(p.side==='L'?.095:-.095);
@@ -32,6 +51,7 @@ export function escapeRun(side=1){
     },
     pace(dt,key,moving){
       const p=this.contact?.pickup,hz=this.contact?.hazard,pin=this.contact?.pinned;
+      if(this.contact?.stroll){this.running=this.moving=false;return 0;}
       this.running=moving&&(key||this.sprint)&&!spent;this.moving=moving;
       if(this.contact?.ending||this.contact?.intimate||pin||hz?.stage==='impact'||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
       const fast=(key||this.sprint)&&moving&&!spent;
@@ -48,7 +68,7 @@ export function escapeRun(side=1){
       if(this.locked||!dt)return;
       const c=this.contact;
       c?.tick(dt,pos,yaw);
-      if(c?.ending||c?.pickup||c?.hazard||c?.pinned||c?.intimate)return;
+      if(c?.ending||c?.stroll||c?.pickup||c?.hazard||c?.pinned||c?.intimate)return;
       hunt.advance(dt);
       if(hunt.caught){this.result='caught';this.locked=true;return;}
       if(!c?.free)this.time=Math.max(0,this.time-dt);
@@ -73,7 +93,7 @@ export function escapeRun(side=1){
     decide(pos,yaw,scale,stride,braking){
       if(this.locked)return {forward:0,turn:0};
       const c=this.contact;
-      if(c?.pickup||c?.hazard||c?.pinned||c?.intimate)return {forward:0,turn:0};
+      if(c?.stroll||c?.pickup||c?.hazard||c?.pinned||c?.intimate)return {forward:0,turn:0};
       if(c?.ending)return {forward:c.post>2.3?1:0,turn:c.post>1&&c.post<2.3?.72:0};
       if(c?.gesture&&!braking){
         const act=c.gesture;c.gesture=null;
@@ -81,7 +101,7 @@ export function escapeRun(side=1){
       }
       if(c?.truce||c?.free&&!c.engaged)return {forward:0,turn:0};
       if(c?.intimateGaze)return {forward:0,turn:0};
-      const approaching=c?.requestInspect||c?.requestToe;
+      const approaching=c?.requestStroll||c?.requestInspect||c?.requestToe;
       if(this.visible&&!braking&&!approaching){
         const attack=hunt.plan(pos,yaw,scale,c?.free?null:this.goal);
         if(attack)return {forward:0,turn:0,attack};
@@ -178,6 +198,12 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     run.sense(dt,unit.position,unit.rotation.y);
     ui.tick(dt);
     if(c.ending){if(pointer!==undefined)release();return;}
+    if(c.stroll){
+      const s=c.stroll;
+      aim.textContent='23 米掌心巡街 · '+(s.stage==='stroll'?(s.beat+1)+'/3':{lift:'升空',verdict:'悬停',putdown:'着陆'}[s.stage]);
+      status.textContent=s.walkDist.toFixed(1)+' m · '+(s.duration-s.time).toFixed(1)+' s';
+      return;
+    }
     if(c.intimate){
       const s=c.intimate;
       const stage={approach:'靠近',round1:'第一轮',round2:'决断',resolve:'回应',crush:'加压'};
@@ -277,13 +303,25 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
       pin_gap:{stage:'round2',temper:'wry',height:1.08,armPose:'brace',time:.4,gapWindow:1.2},
       pin_crush:{stage:'crush',temper:'calm',height:.36,armPose:'push',time:1.25}
     };
-    if(!Object.hasOwn(stages,name)&&!Object.hasOwn(hazards,name)&&!Object.hasOwn(pins,name)&&!Object.hasOwn(closeups,name)&&!['boots_radio','down_brace'].includes(name))return false;
+    if(!Object.hasOwn(stages,name)&&!Object.hasOwn(hazards,name)&&!Object.hasOwn(pins,name)&&!Object.hasOwn(closeups,name)&&!['stroll_skyline','stroll_lookdown','stroll_perch','boots_radio','down_brace'].includes(name))return false;
     run.locked=true;run.snapshot=name;run.energy=1;
     hud.classList.add('snapshot');sheet.hidden=true;
     Object.assign(run.player,{x:0,z:-1});
     Object.assign(run.hunt,{attack:null,inside:false,stagger:0,roof:Infinity,caught:false});
-    Object.assign(c,{pickup:null,hazard:null,pinned:null,intimate:null,ending:null,fall:0,down:false,actionTime:0});
-    if(stages[name]){
+    Object.assign(c,{stroll:null,pickup:null,hazard:null,pinned:null,intimate:null,ending:null,fall:0,down:false,actionTime:0});
+    if(name.startsWith('stroll_')){
+      const preview={...run,locked:false,hunt:{...run.hunt,temper:'calm'},contact:{...c,storage:null}};
+      const s=beginStroll(preview,{x:0,z:-14},0);
+      advanceStroll(preview,2);
+      if(name==='stroll_perch'){
+        for(let i=0;i<3;i++){respondStroll(preview,'lean_in');advanceStroll(preview,s.duration);}
+        advanceStroll(preview,2);
+      }else{
+        if(name==='stroll_lookdown')respondStroll(preview,'watch_street');
+        advanceStroll(preview,1.45);
+      }
+      c.stroll=s;
+    }else if(stages[name]){
       const [stage,time]=stages[name];
       const p=beginPickup(run,unit.position,0);
       Object.assign(p,{stage,time,temper:'calm'});
@@ -294,11 +332,11 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
       hz.time=hSpec.time;
     }else if(closeups[name]){
       const [mode,temper,choice]=closeups[name];
-      const preview={...run,locked:false,hunt:{...run.hunt,temper}};
+      const preview={...run,locked:false,hunt:{...run.hunt,temper},contact:{...c,storage:null}};
       const s=beginIntimate(preview,mode,{x:0,z:-10},0);
       advanceIntimate(preview,s.duration);
       respondIntimate(preview,choice);
-      advanceIntimate(preview,.75);
+      advanceIntimate(preview,.75);c.intimate=s;
     }else if(pins[name]){
       const pSpec=pins[name];
       Object.assign(run.player,{x:1.6,z:-3.2});

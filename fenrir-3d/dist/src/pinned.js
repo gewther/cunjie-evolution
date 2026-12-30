@@ -1,3 +1,4 @@
+import {recordBond,recall} from './bond.js';
 import {createLinePicker} from './dialogueBank.js';
 import {beginPickup} from './pickupPlayer.js';
 import {beginHazard} from './fatalities.js';
@@ -73,7 +74,7 @@ export function beginPinned(run,pos,yaw){
   run.touch?.reset();
   c.hint?.('被按在脚下了！推摇杆动弹不得 · 选应对或抓泄压缝',2.6);
   const gevi=picker.pick('pin_enter_gevi');
-  const fen=picker.pick('pin_enter_fenrir',temper);
+  const fen=recall(c,temper,picker)||picker.pick('pin_enter_fenrir',temper);
   if(c.exchange)c.exchange(
     {speaker:'gevi',text:gevi,seconds:1.15,mood:'urgent'},
     {speaker:'fenrir',text:fen,seconds:3.2,mood:moodFor(temper)},
@@ -173,6 +174,8 @@ export function respondPinned(run,choiceId){
   const c=run.contact,pin=c.pinned,picker=c.picker||fallbackPicker;
   if(run.locked||!pin||!['round1','round2'].includes(pin.stage))return false;
   const temper=pin.temper;
+  if(['break','push','stare'].includes(choiceId)&&pinnedChoices(pin).some(x=>x.id===choiceId))
+    recordBond({[choiceId==='break'?'obedience':'defiance']:1,lastOutcome:'pinned_'+choiceId,lastTemper:temper},c.storage);
 
   if(pin.stage==='round1'){
     pin.firstChoice=choiceId;
@@ -384,12 +387,14 @@ export function advancePinned(run,dt,pos,yaw){
       enterOutcome(run,pin,'crush','……呼……',picker.pick(`pin_${pin.temper}_r2_timeout_f`,pin.temper));
     }else if(pin.stage==='crush'){
       c.pinned=null;
+      recordBond({encounters:1,deaths:1,lastOutcome:'pinned_crush',lastTemper:pin.temper},c.storage);
       c.die('stomp');
     }else if(pin.stage==='escape'){
       const out=pin.outcome,truce=pin.truceOut,betray=pin.betrayAfter;
       const origin=pos||pin.origin,heading=yaw??pin.yaw;
       c.pinned=null;c.cool=4;
       if(out==='escape'){
+        recordBond({encounters:1,escapes:1,lastOutcome:'pinned_escape',lastTemper:pin.temper},c.storage);
         // Push player slightly outward clear of the sole
         const pushX=Math.sin(pin.heading)*4.2,pushZ=Math.cos(pin.heading)*4.2;
         run.player.x=clamp(run.player.x+pushX,-14.8,14.8);

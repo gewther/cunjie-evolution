@@ -41,6 +41,7 @@ function sleeves(camera){
 }
 function boots(scene){
   const {root,joint,box,build}=partsBatch('Gevi · raincoat',.26);
+  const hem=joint(root);
   const feet=[-1,1].map(s=>{
     const foot=joint(root,s*.142);
     // Rain trousers & tall waterproof boots clearly visible when looking down.
@@ -52,19 +53,19 @@ function boots(scene){
     box(foot,brass,0,.056,-.275,.118,.024,.034);
     for(let i=0;i<3;i++)box(foot,trim,0,.158+i*.022,-.168+i*.022,.104,.011,.014);
     // Slim rear coat hem behind calves so it frames without hiding the boots.
-    box(root,coat,.11*s,.58,.185,.195,.28,.115,.88).rotation.z=s*.11;
-    box(root,trim,.12*s,.445,.185,.19,.018,.12);
+    box(hem,coat,.11*s,.58,.185,.195,.28,.115,.88).rotation.z=s*.11;
+    box(hem,trim,.12*s,.445,.185,.19,.018,.12);
     return foot;
   });
-  return {...build(scene),feet};
+  return {...build(scene),feet,hem};
 }
 
 export function embodiment(camera,scene,emit=()=>{},visor){
   const arms=sleeves(camera),legs=boots(scene),axis=new V(0,1,0),dir=new V(),inv=new Q();
   let clock=0,stride=0,breath=0,actionId=0,splash=0,down=false,lastStage='',wind=0,click=-1;
   function update(dt,run,reduced=false,snapshot=false){
-    const c=run.contact,p=c.pickup,pin=c.pinned,intm=c.intimate,stage=p?.stage||'',fall=c.fall||0;
-    const air=!!p&&!['stoop','miss','withdraw'].includes(stage);
+    const c=run.contact,st=c.stroll,p=c.pickup,pin=c.pinned,intm=c.intimate,stage=p?.stage||'',fall=c.fall||0;
+    const air=!!st||!!p&&!['stoop','miss','withdraw'].includes(stage);
     const tension=intm?.85+.1*Math.max(intm.heat,intm.toeDepth):pin?.92:air?.81:Math.max(fall,clamp((.45-run.energy)*2.2,0,1));
     if(snapshot){clock=.36;stride=0;splash=pin?.75:fall;down=!!(fall||pin);}
     clock+=dt;if(run.moving)stride+=dt*(run.running?12:7);
@@ -99,22 +100,23 @@ export function embodiment(camera,scene,emit=()=>{},visor){
     if(visor){
       const pinCrush=intm?.stage==='crush'?smooth(intm.time,.4,1.9):pin?.stage==='crush'?smooth(pin.time,.5,1.85):0;
       const crack=off?Math.max(0,1-c.post*2.5):Math.max(smooth(squeeze,.36,.94),pinCrush);
-      const fog=intm?.mode==='inspect'?.28+.5*intm.heat:stage==='devour'?p.pose.offer:pin?.armPose==='break'?.52:pin?.stage==='crush'?.35:0;
+      const fog=st?.08+.2*st.grip:intm?.mode==='inspect'?.28+.5*intm.heat:stage==='devour'?p.pose.offer:pin?.armPose==='break'?.52:pin?.stage==='crush'?.35:0;
       if(intm)visor.style.setProperty('--overheat',(.34*intm.heat).toFixed(2));
       for(const [key,value] of [['splash',intm?.mode==='toe'?Math.max(splash,.7*intm.toeDepth):pin?Math.max(splash,.52):splash],['crack',crack],['steam',fog]])
         visor.style.setProperty('--'+key,value.toFixed(2));
     }
     const action=c.actionTime||0,show=action>0&&!fall&&!off&&!pin&&!intm;
-    const pinRadio=(intm||pin)?.armPose==='radio'&&(intm||pin).armTime>0;
+    const pinRadio=st?.armPose==='talk_bond'&&st.armTime>0||(intm||pin)?.armPose==='radio'&&(intm||pin).armTime>0;
     const radio=(show&&c.action!=='wave')||pinRadio;
     const fatigue=run.running&&run.energy<.45;
     arms.mesh.visible=!off&&!!(air||fall||show||fatigue||pin||intm);
     legs.mesh.visible=!off&&!fall&&!pin&&!intm&&(air||camera.rotation.x<-.48);
     if(legs.mesh.visible){
+      legs.hem.scale.setScalar(st&&st.lookDown>.2?0:1);
       legs.mesh.position.copy(camera.position);
-      legs.mesh.position.y-=air?1.52:1.7+bob;
+      legs.mesh.position.y-=st?1.58:air?1.52:1.7+bob;
       legs.mesh.rotation.y=camera.rotation.y;
-      legs.mesh.translateZ(air?-.48:-.22);
+      legs.mesh.translateZ(st?-.52-.32*st.lookDown:air?-.48:-.22);
       for(const [i,f] of legs.feet.entries()){
         const cycle=(i?1:-1)*(air?Math.sin(clock*3)*.56*factor:swing);
         f.position.z=.215*cycle;f.position.y=.112*Math.max(0,cycle);
@@ -129,7 +131,13 @@ export function embodiment(camera,scene,emit=()=>{},visor){
         const call=(show&&(radio?s<0:s>0))?lift:pinRadio&&s<0?1:0;
         const cross=smooth(fall,.38,1);
         let x=.3*width,y=-.51,z=-.43,angle=.21,rx=-.28;
-        if(intm){
+        if(st){
+          const lean=st.armPose==='lean_in',shake=st.grip*factor*Math.sin(clock*32+s);
+          x=width*(lean?.21:.31+.022*shake);
+          y=-.32+.07*st.lookDown+.09*st.grip+.024*shake;
+          z=-.44-.16*st.lookDown-.08*st.grip;
+          angle=lean?.62:.29;rx-=lean?.5:0;
+        }else if(intm){
           const pose=intm.armPose,shake=factor*Math.sin(clock*31+s);
           const reach=pose==='reach'&&s>0?smooth(1.5-intm.armTime,0,.62):0;
           x=.3*width;y=-.26;z=-.48;angle=.32;
@@ -186,7 +194,7 @@ export function embodiment(camera,scene,emit=()=>{},visor){
           .applyQuaternion(inv.copy(wrist.quaternion).invert());
         sleeve.quaternion.setFromUnitVectors(axis,dir);
         const fCurl=intm?(intm.armPose==='reach'&&s>0?-.06:intm.armPose==='freeze'?-.84:-.35):pin?(pin.armPose==='push'?-.08:pin.armPose==='break'?-.58:-.42):
-          air?-.72-.75*p.grip+.46*p.push:radio&&s<0?-1.22:-.32;
+          st?-.78+.64*st.grip:air?-.72-.75*p.grip+.46*p.push:radio&&s<0?-1.22:-.32;
         for(let i=0;i<digits.length;i++){
           const finger=digits[i];
           finger.rotation.x=fCurl;
@@ -564,6 +572,42 @@ export function pinnedCamera(unit,emit=()=>{}){
     if(pin.stage==='crush'){
       canvas.style.opacity=String(1-smooth(pin.time,1.15,2.02));
     }
+    return true;
+  };
+}
+
+export function strollCamera(unit,hands,emit=()=>{}){
+  const head=unit.getObjectByName('Head'),anchor=new V(),rot=new Q(),eye=new V();
+  const view=new Q(),angles=new T.Euler(0,0,0,'YXZ'),up=new V(0,1,0),matrix=new T.Matrix4();
+  let active,cue=0,steps=0;
+  return (camera,run,canvas,reduced=false)=>{
+    const s=run.contact.stroll;
+    if(!s)return false;
+    if(active!==s){active=s;cue=steps=0;}
+    if(s.cueId!==cue){cue=s.cueId;if(!run.snapshot)emit(s.lastCue,1);}
+    while(steps<s.stepCount){steps++;if(!run.snapshot)emit('soleThud',.45);}
+    hands.palmAnchor(s.side,anchor,rot);
+    camera.rotation.order='YXZ';
+    const pose=s.pose,sign=s.side==='L'?1:-1;
+    const down=s.lookDown,base=s.walkYaw+sign*.48;
+    const target=s.walkYaw+sign*2.79;
+    const delta=target-(run.snapshot?base:s.watchYaw??base);
+    const yaw=(run.snapshot?base:run.yaw??base)+Math.atan2(Math.sin(delta),Math.cos(delta))*down;
+    const pitch=run.snapshot?.14:clamp(run.pitch??.14,-1.45,1.35);
+    const roll=reduced?0:sign*(.31*s.grip+.035*s.sway);
+    // Lean over the outer rail. Keep the suspended boots in front of the palm.
+    anchor.z+=s.dir*1.2*down*unit.scale.x;
+    const mix=smooth(pose.up,0,.28);
+    if(s.landing)camera.position.set(s.landing.x,1.7,s.landing.z);
+    camera.position.lerp(anchor,mix);
+    const initial=run.snapshot?.14:s.watchPitch??.14;
+    view.setFromEuler(angles.set(clamp(pitch+(-.78-initial)*down,-1.48,1.38),yaw,roll,'YXZ'));
+    if(pose.perch){
+      eye.set(0,-1.24,3.18).applyMatrix4(head.matrixWorld);
+      rot.setFromRotationMatrix(matrix.lookAt(camera.position,eye,up));
+      view.slerp(rot,pose.perch);
+    }
+    camera.quaternion.slerp(view,mix);
     return true;
   };
 }

@@ -66,6 +66,7 @@
         <button id="askPin" data-say="pin">让他压在脚下</button>
         <button id="askInspect" data-say="inspect">让他俯身贴面</button>
         <button id="askToe" data-say="toe">脚尖抵胸顺从</button>
+        <button id="askStroll" data-say="stroll">让他拎着巡街</button>
         <button data-say="call">芬里尔！</button><button data-say="wave">挥手示意</button>
         <button data-say="touch">触碰装甲</button><button data-say="pass">让我过去</button>
         <button data-say="yield">我投降</button><button data-say="challenge">来追我</button>
@@ -85,6 +86,11 @@
             <button id="archiveClose" type="button" aria-label="关闭档案">✕</button>
           </header>
           <div class="arc-prog"><span id="archiveCount">已收录 0 / 10 份异常终止样本</span><progress id="archiveBar" max="1" value="0"></progress></div>
+          <section id="bondCard">
+            <header>羁绊与行为画像 <strong id="bondLabel"></strong><button type="button" id="bondReset">重置关系记忆</button></header>
+            <div><span id="bondCount"></span><span id="bondObey"></span><span id="bondDefy"></span><span id="bondStroll"></span></div>
+            <small id="bondNote"></small>
+          </section>
           <div id="archiveGrid"></div>
         </div>
       </div>
