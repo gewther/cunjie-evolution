@@ -1032,11 +1032,11 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #escapeHUD #talkTray button{touch-action:pan-y}
 #escapeHUD #askPin{grid-column:1/-1;background:#3a1922;color:#ffcbd4;border-color:#e0687c55}
 #escapeHUD.carried :is(#runActions,#runPad,#talkTray,#runArrow),.escaping:has(#escapeHUD.carried) #stick{display:none!important}
-:is(#escapeHUD.pinned,#escapeHUD.intimate) :is(#runActions,#runPad,#talkTray,#runArrow,#runArchive){display:none!important}
-:is(#escapeHUD.pinned,#escapeHUD.intimate) #lastChoice{grid-template-columns:1fr 1fr;width:min(360px,88vw);bottom:var(--low);gap:8px}
-:is(#escapeHUD.pinned,#escapeHUD.intimate) #lastChoice button.is-danger{color:#ffc4cc;border-color:#e4667788;background:#291018ee}
-:is(#escapeHUD.pinned,#escapeHUD.intimate) #lastChoice button.is-gap{color:#051822;background:#72f6e3;border-color:#c4fff5;font-weight:700;box-shadow:0 0 18px #5ef2df88}
-@media(max-width:640px){#viewportShell.escaping:has(:is(#escapeHUD.pinned,#escapeHUD.intimate)) #stick{bottom:calc(var(--safe-bottom) + 144px);opacity:.72}}
+:is(#escapeHUD.pinned,#escapeHUD.intimate,#escapeHUD.stroll) :is(#runActions,#runPad,#talkTray,#runArrow,#runArchive){display:none!important}
+:is(#escapeHUD.pinned,#escapeHUD.intimate,#escapeHUD.stroll) #lastChoice{grid-template-columns:1fr 1fr;width:min(360px,88vw);bottom:var(--low);gap:8px}
+:is(#escapeHUD.pinned,#escapeHUD.intimate,#escapeHUD.stroll) #lastChoice button.is-danger{color:#ffc4cc;border-color:#e4667788;background:#291018ee}
+:is(#escapeHUD.pinned,#escapeHUD.intimate,#escapeHUD.stroll) #lastChoice button.is-gap{color:#051822;background:#72f6e3;border-color:#c4fff5;font-weight:700;box-shadow:0 0 18px #5ef2df88}
+@media(max-width:640px){#viewportShell.escaping:has(:is(#escapeHUD.pinned,#escapeHUD.intimate,#escapeHUD.stroll)) #stick{bottom:calc(var(--safe-bottom) + 144px);opacity:.72}}
 #escapeHUD.carried #lastChoice{grid-template-columns:repeat(3,1fr);width:min(410px,93vw);bottom:var(--low)}
 #escapeHUD.carried #lastSend{color:#ffc090;border-color:#e19968}
 #escapeHUD.carried #lastStand{color:#98fff0}
@@ -1054,7 +1054,7 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
  radial-gradient(ellipse 13px 19px at 6% 49%,#122c424c 45%,#b9e8f878 70%,transparent 85%) no-repeat;
  mask-image:radial-gradient(ellipse,transparent 24%,black 72%)}
 #escapeHUD.snapshot>:not(#visor),.escaping:has(#escapeHUD.snapshot) #stick{display:none!important}
-#escapeHUD.intimate #runReply[data-hint]:not([data-hint=""])::after{content:attr(data-hint);display:block;color:#a1d1db;font-size:12px;font-weight:500;margin-top:3px}
+:is(#escapeHUD.intimate,#escapeHUD.stroll) #runReply[data-hint]:not([data-hint=""])::after{content:attr(data-hint);display:block;color:#a1d1db;font-size:12px;font-weight:500;margin-top:3px}
 #runReply[data-speaker="fenrir"]{color:#cdfbff;border-color:#5fe3f566;background:#061826f2}
 #runReply[data-speaker="gevi"]{color:#fff0dc;border-color:#f2b47c77;background:#1f1610ee}
 #runReply[data-speaker="dispatch"]{color:#b8f5dc;border-color:#5ad4a466;background:#071d1bee;font-family:ui-monospace,Consolas,system-ui}
@@ -1090,3 +1090,13 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 .arc-play:hover{background:#1b4a5e}
 @media(max-width:640px){#archiveGrid{grid-template-columns:1fr}.arc-sheet{padding:14px}}
 @media(prefers-reduced-motion:reduce){#visor::before,#visor svg{filter:opacity(.46)}}
+
+#escapeHUD #askStroll{background:linear-gradient(110deg,#093940,#203034);color:#ffda8c;border-color:#50dfcf99}
+.escaping:has(#escapeHUD.stroll) #stick{display:none!important}
+#bondCard{padding:10px 12px;background:#0a252f;border:1px solid #38727c;border-left:3px solid #71ebdd;font-size:13px}
+#bondCard header,#bondCard div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bondCard strong{color:#ffd489}
+#bondCard div{justify-content:space-between;color:#94e8df;margin:6px 0;font-variant-numeric:tabular-nums}
+#bondCard small{color:#c1d7df}
+#bondReset{margin-left:auto;padding:5px 8px;font-size:12px;color:#ffc799;background:#221f22;border:1px solid #916347;cursor:pointer}
+@media(max-height:520px){.arc-sheet{overflow-y:auto}.arc-sheet #archiveGrid{overflow:visible}}

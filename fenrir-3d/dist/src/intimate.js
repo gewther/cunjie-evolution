@@ -1,3 +1,4 @@
+import {recordBond,recall} from './bond.js';
 import {createLinePicker} from './dialogueBank.js';
 import {beginPinned} from './pinned.js';
 import {beginPickup} from './pickupPlayer.js';
@@ -43,7 +44,7 @@ export function intimateChoices(s){
 function cue(s,key){s.lastCue=key;s.cueId++;}
 function speak(c,s,key,geviId=''){
   const p=c.picker||picker;
-  const fen=p.pick(s.mode+'_'+key,s.temper);
+  const fen=key==='enter'&&recall(c,s.temper,p)||p.pick(s.mode+'_'+key,s.temper);
   const gKey=geviId?s.mode+'_gevi_'+geviId:'';
   const gText=gKey?p.pick(gKey):'';
   if(gText&&c.exchange){
@@ -119,6 +120,8 @@ function verdict(c,s,out,key,geviId=''){
 export function respondIntimate(run,id){
   const c=run.contact,s=c.intimate,row=rows(s)?.find(r=>r[0]===id);
   if(run.locked||!row)return false;
+  if(['submit','grovel','press_forehead','submit_deep','grovel_deep','defy_claw','hold_gaze'].includes(id))
+    recordBond({[poses[id]==='submissive'?'obedience':'defiance']:1,lastOutcome:s.mode+'_'+id,lastTemper:s.temper},c.storage);
   s.armPose=poses[id];s.armTime=1.5;
   if(s.armPose==='radio'){c.action='radio';c.actionTime=1.2;c.actionId++;}
   if(s.armPose==='reach')s.touched=true;
@@ -146,6 +149,7 @@ export function tryIntimateMove(run,u,v,dt){
   if(run.locked||!rows(s)||dt<=0||mag<.25)return;
   s.movePulse=1;s.moveX=u/mag;s.moveZ=v/mag;
   if(!s.stillRequired||s.moveCool>0)return;
+  recordBond({defiance:1,lastOutcome:s.mode+'_violation',lastTemper:s.temper},c.storage);
   s.movedViolation=true;s.moveCool=1.8;
   const k=s.mode==='toe'?'toeDepth':'lean';
   s.from[k]=Math.min(1,s.from[k]+.1);
@@ -159,13 +163,14 @@ function finish(run,s,pos,yaw){
   c.intimate=null;
   switch(s.outcome){
     case 'release':
+      recordBond({encounters:1,escapes:1,lastOutcome:s.mode+'_release',lastTemper:s.temper},c.storage);
       c.truce=s.truceOut;c.cool=6;c.betrayArmed=s.betrayAfter;c.betrayGaze=0;
       break;
     case 'to_toe':beginIntimate(run,'toe',pos,yaw);break;
     case 'to_pinned':beginPinned(run,pos,yaw);break;
     case 'to_pickup':Object.assign(beginPickup(run,pos,yaw),{stage:'lift',time:0});break;
     case 'to_drag':case 'to_reactor':beginHazard(run,s.outcome.slice(3),pos,yaw,{instant:true});break;
-    case 'stomp':c.die('stomp');break;
+    case 'stomp':recordBond({encounters:1,deaths:1,lastOutcome:s.mode+'_stomp',lastTemper:s.temper},c.storage);c.die('stomp');break;
   }
 }
 export function advanceIntimate(run,dt,pos,yaw){

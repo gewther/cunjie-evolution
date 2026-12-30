@@ -1,3 +1,4 @@
+import {strollPose} from './palmStroll.js';
 import {palmY,palmDepth} from './handRig.js';
 import {pickupPose} from './pickupPlayer.js';
 import {poseHazard} from './fatalities.js';
@@ -498,19 +499,44 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   }
   // Solve the wrist from the desired eye centre, not the other way round.
   // Keep the elbow outside the chest and the camera on the distal side.
-  function playerPickup(p,input){
-    const pose=p.pose=pickupPose(p,input.reduced);
+  function playerStroll(st,input){
+    root.position.x=clamp(st.walkPos.x,-4.5,4.5);
+    root.position.z=clamp(st.walkPos.z,-22,22);
+    playerPickup(st,input,strollPose(st,input.reduced));
+  }
+  // Three touchdowns per block. The support ankle stays in world space
+  // while the opposite foot catches up at the viewing stop.
+  function strideFoot(l,s,weight){
+    const phase=Math.min(3,Math.max(0,s.stepPhase-3*s.beat));
+    const i=Math.min(2,Math.floor(phase)),u=phase-i;
+    const swing=legs[(3*s.beat+i)%2]===l;
+    const from=i===2?4.5:0,to=i===0?4.5:9;
+    const at=swing?from+(to-from)*ease(u):[0,4.5,9][i];
+    l.pos.z+=s.dir*(at-3*phase)*weight;
+    if(swing)l.pos.y+=2.4*scale*wave(u)**2*weight;
+  }
+  function playerPickup(p,input,stroll=null){
+    const pose=p.pose=stroll||pickupPose(p,input.reduced);
     const {reach,up:lift,offer,open,sway}=pose;
     const sign=p.side==='L'?1:-1,leg=legs[sign>0?0:1];
-    const diff=p.heading-p.yaw;
-    root.rotation.y=p.yaw+Math.atan2(Math.sin(diff),Math.cos(diff))*
-      (p.stage==='stoop'?ease(p.time/1.1):p.stage==='miss'?p.dip:1);
+    const diff=(stroll?p.walkYaw:p.heading)-p.yaw;
+    const turn=stroll&&p.stage==='lift'?lift:p.stage==='stoop'?ease(p.time/1.1):p.stage==='miss'?p.dip:1;
+    root.rotation.y=p.yaw+Math.atan2(Math.sin(diff),Math.cos(diff))*turn;
+    const walking=stroll?(p.stage==='stroll'?1:p.stage==='verdict'?1-ease(p.time/.65):0):0;
+    const gait=walking?Math.sin(Math.PI*p.stepPhase)*walking:0;
     const axis=lateral.clone().applyQuaternion(root.quaternion);
     const dip=reach*(1-lift),rise=shape.rise||0;
     pelvis.position.y-=(9.25+rise)*dip;
     pelvis.position.z-=.65*dip;
     pitchBone(spine,axis,1.49*dip+.134*lift);
     pitchBone(tail,axis,-1.26*dip);
+    if(stroll){
+      pelvis.position.y+=.28*gait*gait-.19*walking;
+      spine.rotateY(.052*gait);tail.rotateY(-.17*gait);
+      const attention=p.beatAnswered||p.stage==='verdict';
+      head.rotateY(sign*(attention?.19:.09+.07*Math.sin(p.elapsed*1.5))*lift);
+      pitchBone(head,axis,(attention?.11:.04*Math.sin(p.elapsed*1.5))*lift);
+    }
     const nod=p.stage==='hold'?(p.temper==='bold'?.06:p.temper==='wry'?.045:.018)*Math.sin(2*p.time):0;
     pitchBone(head,axis,-.84*dip+(.27+nod-.42*offer)*lift+
       (p.stage==='drop'?.61*ease(p.time/.95):0));
@@ -519,6 +545,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     articulate?.(open);
     for(const l of legs){
       l.pos.copy(home(l,root.position,root.rotation.y));
+      if(walking)strideFoot(l,p,walking);
       l.orientation.copy(facing(root.rotation.y+l.toeIn));
     }
     fitReach();
@@ -530,9 +557,16 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     const qa=arm.quaternion.clone(),qb=forearm.quaternion.clone(),qc=hand.quaternion.clone();
     const a=forearm.position.length()*scale,b=hand.position.length()*scale;
     const shoulder=arm.getWorldPosition(new V());
-    const start=root.worldToLocal(new V(p.start.x,0,p.start.z));
+    const groundPoint=p.landing||p.start;
+    const start=root.worldToLocal(new V(groundPoint.x,0,groundPoint.z));
     const groundZ=clamp(start.z,8.85,13.55);
     const goal=new V(sign*(.55+sway),23+rise,7.78);
+    if(stroll){
+      const blend=p.stage==='verdict'&&['crush','drop','devour'].includes(p.outcome)?1-ease(p.time/2):1;
+      goal.x+=sign*1.35*blend;
+      goal.y+=.17*gait*gait+2.2*pose.perch;
+      goal.z=Math.min(goal.z-.85*pose.perch,(33-p.dir*p.walkPos.z)/scale-1.2*p.lookDown);
+    }
     // Arc forward around the flexed knees before returning to chest level.
     goal.lerp(new V(0,1.7/scale,groundZ),1-lift);
     goal.z+=2.15*Math.sin(Math.PI*lift);
@@ -1192,8 +1226,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    const stroll=input.brain?.contact?.stroll;
     const intimate=input.brain?.contact?.intimate;
-    if(intimateActive&&!intimate){
+    if(intimateActive&&!intimate&&!stroll){
       restore();
       articulate?.(0);
       for(const l of legs){
@@ -1201,13 +1236,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
         l.orientation.copy(facing(root.rotation.y+l.toeIn));
       }
     }
-    intimateActive=!!intimate;
-    if(intimate){
+    intimateActive=!!(intimate||stroll);
+    if(intimate||stroll){
       if(phase||queued.length||effort)api.cancel();
       restore();
       for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
       posed=true;
-      playerIntimate(intimate,input);
+      if(stroll)playerStroll(stroll,input);else playerIntimate(intimate,input);
       return;
     }
     const pin=input.brain?.contact?.pinned;

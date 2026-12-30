@@ -1,11 +1,22 @@
+import {readBond,bondPersona,resetBond} from './bond.js';
 import {ARCHIVE_CATALOG,readArchive} from './fatalities.js';
 
 export function archiveUI(el,{free=false,onOpen=()=>{},onClose=()=>{},onRehearse=()=>{}}={}){
   const modal=el('archiveModal'),grid=el('archiveGrid'),meter=el('archiveCount');
   const bar=el('archiveBar'),btnTop=el('runArchive'),btnFeed=el('feedArchive'),btnClose=el('archiveClose');
   let open=false;
+  const reset=el('bondReset');
+  if(reset)reset.onclick=()=>{resetBond();render();};
 
   function render(){
+    if(el('bondCard')){
+      const b=readBond(),persona=bondPersona(b);
+      const fields={bondLabel:persona.label,bondCount:'遭遇 '+b.encounters,bondObey:'顺从 '+b.obedience,
+        bondDefy:'反抗 '+b.defiance,bondStroll:'巡街 / 偏爱 '+b.strolls+' / '+b.favors,bondNote:'芬里尔 · '+persona.summary};
+      for(const [key,value] of Object.entries(fields)){
+        const node=el(key);if(node)node.textContent=value;
+      }
+    }
     const {unlocked,counts,total}=readArchive();
     const label=`档案 ${unlocked.length}/${total}`;
     if(btnTop)btnTop.textContent=label;
