@@ -1,5 +1,6 @@
 import {respond} from './pickupPlayer.js';
 import {FEED_LINES,SPEAKERS} from './dialogueBank.js';
+import {archiveUI} from './archiveUI.js';
 import {phoneControls} from './phone.js';
 import {endings,dodgeSide} from './contact.js';
 
@@ -126,7 +127,29 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     const match=/^(?:Digit|Numpad)([123])$/.exec(e.code);
     if(match){e.preventDefault();respond(run,keys[Number(match[1])-1]);}
   });
-  let held=false;
+  let held=false,wasLocked=false;
+  const archive=archiveUI(el,{
+    free:c.free,
+    onOpen(){wasLocked=run.locked;run.locked=true;nav.resetInput();reset();},
+    onClose(){if(!wasLocked&&!c.ending&&!run.result&&el('escapeSheet')?.hidden)run.locked=false;},
+    onRehearse(kind){
+      if(c.ending){
+        c.ending=null;shown='';lastBeat=-1;
+        hud.classList.remove('offline');feed.hidden=true;
+      }
+      el('escapeSheet').hidden=true;
+      run.locked=false;
+      // Place courier in front/behind appropriately for clean immediate rehearsal
+      if(kind==='tail'){
+        run.player.x=unit.position.x-Math.sin(unit.rotation.y)*7;
+        run.player.z=unit.position.z-Math.cos(unit.rotation.y)*7;
+      }else if(kind==='car'){
+        run.player.x=-6.4;run.player.z=7.4;
+      }
+      c.rehearse(kind,unit.position,unit.rotation.y);
+    }
+  });
+  c.onArchiveChange=()=>archive.render();
   el('feedRetry').onclick=()=>location.reload();
   el('feedCam').onclick=()=>{c.view='street';};
   el('feedWolf').onclick=()=>{c.view='wolf';};
@@ -177,8 +200,8 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     }
     const {x,z}=run.player;
     c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
-    const p=c.pickup,hold=p?.stage==='hold';
-    hud.classList.toggle('carried',!!p&&!['stoop','miss','withdraw'].includes(p.stage));
+    const p=c.pickup,hz=c.hazard,hold=p?.stage==='hold';
+    hud.classList.toggle('carried',(!!p&&!['stoop','miss','withdraw'].includes(p.stage))||hz?.stage==='impact');
     if(held!==hold){
       held=hold;
       const names=hold?['稳住抓紧','锁视回应','拼命挣扎']:['起身','求饶','发求救信号'];
@@ -218,7 +241,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   function render(camera,canvas,dt){
     if(!head)return;
     const player=run.player;
-    if(c.pickup)return;
+    if(c.pickup||c.hazard)return;
     if(!c.ending){
       // motion.restore() restores these bones on the following frame.
       const attentive=c.look||c.truce||c.free&&!c.engaged||c.down;
@@ -274,5 +297,5 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       aim.lerp(origin,.25);aim.y=3.5;camera.lookAt(aim);
     }
   }
-  return {reset,tick,render};
+  return {reset,tick,render,archive};
 }

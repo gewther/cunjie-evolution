@@ -1,4 +1,5 @@
 import {createLinePicker} from './dialogueBank.js';
+import {recordArchive} from './fatalities.js';
 
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const ease=x=>{const u=clamp(x);return u*u*(3-2*u);};
@@ -6,19 +7,11 @@ export const holdTime={calm:12,wry:14,bold:9.5};
 export const gravity=9.8,fallTime=Math.sqrt(2*(23-.24)/gravity);
 const duration={stoop:1.4,lift:2.4,putdown:2.65,withdraw:1.22,miss:.94,drop:fallTime,crush:2.6,devour:3.8};
 const failure={calm:'devour',wry:'drop',bold:'crush'};
-const key='fenrir.archive.v1',types=['stomp','drop','crush','devour'];
 const moodFor=t=>t==='calm'?'冷酷':t==='wry'?'傲慢':'';
 const fallbackPicker=createLinePicker();
 
 export function deathArchive(type,storage){
-  try{
-    storage??=globalThis.localStorage;
-    let saved;
-    try{saved=JSON.parse(storage?.getItem(key));}catch{}
-    const list=types.filter(k=>Array.isArray(saved)&&saved.includes(k)||k===type);
-    if(types.includes(type))storage?.setItem(key,JSON.stringify(list));
-    return list;
-  }catch{return [];}
+  return recordArchive(type,storage);
 }
 
 export function beginPickup(run,pos,yaw){

@@ -208,3 +208,197 @@ export function pickupCamera(unit,hands){
     }
   };
 }
+
+// One-draw-call overturning sedan shell used only during the 'car' fatality.
+// Completely separate from traffic.js InstancedMesh fleet.
+export function buildCrashCar(scene){
+  const {root,joint,box,build}=partsBatch('OverturningSedan',.58);
+  const body=joint(root,0,.62,0);
+  // High-contrast rain-slick silver-slate sedan silhouette (~192 tris, 1 draw call).
+  box(body,0x6e8598,0,.04,0,1.92,.62,4.46,.96);
+  box(body,0x52697d,0,.56,-.16,1.64,.54,2.28,.76);
+  box(body,0x274d66,0,.55,.98,1.52,.42,.18,.86);
+  box(body,0x213f54,0,.55,-1.32,1.48,.38,.18,.86);
+  box(body,0x243b4e,.84,.54,-.16,.08,.38,1.95,.9);
+  box(body,0x243b4e,-.84,.54,-.16,.08,.38,1.95,.9);
+  box(body,0x1a232c,0,-.33,0,1.76,.14,4.1);
+  for(const sx of [-.88,.88])for(const sz of [-1.35,1.35])
+    box(body,0x181f26,sx,-.24,sz,.3,.56,.56);
+  const hlL=box(body,0xfff6d8,-.64,.1,2.26,.42,.18,.1);
+  const hlR=box(body,0xfff6d8,.64,.1,2.26,.42,.18,.1);
+  box(body,0xffaa2b,-.84,.06,2.22,.2,.16,.12);
+  box(body,0xffaa2b,.84,.06,2.22,.2,.16,.12);
+  box(body,0xff3b44,-.64,.1,-2.26,.42,.16,.1);
+  box(body,0xff3b44,.64,.1,-2.26,.42,.16,.1);
+  const built=build(scene);
+  built.mesh.visible=false;
+  return {...built,body,hlL,hlR};
+}
+
+// Late camera + crash-car + visor-effect controller for the 6 new V75.2 fatalities.
+export function hazardCamera(unit,scene,visor,emit=()=>{}){
+  const easeH=x=>{const u=clamp(x,0,1);return u*u*(3-2*u);};
+  const car=buildCrashCar(scene);
+  const head=unit.getObjectByName('Head');
+  const chest=unit.getObjectByName('Chest');
+  const tails=[1,2,3,4,5].map(i=>unit.getObjectByName('Tail_0'+i)).filter(Boolean);
+  const aim=new V(),pos=new V(),fwd=new V(),up=new V(0,1,0);
+  const mat=new T.Matrix4();
+  let lastStage='',sounded=false;
+
+  function render(camera,run,canvas,reduced){
+    const c=run.contact,hz=c.hazard;
+    if(!hz){
+      car.mesh.visible=false;
+      if(visor)visor.style.setProperty('--overheat','0');
+      lastStage='';sounded=false;
+      return false;
+    }
+    const key=hz.kind+':'+hz.stage;
+    if(key!==lastStage){lastStage=key;sounded=false;}
+    if(hz.stage==='impact'&&!sounded){
+      sounded=true;
+      if(hz.kind==='tail')emit('tailWhip',1);
+      if(hz.kind==='kick')emit('windFall',.9);
+      if(hz.kind==='car')emit('carRoll',1);
+      if(hz.kind==='reactor')emit('reactorOverload',1);
+      if(hz.kind==='drag')emit('asphaltDrag',1);
+      if(hz.kind==='betray')emit('tinnitus',.9);
+    }
+    const s=Math.max(.25,unit.scale.x||1),side=hz.side||1,t=hz.time;
+    car.mesh.visible=hz.kind==='car';
+    if(visor)visor.style.setProperty('--overheat',hz.kind==='reactor'&&hz.stage==='impact'?
+      ((reduced?.65:1)*easeH(t/2.1)).toFixed(2):'0');
+
+    if(hz.stage==='windup'){
+      if(hz.kind==='car'){
+        const u=easeH(t/Math.max(.01,hz.windup));
+        car.body.position.set(hz.carPos.x,.62+.22*u,hz.carPos.z);
+        car.body.rotation.set(0,hz.heading,-side*.28*u,'YXZ');
+        car.refresh();
+      }
+      return false;
+    }
+
+    if(hz.kind==='tail'){
+      const hit=easeH(t/.38),fly=easeH((t-.32)/.92),land=easeH((t-1.25)/.45);
+      const tailTip=(tails.at(-1)||unit).getWorldPosition(pos);
+      const wallX=clamp(hz.start.x+side*11.5,-14.6,14.6);
+      const wallZ=clamp(hz.start.z+2.8,-32,32);
+      const x=hz.start.x+(wallX-hz.start.x)*fly;
+      const z=hz.start.z+(wallZ-hz.start.z)*fly;
+      const arc=3.1*Math.sin(Math.PI*clamp((t-.32)/.95,0,1));
+      const y=Math.max(.28,1.7*(1-land)+.28*land+arc);
+      camera.position.set(x,y,z);
+      aim.copy(t<.42?tailTip:unit.position.clone().add(new V(0,14*s,0)));
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      const roll=(reduced?.24:1)*(side*(.35*hit+1.05*land)+(!reduced?.45*Math.sin(Math.PI*fly):0));
+      camera.rotateZ(roll);
+      if(visor){
+        visor.style.setProperty('--splash',String(Math.min(1,fly*1.2)));
+        visor.style.setProperty('--crack',String(easeH((t-1.15)/.4)));
+      }
+      canvas.style.opacity=String(1-easeH((t-1.85)/.38));
+      return true;
+    }
+
+    if(hz.kind==='kick'){
+      const u=clamp((t-.25)/1.65,0,1);
+      fwd.set(Math.sin(hz.heading),0,Math.cos(hz.heading));
+      const travel=22*u;
+      const x=clamp(hz.start.x+fwd.x*travel,-14.8,14.8);
+      const z=clamp(hz.start.z+fwd.z*travel,-33,33);
+      const y=Math.max(.26,1.65*(1-u)+.26*u+9.4*4*u*(1-u));
+      camera.position.set(x,y,z);
+      aim.copy(unit.position).add(new V(0,(11+8*u)*s,0));
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      if(!reduced)camera.rotateZ(side*(.68*Math.sin(u*Math.PI*1.6)));
+      if(visor)visor.style.setProperty('--crack',String(easeH((t-1.72)/.32)));
+      canvas.style.opacity=String(1-easeH((t-1.85)/.28));
+      return true;
+    }
+
+    if(hz.kind==='car'){
+      const u=easeH(t/1.88);
+      // Keep the overturning sedan angled front-three-quarter toward the lens
+      // so headlights, windshield, hazard lamps and tumbling roof clearly read.
+      const dx=hz.carPos.x-hz.start.x,dz=hz.carPos.z-hz.start.z;
+      const len=Math.max(.5,Math.hypot(dx,dz));
+      const ux=dx/len,uz=dz/len;
+      const startDist=Math.max(5.8,len),endDist=1.9;
+      const curDist=startDist+(endDist-startDist)*u;
+      const cx=hz.start.x+ux*curDist,cz=hz.start.z+uz*curDist;
+      const lift=1.05*Math.sin(Math.PI*clamp(u*1.05,0,1));
+      const faceYaw=Math.atan2(hz.start.x-cx,hz.start.z-cz)-side*.48;
+      car.body.position.set(cx,.72+lift,cz);
+      car.body.rotation.set(.18*u,faceYaw,-side*(.22+.92*u),'YXZ');
+      const blink=Math.sin(t*18)>0?3.2:.3;
+      car.tint(car.hlL,blink,blink*.94,blink*.72);
+      car.tint(car.hlR,blink,blink*.94,blink*.72);
+      car.refresh();
+      camera.position.set(hz.start.x,Math.max(.55,1.65-.95*easeH((t-1.05)/.75)),hz.start.z);
+      aim.set(cx,.95+lift*.55,cz);
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      if(!reduced)camera.rotateZ(side*.22*u);
+      if(visor){
+        visor.style.setProperty('--splash',String(easeH(t/.65)));
+        visor.style.setProperty('--crack',String(easeH((t-1.48)/.42)));
+      }
+      canvas.style.opacity=String(1-easeH((t-1.82)/.4));
+      return true;
+    }
+
+    if(hz.kind==='reactor'){
+      const u=easeH(t/2.15);
+      chest.getWorldPosition(pos);
+      fwd.set(0,0,1).applyQuaternion(unit.quaternion);
+      fwd.y=0;if(fwd.lengthSq()<1e-6)fwd.set(0,0,1);else fwd.normalize();
+      // Outer octagonal chest reactor sits at local z ~4.62; keep camera strictly
+      // clear (>= 6.65*s from Chest origin, i.e. >= 2.0m clear of reactor face).
+      const dist=(9.6-2.9*u)*s;
+      camera.position.set(clamp(pos.x+fwd.x*dist,-15.5,15.5),pos.y+.15*s,pos.z+fwd.z*dist);
+      aim.set(pos.x,pos.y+.55*s,pos.z);
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      if(!reduced){
+        const tremble=.035*u*Math.sin(t*42);
+        camera.position.x+=tremble;camera.position.y+=tremble*.7;
+      }
+      if(visor)visor.style.setProperty('--crack',String(easeH((t-1.25)/.9)));
+      canvas.style.opacity=String(1-easeH((t-2.28)/.36));
+      return true;
+    }
+
+    if(hz.kind==='drag'){
+      const u=easeH(t/1.95);
+      fwd.set(Math.sin(hz.heading),0,Math.cos(hz.heading));
+      const slide=10.5*u;
+      const x=clamp(hz.start.x-fwd.x*slide,-14.8,14.8);
+      const z=clamp(hz.start.z-fwd.z*slide,-33,33);
+      const buzz=reduced?0:.035*Math.sin(t*52)*u;
+      camera.position.set(x,.36+Math.abs(buzz),z);
+      aim.set(unit.position.x,Math.max(2.2,6.5*s*(1-.35*u)),unit.position.z);
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      camera.rotateZ((reduced?.12:.36)*side+buzz*3);
+      if(visor){
+        visor.style.setProperty('--splash',String(Math.min(1,.45+u)));
+        visor.style.setProperty('--crack',String(easeH((t-1.1)/.7)));
+      }
+      canvas.style.opacity=String(1-easeH((t-1.82)/.36));
+      return true;
+    }
+
+    if(hz.kind==='betray'){
+      head.getWorldPosition(pos);
+      camera.position.set(hz.start.x,Math.max(.34,1.7-1.32*easeH((t-.95)/.9)),hz.start.z);
+      aim.lerpVectors(pos,unit.position.clone().add(new V(0,2.4*s,0)),easeH((t-1.0)/.8));
+      camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+      if(!reduced)camera.rotateZ(.24*easeH((t-1.1)/.8));
+      if(visor)visor.style.setProperty('--crack',String(easeH((t-1.65)/.45)));
+      canvas.style.opacity=String(1-easeH((t-1.92)/.38));
+      return true;
+    }
+    return false;
+  }
+
+  return {car,render};
+}

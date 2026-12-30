@@ -180,6 +180,30 @@ export function foley(btn,reactions){
       layer('lowpass',620,350,.26,.6);
       return;
     }
+    if(cue==='tailWhip'){
+      layer('bandpass',1800,320,.42,.38);
+      layer('lowpass',480,68,.38,.55,.32);
+      layer('highpass',2600,1100,.24,.18,.34);
+      return;
+    }
+    if(cue==='carRoll'){
+      layer('bandpass',940,220,.34,.75);
+      layer('lowpass',360,54,.44,.85,.25);
+      layer('tone',880,660,.11,.18,.12);
+      layer('tone',880,660,.11,.18,.52);
+      return;
+    }
+    if(cue==='reactorOverload'){
+      layer('tone',92,286,.26,1.6);
+      layer('tone',184,572,.14,1.5,.1);
+      layer('bandpass',620,2400,.24,1.55);
+      return;
+    }
+    if(cue==='asphaltDrag'){
+      layer('bandpass',1450,580,.36,1.35);
+      layer('lowpass',420,160,.28,1.35);
+      return;
+    }
     if(cue==='shoe'){
       layer('tone',154,68,.068,.085);
       layer('bandpass',wet?1950:880,420,.09,wet?.16:.085,.018);

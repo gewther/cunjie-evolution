@@ -1,4 +1,5 @@
 import {beginPickup,holdTime} from './pickupPlayer.js';
+import {beginHazard} from './fatalities.js';
 import {contact,mobileControls} from './contact.js';
 import {contactHUD} from './contactHUD.js';
 import {shadowField} from './immersion.js';
@@ -28,9 +29,9 @@ export function escapeRun(side=1){
       return {x,z,yaw,pitch};
     },
     pace(dt,key,moving){
-      const p=this.contact?.pickup;
+      const p=this.contact?.pickup,hz=this.contact?.hazard;
       this.running=moving&&(key||this.sprint)&&!spent;this.moving=moving;
-      if(this.contact?.ending||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
+      if(this.contact?.ending||hz?.stage==='impact'||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
       const fast=(key||this.sprint)&&moving&&!spent;
       this.energy=clamp(this.energy+dt*(fast?-.23:.118),0,1);
       if(!this.energy)spent=true;
@@ -43,7 +44,7 @@ export function escapeRun(side=1){
       if(this.locked||!dt)return;
       const c=this.contact;
       c?.tick(dt,pos,yaw);
-      if(c?.ending||c?.pickup)return;
+      if(c?.ending||c?.pickup||c?.hazard)return;
       hunt.advance(dt);
       if(hunt.caught){this.result='caught';this.locked=true;return;}
       if(!c?.free)this.time=Math.max(0,this.time-dt);
@@ -68,7 +69,7 @@ export function escapeRun(side=1){
     decide(pos,yaw,scale,stride,braking){
       if(this.locked)return {forward:0,turn:0};
       const c=this.contact;
-      if(c?.pickup)return {forward:0,turn:0};
+      if(c?.pickup||c?.hazard)return {forward:0,turn:0};
       if(c?.ending)return {forward:c.post>2.3?1:0,turn:c.post>1&&c.post<2.3?.72:0};
       if(c?.gesture&&!braking){
         const act=c.gesture;c.gesture=null;
@@ -171,6 +172,14 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     run.sense(dt,unit.position,unit.rotation.y);
     ui.tick(dt);
     if(c.ending){if(pointer!==undefined)release();return;}
+    if(c.hazard){
+      const hz=c.hazard;
+      const names={tail:'尾刃横扫',kick:'足尖抛掷',car:'街车倾覆',reactor:'炉芯过载',drag:'湿街拖行',betray:'失约回头'};
+      aim.textContent=hz.stage==='windup'?(names[hz.kind]+' · 闪避'):names[hz.kind];
+      status.textContent=hz.stage==='windup'?Math.max(0,hz.windup-hz.time).toFixed(1)+' s':'信使 07';
+      el('runFuel').value=run.energy;fuel=undefined;
+      return;
+    }
     if(c.pickup){
       const p=c.pickup,hold=p.stage==='hold';
       const metric=p.temper==='bold'?'压力 '+Math.round(p.pressure*100)+'%':p.temper==='wry'?'平衡 '+Math.round(p.balance*100)+'%':'回应 '+p.gazes+' / 2';
@@ -226,16 +235,29 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
   function snapshot(name){
     const stages={palm_eye:['hold',0],drop_fall:['drop',.85],jaw_devour:['devour',2.84],
       palm_crush:['crush',2.6*(.5-Math.sin(Math.asin(1-2*(.88-.55)/.45)/3))]};
-    if(!Object.hasOwn(stages,name)&&!['boots_radio','down_brace'].includes(name))return false;
+    const hazards={
+      tail_sweep:{kind:'tail',time:1.38,px:2.4,pz:-18.5},
+      kick_launch:{kind:'kick',time:.92,px:0,pz:-3.2},
+      car_crush:{kind:'car',time:.76,px:-4.8,pz:8.4,carPos:{x:-9.4,z:5.6}},
+      reactor_burn:{kind:'reactor',time:1.28,px:0,pz:2},
+      asphalt_drag:{kind:'drag',time:1.1,px:1.2,pz:-2.5},
+      betray_turn:{kind:'betray',time:.95,px:0,pz:3.5}
+    };
+    if(!Object.hasOwn(stages,name)&&!Object.hasOwn(hazards,name)&&!['boots_radio','down_brace'].includes(name))return false;
     run.locked=true;run.snapshot=name;run.energy=1;
     hud.classList.add('snapshot');sheet.hidden=true;
     Object.assign(run.player,{x:0,z:-1});
     Object.assign(run.hunt,{attack:null,inside:false,stagger:0,roof:Infinity,caught:false});
-    Object.assign(c,{pickup:null,ending:null,fall:0,down:false,actionTime:0});
+    Object.assign(c,{pickup:null,hazard:null,ending:null,fall:0,down:false,actionTime:0});
     if(stages[name]){
       const [stage,time]=stages[name];
       const p=beginPickup(run,unit.position,0);
       Object.assign(p,{stage,time,temper:'calm'});
+    }else if(hazards[name]){
+      const hSpec=hazards[name];
+      Object.assign(run.player,{x:hSpec.px,z:hSpec.pz});
+      const hz=beginHazard(run,hSpec.kind,{x:0,z:-10},0,{instant:true,rehearsal:true,carPos:hSpec.carPos});
+      hz.time=hSpec.time;
     }else if(name==='boots_radio'){
       c.action='radio';c.actionTime=1.03;
     }else{

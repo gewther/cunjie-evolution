@@ -53,6 +53,7 @@
         </svg>
       </div>
       <div id="runNav"><b id="runArrow">↑</b><div><strong id="runAim">雨港 · 格维</strong><small id="runStatus"></small></div></div>
+      <button id="runArchive" aria-label="阵亡档案">档案 0/10</button>
       <button id="runPause" aria-label="暂停">Ⅱ</button>
       <div id="runPad"><button id="runDash">冲刺</button><progress id="runFuel" max="1" value="1" aria-label="耐力"></progress></div>
       <div id="runActions">
@@ -71,9 +72,19 @@
       <section id="afterFeed" hidden>
         <div id="feedID"></div><div id="feedTitle"></div><div id="feedText"></div>
         <div id="feedButtons"><button id="feedCam">街道监控</button><button id="feedWolf">芬里尔视角</button><button id="feedWatch">观看后续</button>
-        <button id="feedRetry">重试</button><a href="?map=night">自由观察</a></div>
+        <button id="feedArchive">阵亡档案 0/10</button><button id="feedRetry">重试</button><a href="?map=night">自由观察</a></div>
         <a id="fullFinal" href="?view=last&amp;map=night">观看《最后的信号》完整版</a>
       </section>
+      <div id="archiveModal" hidden role="dialog" aria-modal="true" aria-label="信使 07 十种阵亡档案">
+        <div class="arc-sheet">
+          <header class="arc-top">
+            <div><small>COURIER 07 // INCIDENT ARCHIVE</small><h2>信使 07 · 十种阵亡档案</h2></div>
+            <button id="archiveClose" type="button" aria-label="关闭档案">✕</button>
+          </header>
+          <div class="arc-prog"><span id="archiveCount">已收录 0 / 10 份异常终止样本</span><progress id="archiveBar" max="1" value="0"></progress></div>
+          <div id="archiveGrid"></div>
+        </div>
+      </div>
       <div id="escapeSheet"><article>
         <small>雨港调度台　 /　 信使 07 · 格维</small>
         <h2 id="runTitle">雨港追猎 · 90 秒</h2>
