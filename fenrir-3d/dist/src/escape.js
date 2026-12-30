@@ -63,7 +63,7 @@ export function escapeRun(side=1){
       }
       if(c?.truce||c?.free&&!c.engaged)return {forward:0,turn:0};
       if(this.visible&&!braking){
-        const attack=hunt.plan(pos,yaw,scale);
+        const attack=hunt.plan(pos,yaw,scale,c?.free?null:this.goal);
         if(attack)return {forward:0,turn:0,attack};
       }
       if(!search&&range(pos,patrol[waypoint])<5)waypoint=(waypoint+1)%patrol.length;
@@ -79,7 +79,7 @@ export function escapeRun(side=1){
         return {forward:0,turn:0,side:angle<0?0:1,gesture:{act:'listen',duration:1.35}};
       }
       if(Math.abs(angle)<.55&&Math.hypot(dx,dz)<(search?5:2))return {forward:0,turn:0};
-      return steer(angle,braking,1,!!(this.visible&&range(player,pos)>13));
+      return steer(angle,braking,1,!!(this.visible&&range(player,pos)>(hunt.temper==='bold'?10.8:13)));
     }
   };
   return run;
@@ -98,7 +98,7 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
   const go=el('runGo'),dash=el('runDash'),status=el('runStatus'),aim=el('runAim');
   const ear={gain:1,delay:0,pan:0,cutoff:4800};
   const shadow=shadowField(T,scene);
-  let pointer,beat=0,stage=-1,started=false;
+  let pointer,beat=0,stage=-1,started=false,risk,fuel,angle;
   const release=()=>{pointer=undefined;run.sprint=false;dash.classList.remove('pressed');};
   dash.onpointerdown=e=>{
     if(pointer!==undefined||run.locked)return;
@@ -186,14 +186,20 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     const dist=Math.ceil(range(run.player,run.goal));
     const label=c.free?'芬里尔　'+Math.round(c.range)+' m':Math.ceil(run.time)+' s　'+(stage===2?'撤离口':'信号站 0'+(stage+1))+' · '+dist+' m';
     if(aim.textContent!==label)aim.textContent=label;
-    el('runArrow').style.transform='rotate('+(c.free?run.yaw-c.bearing:a)+'rad)';
+    const heading=(c.free?run.yaw-c.bearing:a).toFixed(3);
+    if(angle!==heading){
+      angle=heading;el('runArrow').style.transform='rotate('+angle+'rad)';
+    }
     const attack=h.attack;
+    const feint=attack?.temper==='wry'&&attack.time>=1.6&&attack.time<attack.style.resume;
     const warning=h.nearMiss?'极限闪避 · 耐力恢复':h.stagger?'冲击失衡':
-      attack&&!attack.hit?(attack.remaining<=.8?(h.inside?'锁定 · 快冲刺':'落点锁定'):h.inside?'冲出阴影':'避开落点')+' '+attack.remaining.toFixed(1)+' s':'';
+      attack&&!attack.hit&&!attack.retract?(feint?'悬停 · 小心变向':attack.remaining<=.8?(h.inside?'锁定 · 快冲刺':'落点锁定'):h.inside?'冲出阴影':'避开落点')+' '+attack.remaining.toFixed(1)+' s':'';
     const line=(warning||(c.truce?'放行 '+Math.ceil(c.truce)+' s':c.free&&!c.engaged?'自由接触':run.cover?'屋檐隐蔽':run.threatened?'快离开脚下':run.visible?'已被发现':'未暴露'))+'　'+bpm+' BPM';
     if(status.textContent!==line)status.textContent=line;
-    el('runFuel').value=run.energy;
-    hud.style.setProperty('--risk',(Math.max(run.danger*.76,(1-run.energy)*.52)).toFixed(2));
+    const energy=Math.round(run.energy*100);
+    if(fuel!==energy){fuel=energy;el('runFuel').value=fuel/100;}
+    const danger=Math.max(run.danger*.76,(1-run.energy)*.52).toFixed(2);
+    if(risk!==danger){risk=danger;hud.style.setProperty('--risk',risk);}
   }
   return {run,tick,ui,shadow:()=>shadow(run.hunt.attack)};
 }

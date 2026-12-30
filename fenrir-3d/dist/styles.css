@@ -985,6 +985,10 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #touchPrefs{color:#9be9ed;font-size:13px;margin:10px 0;touch-action:pan-y}
 #touchPrefs summary{padding:6px 0;cursor:pointer}
 #touchPrefs label{display:flex;justify-content:space-between;align-items:center;min-height:38px}
+#escapeSheet .runStyle{display:flex;align-items:center;justify-content:space-between;color:#c2d8e1;font-size:14px}
+#escapeSheet select{font:inherit;color:#b9fff3;background:#10303e;border:1px solid #539497;border-radius:10px;padding:6px 10px;min-height:40px}
+#escapeSheet #touchPrefs button{font-size:13px;min-height:42px;margin:3px 0}
+#escapeSheet #touchPrefs button:disabled{opacity:.72}
 #touchPrefs input{accent-color:#73f2dc}
 #escapeHUD.offline :is(#runNav,#runPad,#runPause,#runActions,#lastChoice,#talkTray,#runReply),.escaping:has(#escapeHUD.offline) #stick{display:none!important}
 #afterFeed{position:absolute;inset:0;background:linear-gradient(#010b17af,transparent 34%,transparent 48%,#030c19eb);display:flex;flex-direction:column;align-items:center;justify-content:end;padding:calc(14px + var(--safe-top)) 14px calc(15px + var(--safe-bottom));gap:7px;text-shadow:0 1px 4px #000}

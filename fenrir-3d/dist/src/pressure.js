@@ -1,6 +1,6 @@
 // Physical seconds mapped into the existing heavy stance and recovery poses.
 export function pressure(attack=null){
-  return {attack,held:!attack,land:attack?5.9:3.7};
+  return {attack,held:!attack,land:attack?(attack.style?.land??5.9):3.7};
 }
 export function pressurePose(time,land){
   if(time<1.6)return .48*time/1.6;

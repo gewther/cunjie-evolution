@@ -1,4 +1,5 @@
-import {endings} from './contact.js';
+import {phoneControls} from './phone.js';
+import {endings,dodgeSide} from './contact.js';
 
 function preferences(el,touch){
   const shell=el('viewportShell');
@@ -39,6 +40,18 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   const forward=new T.Vector3(),pos=new T.Vector3(),aim=new T.Vector3(),origin=new T.Vector3();
   let focusID,swipe,spoken=0,tilt=0,turn=0,shown='',lastBeat=-1;
   preferences(el,t);
+  const phone=phoneControls(T,run,el);
+  const temperament=el('runTemper');
+  if(options.temper){
+    temperament.value=h.temper=options.temper.value;
+    temperament.onchange=()=>{
+      options.temper.value=h.temper=temperament.value;
+      options.temper.onchange();
+    };
+    const level=el('runQuality'),original=el('quality');
+    level.value=original.value;
+    level.onchange=()=>{original.value=level.value;original.onchange();};
+  }
   if(c.free){
     el('runTitle').textContent='自由接触';
     el('runHelp').textContent='没有倒计时。喊他的名字，挥手后靠近脚边触碰装甲。挑衅或未经允许靠得太近，会引发追猎。';
@@ -51,7 +64,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     el('contactVoice').textContent=on?'本机中文配音 · 开':el('speech').textContent;
   };
   function reset(){
-    t.reset();focusID=swipe=undefined;tray.hidden=true;
+    phone.reset();t.reset();focusID=swipe=undefined;tray.hidden=true;
     watch.classList.remove('pressed');
   }
   watch.onpointerdown=e=>{
@@ -72,7 +85,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       if(e.pointerId!==swipe?.id)return;
       const dx=e.clientX-swipe.x;swipe=undefined;
       if(type!=='pointerup')return;
-      const sign=Math.abs(dx)>12?Math.sign(dx):Math.sin(c.bearing-run.yaw)>=0?1:-1;
+      const sign=Math.abs(dx)>12?Math.sign(dx):dodgeSide(run,nav.clear);
       if(!t.dodge(sign))c.say(t.cool?'先站稳，再闪避。':'耐力不足。',.8);
     });
   }
@@ -107,29 +120,34 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     const phase=c.post<1?0:c.post<3?1:c.post<5?2:3;
     if(phase!==lastBeat){
       lastBeat=phase;
+      const line=phase===2&&c.lastWords?c.lastWords:lines[c.ending][phase-1];
       el('feedText').textContent=phase===0?'信使 07 · 生命信号中断':
-        phase===3?note+(c.signal?'  求救坐标已送达。':''):lines[c.ending][phase-1];
+        phase===3?note+(c.signal?'  求救坐标已送达。':''):line;
       if(phase===1)sound(ear,.55,{cue:'signal'});
-      if(phase===1||phase===2)options.voice?.speak(lines[c.ending][phase-1],true);
+      if(phase===1||phase===2)options.voice?.speak(line,true);
       if(c.ending==='power'&&phase===1)sound(ear,.42,{ferry:'radio'});
       if(phase===2&&c.signal)sound(ear,.4,{cue:'lock'});
     }
-    el('feedID').textContent=phase===0?'07   /   OFFLINE':c.view==='wolf'?'XM-048   /   光学视野':
+    const feedLabel=phase===0?'07   /   OFFLINE':c.view==='wolf'?'XM-048   /   光学视野':
       c.view==='follow'?'追踪镜头   /   雨港':c.view==='rear'?'CAM 07   /   车道记录':
       c.view==='alley'?'CAM 12   /   巷口':c.ending==='power'&&phase<2?'备用链路   /   搜索中':'CAM 03   /   街道监控';
+    if(el('feedID').textContent!==feedLabel)el('feedID').textContent=feedLabel;
   }
   function tick(dt){
-    if(c.ending){loss();return;}
-    c.footDistance=Math.min(...feet.map(b=>{
-      if(!b)return Infinity;
-      b.getWorldPosition(pos);return Math.hypot(pos.x-run.player.x,pos.z-run.player.z);
-    }));
+    if(c.ending){loss();phone.tick();return;}
+    phone.tick();
+    c.footDistance=Infinity;
+    for(const b of feet){
+      if(!b)continue;
+      b.getWorldPosition(pos);
+      c.footDistance=Math.min(c.footDistance,Math.hypot(pos.x-run.player.x,pos.z-run.player.z));
+    }
     const {x,z}=run.player;
-    c.corner=[[2,0],[-2,0],[0,2],[0,-2]].some(([a,b])=>!nav.clear(x+a,z+b));
+    c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
     const rescue=c.down&&!h.attack?.hit&&h.attack.remaining>.55;
     hud.classList.toggle('blackout',!!h.attack&&!h.attack.retract&&c.down&&!rescue);
-    choice.hidden=!rescue;
-    if(rescue)tray.hidden=true;
+    if(choice.hidden===rescue)choice.hidden=!rescue;
+    if(rescue&&!tray.hidden)tray.hidden=true;
     el('lastPlea').disabled=!!h.attack&&h.attack.remaining<=.8;
     el('lastStand').disabled=!!h.attack?.stood||run.energy<.22;
     el('lastSend').disabled=c.signal;
@@ -139,8 +157,9 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       sound(ear,.35,{cue:c.signal?'signal':'lock'});
       options.voice?.speak(c.reply);
     }
-    const hint=rescue?'拖动环顾 · 划动闪避键挣脱':c.touched&&c.truce?'液压泵已停机':'';
-    reply.hidden=!tray.hidden||(!c.line&&!hint);
+    const hint=rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
+    const hide=!tray.hidden||(!c.line&&!hint);
+    if(reply.hidden!==hide)reply.hidden=hide;
     const message=c.line?c.reply:hint;
     if(!reply.hidden&&reply.textContent!==message)reply.textContent=message;
   }

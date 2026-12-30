@@ -69,8 +69,14 @@
         <small>雨港调度台　 /　 信使 07 · 格维</small>
         <h2 id="runTitle">雨港追猎 · 90 秒</h2>
         <p id="runHelp">跟着箭头进入两处青色光圈，恢复供电，再赶到撤离口。站棚可隐蔽。橙线标出脚掌落点，变红后不再追踪，横向冲刺躲开！</p>
-        <p id="runTips">推杆到底自动跑 · 拖动环顾 · 双击找芬里尔<br>按住锁视追踪头部，左右划动闪避键侧扑。</p>
-        <details id="touchPrefs"><summary>触控设置</summary>
+        <p id="runTips">推杆到底自动跑 · 拖动环顾 · 双击找芬里尔。<br>危急时按住锁视回应他，点闪避自动选边，滑动可指定方向。</p>
+        <label class="runStyle">追猎性格<select id="runTemper">
+          <option value="calm">冷静 · 预判截路</option><option value="wry">戏谑 · 悬停追盖</option><option value="bold">狂飙 · 连续逼近</option>
+        </select></label>
+        <details id="touchPrefs"><summary>触控、体感与画质</summary>
+          <button id="runGyro" aria-pressed="false">体感微调 · 关</button>
+          <button id="runBuzz" aria-pressed="false">触觉反馈 · 关</button>
+          <label>画质<select id="runQuality"><option value="auto">自动</option><option value="0">流畅</option><option value="1">均衡</option><option value="2">精细</option></select></label>
           <button id="contactVoice">本机中文配音 · 关</button>
           <label>视角灵敏度<input id="lookSpeed" type="range" min="50" max="180" value="100"></label>
           <label>摇杆大小<input id="stickSize" type="range" min="90" max="158" value="118"></label>

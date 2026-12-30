@@ -16,7 +16,8 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
   };
   const keys = new Set();
   let driving=false, active = false, yaw = 0, pitch = 0, x = 0, z = 22;
-  let tap=null,drag=null;
+  let tap=null,drag=null,focusBone;
+  const focusPoint=camera.position.clone();
   let moveId, lookId, lastX, lastY, side = 0, forward = 0, timeout;
   function tip(text) {
     clearTimeout(timeout);
@@ -262,14 +263,19 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     const touch=route?.touch;
     const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||!!(touch?.auto&&Math.hypot(side,forward)>.91);
     if(touch&&dt&&(touch.track||touch.snap>0)){
-      const anchor=state.unit.getObjectByName('Head')??state.unit;
-      const pt=anchor.getWorldPosition(camera.position.clone());
+      touch.tilt?.reset();
+      focusBone??=state.unit.getObjectByName('Head')??state.unit;
+      const pt=focusBone.getWorldPosition(focusPoint);
       const dx=x-pt.x,dz=z-pt.z;
       const turn=Math.atan2(dx,dz)-yaw;
       const mix=1-Math.exp(-dt*(touch.snap>0?19:10));
       yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*mix;
       pitch+=(Math.min(1.52,Math.atan2(pt.y-1.7,Math.hypot(dx,dz)))-pitch)*mix;
       touch.snap=Math.max(0,touch.snap-dt);
+    }else if(touch?.tilt&&dt&&!route.contact?.ending){
+      const motion=touch.tilt.consume(dt);
+      yaw+=motion.yaw*touch.sensitivity;
+      pitch=Math.min(1.54,Math.max(-1.45,pitch+motion.pitch*touch.sensitivity));
     }
     const pace=route?.pace?route.pace(dt,run,Math.hypot(u,v)>.1):actor?(run?4.5:moveId===undefined?2.18:3.65):3.4;
     const step = dt*pace/Math.max(1,Math.hypot(u,v));

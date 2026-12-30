@@ -333,7 +333,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const attack=phase.press.attack;
       if(attack){
         phase.mark=landingMark(phase,attack);
-        phase.correction=1.8*scale;
+        phase.correction=(attack.style?.shift??1.8)*scale;
       }
     }
     if(pending?.under){
@@ -1113,10 +1113,13 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       // Limit steering speed and stop all correction 0.8 s before contact.
       if(p.mark&&!p.retreat&&slice>0&&before<p.press.land-.8){
         const goal=landingMark(p,input.brain.hunt.predict()).sub(p.mark);
-        // A single small adjustment after lift, never continuous homing.
-        const budget=Math.min(slice,p.press.land-.8-before)*2.7*scale;
-        goal.clampLength(0,before<1.6?budget:Math.min(budget,p.correction));
-        if(before>=1.6)p.correction=Math.max(0,p.correction-goal.length());
+        // Split frames at lift, feint and lock boundaries so slow frames get no extra travel.
+        const end=Math.min(p.time,p.press.land-.8);
+        const lift=Math.max(0,Math.min(end,1.6)-before)*2.7*scale;
+        const resume=p.press.attack.style?.resume??1.6;
+        const shift=Math.max(0,end-Math.max(before,resume))*2.7*scale;
+        goal.clampLength(0,lift+Math.min(shift,p.correction));
+        p.correction=Math.max(0,p.correction-Math.max(0,goal.length()-lift));
         p.mark.add(goal);
       }
       if(p.under){

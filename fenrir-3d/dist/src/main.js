@@ -771,13 +771,15 @@ function addArmor(mesh){
   const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
   for(const m of materials)if(m)armor.add(m);
 }
+function resizeFX(level){
+  postFX.resize(innerWidth,innerHeight,resolution(level,mobile,innerWidth,innerHeight,devicePixelRatio||1));
+}
 const quality=graphics(renderer,env,mobile,level=>{
   postFX.setDetail(level);
   armor.detail(level);
   toggleReflectBtn.disabled=level===0;
   env.setReflectionEnabled(level>0&&state.showReflect&&state.night);
-},level=>postFX.resize(innerWidth,innerHeight,resolution(level,mobile,innerWidth,innerHeight,devicePixelRatio||1)));
-postFX.resize(innerWidth,innerHeight,resolution(quality.level,mobile,innerWidth,innerHeight,devicePixelRatio||1));
+},resizeFX);
 if(mobile){
   state.showReflect=false;
   toggleReflectBtn.classList.remove('is-active');
@@ -1020,7 +1022,7 @@ gltfLoader.load(
       document.getElementById('escapeHUD').hidden=false;
       state.escape=true;radio.peace(true);
       escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton,{
-        free:chapter==='contact',voice,fallen:()=>fallen,reduced:reducedMotion.matches
+        free:chapter==='contact',temper,voice,fallen:()=>fallen,reduced:reducedMotion.matches
       });
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
@@ -1077,7 +1079,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   quality.resize();
-  postFX.resize(window.innerWidth,window.innerHeight,devicePixelRatio||1);
+  resizeFX(quality.level);
   if(framedWide&&!nav.pedestrian){
     const pose=getPresetPose('wide');
     state.camLerp.active=false;
