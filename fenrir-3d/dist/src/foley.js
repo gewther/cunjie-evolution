@@ -204,6 +204,22 @@ export function foley(btn,reactions){
       layer('lowpass',420,160,.28,1.35);
       return;
     }
+    if(cue==='hydraulicRelease'){
+      layer('highpass',2400,720,.32,.72);
+      layer('bandpass',1450,380,.24,.68,.06);
+      layer('tone',190,112,.14,.42);
+      return;
+    }
+    if(cue==='soleThud'){
+      layer('lowpass',340,72,.38,.34);
+      layer('tone',108,52,.22,.26);
+      return;
+    }
+    if(cue==='mudSlip'){
+      layer('bandpass',1950,640,.22,.24);
+      layer('lowpass',520,180,.18,.22,.03);
+      return;
+    }
     if(cue==='shoe'){
       layer('tone',154,68,.068,.085);
       layer('bandpass',wet?1950:880,420,.09,wet?.16:.085,.018);
