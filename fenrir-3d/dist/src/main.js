@@ -1,4 +1,7 @@
 import {pressureInput} from './pressure.js';
+import {embodiment,pickupCamera} from './embodiment.js';
+import {handRig} from './handRig.js';
+import {pickupPose} from './pickupPlayer.js';
 import {helmet} from './immersion.js';
 import {film,signalDialogue,footsteps} from './finale.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
@@ -51,7 +54,7 @@ const interactiveAct=chapter==='promise'||chapter==='verdict';
 const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
 addCinemaEntry(document.getElementById('panel'));
-let story=null,escape=null;
+let story=null,escape=null,hands,bodyView,carryCamera;
 const escaping=chapter==='escape'||chapter==='contact';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
@@ -1022,8 +1025,24 @@ gltfLoader.load(
       document.getElementById('escapeHUD').hidden=false;
       state.escape=true;radio.peace(true);
       escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton,{
-        free:chapter==='contact',temper,voice,fallen:()=>fallen,reduced:reducedMotion.matches
+        free:chapter==='contact',temper,voice,fallen:()=>fallen,
+        get reduced(){return reducedMotion.matches||query.has('reduced');}
       });
+      scene.add(camera);
+      hands=handRig(unit);
+      bodyView=embodiment(camera,scene,(cue,power)=>sound(headset,power,
+        cue==='impact'?{wet:true,broken:true}:{cue,wet:true}),document.getElementById('visor'));
+      carryCamera=pickupCamera(unit,hands);
+      // Reuse the hardware layer excluded from the planar reflection.
+      for(const part of [hands.hands.L,hands.hands.R,bodyView.arms,bodyView.legs])part.mesh.layers.set(29);
+      window.__V75_DEBUG__={setState(name){
+        if(!escape.snapshot(name))return false;
+        unit.position.set(0,0,-10);unit.rotation.set(0,0,0);
+        motion.cancel(true);rig.restore();mixer.setTime(0);
+        state.shakePower=0;state.shakeOffset.setScalar(0);
+        if(fallen)fallen.visible=false;
+        renderTick(0);return true;
+      }};
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1332,7 +1351,16 @@ function renderTick(forcedDt=null){
       input.far=field.far;
     }
     input.brain?.observe?.(step,input.observer,unit.position,size.scale);
+    if(escape){
+      const {contact:c,snapshot}=escape.run;
+      const p=c.pickup;
+      input.reduced=reducedMotion.matches||query.has('reduced');
+      for(const side of ['L','R'])hands.setPose(side,p?.side===side?pickupPose(p,input.reduced):{});
+      hands.update(quality.level,p?.side,snapshot?Infinity:step);
+      if(p)input.handTilt=hands.hands[p.side].tilt;
+    }
     motion.update(step,input,patrolling,state.actions.Idle_Breathing?.getEffectiveWeight()??0);
+    if(escape?.run.snapshot==='down_brace')motion.storyFoot('L',new THREE.Vector3(2.29,0,-3.4),3.15);
     story?.animate?.();
     if(!state.under?.fatal)radio.emotion(step,motion.stroke==='rage',!!shortStory||field.active||!!story);
     if(field.active)field.follow();
@@ -1533,9 +1561,21 @@ function renderTick(forcedDt=null){
   }
   if(escape){
     const run=escape.run,h=run.hunt;
+    const reduced=reducedMotion.matches||query.has('reduced');
     escape.shadow();
-    helmet(run,camera,env.wear.heightAt(run.player.x,run.player.z),canvas,reducedMotion.matches);
-    escape.ui.render(camera,canvas,dt);
+    helmet(run,camera,env.wear.heightAt(run.player.x,run.player.z),canvas,reduced);
+    if(run.snapshot){
+      const down=run.snapshot==='down_brace',boots=run.snapshot==='boots_radio';
+      camera.position.set(down?2.29:0,down?.31:1.7,down?.98:-1);
+      camera.rotation.set(down?1.04:boots?-1.31:.34,down?.09:0,down&&!reduced?.28:0,'YXZ');
+      run.yaw=.095;run.pitch=.34;
+    }else escape.ui.render(camera,canvas,dt);
+    unit.updateMatrixWorld(true);
+    carryCamera(camera,run,canvas,reduced);
+    bodyView.update(dt,run,reduced,!!run.snapshot);
+    camera.getWorldDirection(controls.target).multiplyScalar(6).add(camera.position);
+    if(run.contact.pickup?.temper==='bold'&&!reduced)
+      env.reactorLight.intensity*=1.4+.5*Math.sin(run.contact.pickup.time*12);
     sound(headset,1,{streetMask:run.locked||run.contact.ending&&run.contact.post<.8?0:1,roof:h.inside?1:0});
     if(h.inside&&!h.attack.hiss){
       sound(headset,1,{cue:'pressure'});h.attack.hiss=true;
@@ -1563,7 +1603,7 @@ function renderTick(forcedDt=null){
   hardware?.update(camera,quality.level,effectDt,env.reactorLight.color,sunKit?.strength,radio.mood,state.night,motion?.running,motion?.braking);
   story?.render(effectDt);
   if(exportTick)renderer.shadowMap.needsUpdate=true;
-  postFX.render(scene,camera,{reducedEffects:false});
+  postFX.render(scene,camera,{reducedEffects:escaping&&(reducedMotion.matches||query.has('reduced'))});
   story?.capture?.();
   if(photos.pending)photos.capture(motion?.photoPose,brain);
 }

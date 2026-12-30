@@ -1,3 +1,5 @@
+import {palmY,palmDepth} from './handRig.js';
+import {pickupPose} from './pickupPlayer.js';
 import {pressure,pressurePose} from './pressure.js';
 import {footprint,clearance} from './footprint.js';
 import {secondary} from './secondary.js';
@@ -107,7 +109,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
   }
   const tails=[tail,...[2,3,4,5].map(i=>bone('Tail_0'+i))].filter(Boolean);
   const style=flair({head,chest,spine,tails,legs,root});
-  const bones=[spine,pelvis,chest,head,...tails,...legs.flatMap(l=>[l.hip,l.knee,l.foot,l.toes,l.arm,l.forearm])];
+  const bones=[spine,pelvis,chest,head,...tails,...legs.flatMap(l=>[l.hip,l.knee,l.foot,l.toes,l.arm,l.forearm,l.hand])];
   const follow=secondary({root,pelvis,spine,chest,head,tails,arms:legs.flatMap(l=>[l.arm,l.forearm])});
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const reducedQuery=new URLSearchParams(globalThis.location?.search).has('reduced');
@@ -402,6 +404,66 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     halo.material.opacity=.85*ease((s-3.78)/.35)*(1-ease((s-4.55)/.39));
     halo.scale.setScalar(.36-.34*ease((s-4.04)/.59));
     return halo.getWorldPosition(new V());
+  }
+  // Solve the wrist from the desired eye centre, not the other way round.
+  // Keep the elbow outside the chest and the camera on the distal side.
+  function playerPickup(p,input){
+    const pose=p.pose=pickupPose(p,input.reduced);
+    const {reach,up:lift,offer,open,sway}=pose;
+    const sign=p.side==='L'?1:-1,leg=legs[sign>0?0:1];
+    const diff=p.heading-p.yaw;
+    root.rotation.y=p.yaw+Math.atan2(Math.sin(diff),Math.cos(diff))*
+      (p.stage==='stoop'?ease(p.time/1.1):p.stage==='miss'?p.dip:1);
+    const axis=lateral.clone().applyQuaternion(root.quaternion);
+    const dip=reach*(1-lift),rise=shape.rise||0;
+    pelvis.position.y-=(9.25+rise)*dip;
+    pelvis.position.z-=.65*dip;
+    pitchBone(spine,axis,1.49*dip+.134*lift);
+    pitchBone(tail,axis,-1.26*dip);
+    const nod=p.stage==='hold'?(p.temper==='bold'?.06:p.temper==='wry'?.045:.018)*Math.sin(2*p.time):0;
+    pitchBone(head,axis,-.84*dip+(.27+nod-.42*offer)*lift+
+      (p.stage==='drop'?.61*ease(p.time/.95):0));
+    head.rotateY(sign*(.065*lift+.21*dip));
+    if(p.temper==='wry')head.rotateZ(.09*lift);
+    articulate?.(open);
+    for(const l of legs){
+      l.pos.copy(home(l,root.position,root.rotation.y));
+      l.orientation.copy(facing(root.rotation.y+l.toeIn));
+    }
+    fitReach();
+    for(const l of legs){
+      plant(l,l.contact,root,Math.sign(l.home.x)*.68*dip);
+      if(l!==leg)pitchBone(l.arm,axis,-1.3*dip);
+    }
+    const {arm,forearm,hand}=leg;
+    const qa=arm.quaternion.clone(),qb=forearm.quaternion.clone(),qc=hand.quaternion.clone();
+    const a=forearm.position.length()*scale,b=hand.position.length()*scale;
+    const shoulder=arm.getWorldPosition(new V());
+    const start=root.worldToLocal(new V(p.start.x,0,p.start.z));
+    const groundZ=clamp(start.z,8.85,13.55);
+    const goal=new V(sign*(.55+sway),23+rise,7.78);
+    // Arc forward around the flexed knees before returning to chest level.
+    goal.lerp(new V(0,1.7/scale,groundZ),1-lift);
+    goal.z+=2.15*Math.sin(Math.PI*lift);
+    const release=p.stage==='drop'?ease(p.time/.48):0;
+    goal.x+=sign*release*5.1;goal.y-=release*.68;
+    goal.x+=sign*offer*1.95;goal.y+=offer*1.32;goal.z-=offer*1.53;
+    root.localToWorld(goal);
+    const wrist=facing(root.rotation.y-sign*1.53*lift)
+      .multiply(new Q().setFromAxisAngle(lateral,Math.PI/2+(input.handTilt??pose.tilt)))
+      .multiply(facing(sign*1.94*(1-lift)));
+    goal.sub(new V(0,palmY,-palmDepth).applyQuaternion(wrist).multiplyScalar(scale));
+    const dir=goal.sub(shoulder);
+    const d=clamp(dir.length(),Math.abs(a-b)+.001,a+b-.001);
+    dir.normalize();
+    const pole=new V(sign,-.42,-.24).applyQuaternion(root.quaternion);
+    pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+    const along=(a*a-b*b+d*d)/(2*d);
+    const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+    aim(arm,forearm,elbow);
+    aim(forearm,hand,shoulder.addScaledVector(dir,d));
+    hand.quaternion.copy(forearm.getWorldQuaternion(new Q()).invert().multiply(wrist));
+    arm.quaternion.slerp(qa,1-reach);forearm.quaternion.slerp(qb,1-reach);hand.quaternion.slerp(qc,1-reach);
   }
   function pickup(p){
     const {time:s,sign,leg,aimAt:n,tease:h}=p;
@@ -1039,6 +1101,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    const player=input.brain?.contact?.pickup;
+    if(player){
+      if(phase||queued.length||effort)api.cancel();
+      for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
+      posed=true;
+      playerPickup(player,input);
+      return;
+    }
     input.brain?.advance?.(dt);
     if(dt>0&&phase&&(phase.kind==='walk'||phase.kind==='close')&&!auto&&!input.brain&&!input.scripted&&
         !queued.length&&['quick','fast'].includes(input.steering)){
@@ -1244,7 +1314,7 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
     plant(leg,target,root);
   }
-  return {restore,update,arrive,storyFoot,show:style.show,
+  const api={restore,update,arrive,storyFoot,show:style.show,
     suspend(){
       const handle=pressure();
       queued.push({kind:'heavy',pressure:handle,stamp:{...full,apex:4,land:4,drop:.48,height:3.55,toe:0}});
@@ -1335,4 +1405,5 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       style.reset();restore();phase=null;queued=[];flick=0;velocity=new V();spin=drive=effort=0;runIn=false;
       for(const l of legs){l.pos.copy(home(l,root.position,root.rotation.y));l.orientation.copy(facing(root.rotation.y+l.toeIn));}
     },get busy(){return !!phase||queued.length>0||effort>0;}};
+  return api;
 }

@@ -1,3 +1,5 @@
+import {respond} from './pickupPlayer.js';
+import {FEED_LINES,SPEAKERS} from './dialogueBank.js';
 import {phoneControls} from './phone.js';
 import {endings,dodgeSide} from './contact.js';
 
@@ -24,13 +26,7 @@ function preferences(el,touch){
   apply();
 }
 
-const lines={
-  signal:['信使 07，请保持通话。','格维？格维！'],
-  wall:['拐角的摄像头还能看见他。','调度台，巷口没有第二个出口。'],
-  back:['07，转身！看你的身后！','画面停了。切到街口。'],
-  power:['备用电源只够发一次信号。','遥测中断。正在搜索信标。'],
-  plea:['他停了一下。','刚才那句话，录下来了吗？']
-};
+// Post-contact monitoring feed lines are authored in dialogueBank.js (FEED_LINES).
 
 // Place the XM-048 optical sensor clear of the visor, shoulders and chest
 // reactor, angled down the avenue so the fallen courier and wet street fill
@@ -113,7 +109,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       const dx=e.clientX-swipe.x;swipe=undefined;
       if(type!=='pointerup')return;
       const sign=Math.abs(dx)>12?Math.sign(dx):dodgeSide(run,nav.clear);
-      if(!t.dodge(sign))c.say(t.cool?'先站稳，再闪避。':'耐力不足。',.8);
+      if(!t.dodge(sign))c.hint(t.cool?'先站稳，再闪避。':'耐力不足。',.9);
     });
   }
   for(const type of ['resize','orientationchange','pagehide'])window.addEventListener(type,reset);
@@ -122,9 +118,15 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   for(const btn of document.querySelectorAll('[data-say]')){
     btn.onclick=()=>{tray.hidden=true;c.talk(btn.dataset.say);};
   }
-  el('lastPlea').onclick=()=>c.talk('yield');
-  el('lastStand').onclick=()=>c.talk('stand');
-  el('lastSend').onclick=()=>c.talk('radio');
+  el('askPickup').hidden=!c.free;
+  const keys=['grip','look','fight'],buttons=['lastStand','lastPlea','lastSend'].map(el);
+  buttons.forEach((b,i)=>b.onclick=()=>c.pickup?respond(run,keys[i]):c.talk(['stand','yield','radio'][i]));
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||run.locked||c.pickup?.stage!=='hold')return;
+    const match=/^(?:Digit|Numpad)([123])$/.exec(e.code);
+    if(match){e.preventDefault();respond(run,keys[Number(match[1])-1]);}
+  });
+  let held=false;
   el('feedRetry').onclick=()=>location.reload();
   el('feedCam').onclick=()=>{c.view='street';};
   el('feedWolf').onclick=()=>{c.view='wolf';};
@@ -140,18 +142,22 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       hud.classList.add('offline');feed.hidden=false;
       el('feedTitle').textContent=title;
       el('fullFinal').hidden=c.ending!=='signal';
-      c.view={plea:'wolf',signal:'street',wall:'alley',back:'rear',power:'street'}[c.ending];
+      c.view={plea:'wolf',signal:'street',wall:'alley',back:'rear',power:'street'}[c.ending]??'street';
       sound(ear,.6,{ferry:'static'});
       options.voice?.stop();
     }
     const phase=c.post<1?0:c.post<3?1:c.post<5?2:3;
     if(phase!==lastBeat){
       lastBeat=phase;
-      const line=phase===2&&c.lastWords?c.lastWords:lines[c.ending][phase-1];
+      const entry=FEED_LINES[c.ending]?.[phase-1]||['dispatch',''];
+      const useLast=phase===2&&c.lastWords;
+      const speaker=useLast?(c.lastSpeaker||'fenrir'):entry[0];
+      const line=useLast?c.lastWords:entry[1];
+      const tag=SPEAKERS[speaker]?SPEAKERS[speaker]+' · ':'';
       el('feedText').textContent=phase===0?'信使 07 · 生命信号中断':
-        phase===3?note+(c.signal?'  求救坐标已送达。':''):line;
+        phase===3?note+(c.signal?'  求救坐标已送达。':''):tag+line;
       if(phase===1)sound(ear,.55,{cue:'signal'});
-      if(phase===1||phase===2)options.voice?.speak(line,true);
+      if(phase===1||phase===2)options.voice?.speak(line,speaker);
       if(c.ending==='power'&&phase===1)sound(ear,.42,{ferry:'radio'});
       if(phase===2&&c.signal)sound(ear,.4,{cue:'lock'});
     }
@@ -171,29 +177,48 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     }
     const {x,z}=run.player;
     c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
-    const rescue=c.down&&!h.attack?.hit&&h.attack.remaining>.55;
+    const p=c.pickup,hold=p?.stage==='hold';
+    hud.classList.toggle('carried',!!p&&!['stoop','miss','withdraw'].includes(p.stage));
+    if(held!==hold){
+      held=hold;
+      const names=hold?['稳住抓紧','锁视回应','拼命挣扎']:['起身','求饶','发求救信号'];
+      buttons.forEach((b,i)=>{b.textContent=names[i];b.disabled=false;});
+    }
+    const rescue=hold||c.down&&!h.attack?.hit&&h.attack.remaining>.55;
     hud.classList.toggle('blackout',!!h.attack&&!h.attack.retract&&c.down&&!rescue);
     if(choice.hidden===rescue)choice.hidden=!rescue;
     if(rescue&&!tray.hidden)tray.hidden=true;
-    el('lastPlea').disabled=!!h.attack&&h.attack.remaining<=.8;
-    el('lastStand').disabled=!!h.attack?.stood||run.energy<.22;
-    el('lastSend').disabled=c.signal;
-    slip.classList.toggle('spent',t.cool>0||run.energy<.24);
+    if(!hold){
+      el('lastPlea').disabled=!!h.attack&&h.attack.remaining<=.8;
+      el('lastStand').disabled=!!h.attack?.stood||run.energy<.22;
+      el('lastSend').disabled=c.signal;
+    }
+    slip.classList.toggle('spent',t.cool>0||run.energy<.24&&p?.stage!=='stoop');
     if(c.sequence&&c.sequence!==spoken){
       spoken=c.sequence;
-      sound(ear,.35,{cue:c.signal?'signal':'lock'});
-      options.voice?.speak(c.reply);
+      if(c.speaker==='dispatch')sound(ear,.36,{cue:'signal'});
+      else if(c.speaker==='fenrir')sound(ear,.22,{cue:'lock'});
+      if(c.speaker!=='hint')options.voice?.speak(c.reply,c.speaker,c.mood);
     }
-    const hint=rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
-    const hide=!tray.hidden||(!c.line&&!hint);
+    const fallbackHint=hold?(p.loose?'松劲！现在挣脱！':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
+    const hasLine=c.line>0&&!!c.reply;
+    const hintText=c.hintTime>0?c.hintText:fallbackHint;
+    const hide=!tray.hidden||(!hasLine&&!hintText);
     if(reply.hidden!==hide)reply.hidden=hide;
-    const message=c.line?c.reply:hint;
-    if(!reply.hidden&&reply.textContent!==message)reply.textContent=message;
+    if(!reply.hidden){
+      const sp=hasLine?(c.speaker||'fenrir'):'hint';
+      const label=SPEAKERS[sp];
+      const text=hasLine?c.reply:hintText;
+      const rendered=label?`${label} · ${text}`:text;
+      if(reply.dataset.speaker!==sp)reply.dataset.speaker=sp;
+      if(reply.textContent!==rendered)reply.textContent=rendered;
+    }
   }
 
   function render(camera,canvas,dt){
     if(!head)return;
     const player=run.player;
+    if(c.pickup)return;
     if(!c.ending){
       // motion.restore() restores these bones on the following frame.
       const attentive=c.look||c.truce||c.free&&!c.engaged||c.down;
@@ -204,9 +229,18 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       head.rotateY(turn);head.rotateX(tilt);
       if(c.fall){
         camera.position.y=Math.min(camera.position.y,1.7-1.39*c.fall);
+        const marks=h.attack?.marks;
+        if(marks&&!h.attack.retract){
+          const toe=marks[3];
+          aim.set(toe.x,Math.max(.7,toe.y),toe.z);
+          const prev=camera.quaternion.clone();
+          camera.lookAt(aim);
+          camera.quaternion.slerp(prev,1-c.fall*(t.track?.36:.84));
+        }
         if(!options.reduced){
-          camera.rotation.z+=.44*c.fall;
-          camera.rotation.x=Math.min(1.53,camera.rotation.x+.22*c.fall);
+          camera.rotation.z+=.34*c.fall+.31*Math.sin(Math.PI*c.fall);
+          camera.position.x+=.19*Math.cos(run.yaw)*Math.sin(Math.PI*c.fall);
+          camera.position.z-=.19*Math.sin(run.yaw)*Math.sin(Math.PI*c.fall);
         }
       }
       return;

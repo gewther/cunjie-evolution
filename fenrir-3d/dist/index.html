@@ -44,6 +44,14 @@
 
     <output id="holdHint" hidden></output>
     <section id="escapeHUD" hidden>
+      <div id="visor" aria-hidden="true">
+        <svg viewBox="0 0 1000 600" preserveAspectRatio="none" fill="none" stroke="#ceefff">
+          <g stroke-width=".85" opacity=".74">
+            <path d="M0 24L107 110 121 109 146 148 210 171 224 210 267 225 292 272M146 148L131 203 155 240 150 290M210 171L265 165 286 179 349 161M146 148L222 45 219 0M210 171L284 127 359 130 397 93M1000 516L936 489 867 421 757 392 730 354 649 325M867 421L812 449 797 510 707 600M936 489L915 401 888 378 903 311M867 421L855 380 821 359 831 326"/>
+            <path opacity=".47" d="M107 110L63 142 0 131M131 203L80 230 65 207M224 210L182 223 155 240M286 179L277 202 305 218M936 489L941 542 964 600M812 449L772 445 757 392M855 380L821 389 809 406"/>
+          </g>
+        </svg>
+      </div>
       <div id="runNav"><b id="runArrow">↑</b><div><strong id="runAim">雨港 · 格维</strong><small id="runStatus"></small></div></div>
       <button id="runPause" aria-label="暂停">Ⅱ</button>
       <div id="runPad"><button id="runDash">冲刺</button><progress id="runFuel" max="1" value="1" aria-label="耐力"></progress></div>
@@ -53,6 +61,7 @@
         <button id="runSlip" aria-label="点按或左右划动闪避"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6M14 4l-4 16"/></svg>闪避</button>
       </div>
       <div id="talkTray" hidden>
+        <button id="askPickup" data-say="pickup">让他拎起来</button>
         <button data-say="call">芬里尔！</button><button data-say="wave">挥手示意</button>
         <button data-say="touch">触碰装甲</button><button data-say="pass">让我过去</button>
         <button data-say="yield">我投降</button><button data-say="challenge">来追我</button>
