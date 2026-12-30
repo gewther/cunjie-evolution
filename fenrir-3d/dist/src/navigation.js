@@ -259,7 +259,10 @@ export function navigation({camera, controls, canvas, state, transitionToPreset}
     const u = side + keys.has('KeyD') - keys.has('KeyA');
     const v = forward + keys.has('KeyW') - keys.has('KeyS');
     if(state.under||state.escape&&state.paused||route?.locked||(actor&&state.paused))dt=0;
-    if(dt&&(u||v))route?.manual();
+    if(dt&&(u||v)){
+      route?.manual();
+      if(route?.contact?.pinned)route.pinnedStruggle?.(u,v,dt);
+    }
     const touch=route?.touch;
     const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||!!(touch?.auto&&Math.hypot(side,forward)>.91);
     const held=route?.contact?.pickup?.stage==='hold';

@@ -406,6 +406,34 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     halo.scale.setScalar(.36-.34*ease((s-4.04)/.59));
     return halo.getWorldPosition(new V());
   }
+  // Pin the courier underfoot with live leg IK so the ten-joint sole and three
+  // gold claws hover or press right above the courier's face without clipping.
+  function playerPinned(pin,input){
+    const sign=pin.side==='L'?1:-1,leg=legs[sign>0?0:1],other=legs[sign>0?1:0];
+    const diff=pin.heading-pin.yaw;
+    root.rotation.y=pin.yaw+Math.atan2(Math.sin(diff),Math.cos(diff));
+    const axis=lateral.clone().applyQuaternion(root.quaternion);
+    const press=clamp((1.15-pin.height)/.9,0,1);
+    const wobble=input.reduced?0:pin.temper==='wry'?.06*Math.sin(pin.time*4.5):
+      pin.temper==='bold'?.022*Math.sin(pin.time*26):0;
+    pelvis.position.y-=2.1*press;
+    pitchBone(spine,axis,.28+.18*press);
+    pitchBone(head,axis,.52+.22*press);
+    head.rotateY(sign*.14);
+    if(pin.temper==='wry')head.rotateZ(.11);
+    pitchBone(tail,axis,-.38*press);
+    other.pos.copy(home(other,root.position,root.rotation.y));
+    other.orientation.copy(facing(root.rotation.y+other.toeIn));
+    const localStart=root.worldToLocal(new V(pin.start.x,0,pin.start.z));
+    const forwardZ=clamp(localStart.z,5.4,8.6);
+    const pinLocal=new V(sign*1.85,Math.max(.05,pin.height+wobble)/scale+leg.home.y/scale,forwardZ);
+    leg.pos.copy(root.localToWorld(pinLocal));
+    leg.orientation.copy(facing(root.rotation.y+leg.toeIn))
+      .multiply(new Q().setFromAxisAngle(lateral,-.14-.08*(1-press)));
+    fitReach();
+    plant(other,other.contact,root,0);
+    plant(leg,leg.pos,root,sign*.18);
+  }
   // Solve the wrist from the desired eye centre, not the other way round.
   // Keep the elbow outside the chest and the camera on the distal side.
   function playerPickup(p,input){
@@ -1102,6 +1130,14 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
     }
   }
   function update(dt,input,auto,idleWeight=1){
+    const pin=input.brain?.contact?.pinned;
+    if(pin){
+      if(phase||queued.length||effort)api.cancel();
+      for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion);}
+      posed=true;
+      playerPinned(pin,input);
+      return;
+    }
     const hazard=input.brain?.contact?.hazard;
     if(hazard){
       if(phase||queued.length||effort)api.cancel();

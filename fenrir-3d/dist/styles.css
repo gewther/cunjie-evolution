@@ -1026,7 +1026,13 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 }
 
 #escapeHUD #askPickup{grid-column:1/-1;background:#193d44;color:#adfff1}
+#escapeHUD #askPin{grid-column:1/-1;background:#3a1922;color:#ffcbd4;border-color:#e0687c55}
 #escapeHUD.carried :is(#runActions,#runPad,#talkTray,#runArrow),.escaping:has(#escapeHUD.carried) #stick{display:none!important}
+#escapeHUD.pinned :is(#runActions,#runPad,#talkTray,#runArrow,#runArchive){display:none!important}
+#escapeHUD.pinned #lastChoice{grid-template-columns:1fr 1fr;width:min(360px,88vw);bottom:var(--low);gap:8px}
+#escapeHUD.pinned #lastChoice button.is-danger{color:#ffc4cc;border-color:#e4667788;background:#291018ee}
+#escapeHUD.pinned #lastChoice button.is-gap{color:#051822;background:#72f6e3;border-color:#c4fff5;font-weight:700;box-shadow:0 0 18px #5ef2df88}
+@media(max-width:640px){.escaping:has(#escapeHUD.pinned) #stick{bottom:calc(var(--low) + 126px);opacity:.72}}
 #escapeHUD.carried #lastChoice{grid-template-columns:repeat(3,1fr);width:min(410px,93vw);bottom:var(--low)}
 #escapeHUD.carried #lastSend{color:#ffc090;border-color:#e19968}
 #escapeHUD.carried #lastStand{color:#98fff0}

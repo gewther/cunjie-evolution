@@ -1,5 +1,6 @@
 import {beginPickup,holdTime} from './pickupPlayer.js';
 import {beginHazard} from './fatalities.js';
+import {beginPinned,tryPinnedStruggle} from './pinned.js';
 import {contact,mobileControls} from './contact.js';
 import {contactHUD} from './contactHUD.js';
 import {shadowField} from './immersion.js';
@@ -29,9 +30,9 @@ export function escapeRun(side=1){
       return {x,z,yaw,pitch};
     },
     pace(dt,key,moving){
-      const p=this.contact?.pickup,hz=this.contact?.hazard;
+      const p=this.contact?.pickup,hz=this.contact?.hazard,pin=this.contact?.pinned;
       this.running=moving&&(key||this.sprint)&&!spent;this.moving=moving;
-      if(this.contact?.ending||hz?.stage==='impact'||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
+      if(this.contact?.ending||pin||hz?.stage==='impact'||p&&!['stoop','miss','withdraw'].includes(p.stage))return 0;
       const fast=(key||this.sprint)&&moving&&!spent;
       this.energy=clamp(this.energy+dt*(fast?-.23:.118),0,1);
       if(!this.energy)spent=true;
@@ -40,11 +41,12 @@ export function escapeRun(side=1){
       const slow=hunt.inside&&hunt.attack.remaining<1.05;
       return (fast?6.4:3.25)*(slow?.28:hunt.stagger?.57:1);
     },
+    pinnedStruggle(u,v,dt){tryPinnedStruggle(this,u,v,dt);},
     sense(dt,pos,yaw){
       if(this.locked||!dt)return;
       const c=this.contact;
       c?.tick(dt,pos,yaw);
-      if(c?.ending||c?.pickup||c?.hazard)return;
+      if(c?.ending||c?.pickup||c?.hazard||c?.pinned)return;
       hunt.advance(dt);
       if(hunt.caught){this.result='caught';this.locked=true;return;}
       if(!c?.free)this.time=Math.max(0,this.time-dt);
@@ -69,7 +71,7 @@ export function escapeRun(side=1){
     decide(pos,yaw,scale,stride,braking){
       if(this.locked)return {forward:0,turn:0};
       const c=this.contact;
-      if(c?.pickup||c?.hazard)return {forward:0,turn:0};
+      if(c?.pickup||c?.hazard||c?.pinned)return {forward:0,turn:0};
       if(c?.ending)return {forward:c.post>2.3?1:0,turn:c.post>1&&c.post<2.3?.72:0};
       if(c?.gesture&&!braking){
         const act=c.gesture;c.gesture=null;
@@ -172,6 +174,15 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
     run.sense(dt,unit.position,unit.rotation.y);
     ui.tick(dt);
     if(c.ending){if(pointer!==undefined)release();return;}
+    if(c.pinned){
+      const pin=c.pinned;
+      const round=pin.stage==='round1'?'足下压制 · 第一轮':pin.stage==='round2'?'足下压制 · 决断':
+        pin.stage==='crush'?'液压压实':'脱离爪缝';
+      aim.textContent=pin.gapWindow>0?'泄压亮缝 · 钻出！':round;
+      status.textContent=pin.gapWindow>0?pin.gapWindow.toFixed(1)+' s':Math.max(0,pin.duration-pin.time).toFixed(1)+' s';
+      el('runFuel').value=run.energy;fuel=undefined;
+      return;
+    }
     if(c.hazard){
       const hz=c.hazard;
       const names={tail:'尾刃横扫',kick:'足尖抛掷',car:'街车倾覆',reactor:'炉芯过载',drag:'湿街拖行',betray:'失约回头'};
@@ -243,12 +254,18 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
       asphalt_drag:{kind:'drag',time:1.1,px:1.2,pz:-2.5},
       betray_turn:{kind:'betray',time:.95,px:0,pz:3.5}
     };
-    if(!Object.hasOwn(stages,name)&&!Object.hasOwn(hazards,name)&&!['boots_radio','down_brace'].includes(name))return false;
+    const pins={
+      pin_push:{stage:'round1',temper:'calm',height:.68,armPose:'push',time:1.2},
+      pin_break:{stage:'round2',temper:'wry',height:.56,armPose:'break',time:1.1,broke:true},
+      pin_gap:{stage:'round2',temper:'wry',height:1.08,armPose:'brace',time:.4,gapWindow:1.2},
+      pin_crush:{stage:'crush',temper:'calm',height:.36,armPose:'push',time:1.25}
+    };
+    if(!Object.hasOwn(stages,name)&&!Object.hasOwn(hazards,name)&&!Object.hasOwn(pins,name)&&!['boots_radio','down_brace'].includes(name))return false;
     run.locked=true;run.snapshot=name;run.energy=1;
     hud.classList.add('snapshot');sheet.hidden=true;
     Object.assign(run.player,{x:0,z:-1});
     Object.assign(run.hunt,{attack:null,inside:false,stagger:0,roof:Infinity,caught:false});
-    Object.assign(c,{pickup:null,hazard:null,ending:null,fall:0,down:false,actionTime:0});
+    Object.assign(c,{pickup:null,hazard:null,pinned:null,ending:null,fall:0,down:false,actionTime:0});
     if(stages[name]){
       const [stage,time]=stages[name];
       const p=beginPickup(run,unit.position,0);
@@ -258,6 +275,13 @@ export function escapeGame(T,scene,env,unit,nav,sound,audio,options={}){
       Object.assign(run.player,{x:hSpec.px,z:hSpec.pz});
       const hz=beginHazard(run,hSpec.kind,{x:0,z:-10},0,{instant:true,rehearsal:true,carPos:hSpec.carPos});
       hz.time=hSpec.time;
+    }else if(pins[name]){
+      const pSpec=pins[name];
+      Object.assign(run.player,{x:1.6,z:-3.2});
+      run.hunt.temper=pSpec.temper;
+      const pin=beginPinned(run,{x:0,z:-10},0);
+      Object.assign(pin,{stage:pSpec.stage,height:pSpec.height,targetHeight:pSpec.height,
+        armPose:pSpec.armPose,armTime:2,time:pSpec.time,gapWindow:pSpec.gapWindow||0,broke:!!pSpec.broke});
     }else if(name==='boots_radio'){
       c.action='radio';c.actionTime=1.03;
     }else{

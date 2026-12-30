@@ -63,10 +63,10 @@ export function embodiment(camera,scene,emit=()=>{},visor){
   const arms=sleeves(camera),legs=boots(scene),axis=new V(0,1,0),dir=new V(),inv=new Q();
   let clock=0,stride=0,breath=0,actionId=0,splash=0,down=false,lastStage='',wind=0,click=-1;
   function update(dt,run,reduced=false,snapshot=false){
-    const c=run.contact,p=c.pickup,stage=p?.stage||'',fall=c.fall||0;
+    const c=run.contact,p=c.pickup,pin=c.pinned,stage=p?.stage||'',fall=c.fall||0;
     const air=!!p&&!['stoop','miss','withdraw'].includes(stage);
-    const tension=air?.81:Math.max(fall,clamp((.45-run.energy)*2.2,0,1));
-    if(snapshot){clock=.36;stride=0;splash=fall;down=!!fall;}
+    const tension=pin?.92:air?.81:Math.max(fall,clamp((.45-run.energy)*2.2,0,1));
+    if(snapshot){clock=.36;stride=0;splash=pin?.75:fall;down=!!(fall||pin);}
     clock+=dt;if(run.moving)stride+=dt*(run.running?12:7);
     const swing=run.moving?Math.sin(stride):0;
     const factor=reduced?.15:1;
@@ -79,7 +79,7 @@ export function embodiment(camera,scene,emit=()=>{},visor){
     if(dt&&!snapshot){
       if(c.actionId!==actionId&&c.action!=='wave')emit('ptt',.8);
       actionId=c.actionId;
-      if(tension&&(breath-=dt)<=0){emit('breath',.36+.55*tension);breath=1.92-.92*tension;}
+      if(tension&&(breath-=dt)<=0){emit('breath',.36+.55*tension);breath=pin?1.15:1.92-.92*tension;}
       if(stage!==lastStage){
         if(stage==='withdraw')emit('shoe',1);
         if(['stoop','lift','crush','devour'].includes(stage))emit('servoGrip',stage==='crush'?1:.66);
@@ -89,7 +89,7 @@ export function embodiment(camera,scene,emit=()=>{},visor){
       if(stage==='hold'&&p.temper==='bold'&&Math.floor((p.time-.55)/2.4)>click){
         click++;emit('servoGrip',.96);
       }
-      const hit=!!(c.down||run.hunt.stagger);
+      const hit=!!(c.down||run.hunt.stagger||pin);
       if(hit&&!down){splash=1;emit('tinnitus',.78);}
       down=hit;
       if(c.death&&!c.impact){c.impact=true;emit('impact',1);emit('tinnitus',1);}
@@ -97,16 +97,18 @@ export function embodiment(camera,scene,emit=()=>{},visor){
     splash=Math.max(0,splash-dt*.63);
     const squeeze=p?.pose?.squeeze||0,off=!!c.ending;
     if(visor){
-      const crack=off?Math.max(0,1-c.post*2.5):smooth(squeeze,.36,.94);
-      const fog=stage==='devour'?p.pose.offer:0;
-      for(const [key,value] of [['splash',splash],['crack',crack],['steam',fog]])
+      const pinCrush=pin?.stage==='crush'?smooth(pin.time,.5,1.85):0;
+      const crack=off?Math.max(0,1-c.post*2.5):Math.max(smooth(squeeze,.36,.94),pinCrush);
+      const fog=stage==='devour'?p.pose.offer:pin?.armPose==='break'?.52:pin?.stage==='crush'?.35:0;
+      for(const [key,value] of [['splash',pin?Math.max(splash,.52):splash],['crack',crack],['steam',fog]])
         visor.style.setProperty('--'+key,value.toFixed(2));
     }
-    const action=c.actionTime||0,show=action>0&&!fall&&!off;
-    const radio=show&&c.action!=='wave';
+    const action=c.actionTime||0,show=action>0&&!fall&&!off&&!pin;
+    const pinRadio=!!pin&&pin.armPose==='radio'&&pin.armTime>0;
+    const radio=(show&&c.action!=='wave')||pinRadio;
     const fatigue=run.running&&run.energy<.45;
-    arms.mesh.visible=!off&&!!(air||fall||show||fatigue);
-    legs.mesh.visible=!off&&!fall&&(air||camera.rotation.x<-.48);
+    arms.mesh.visible=!off&&!!(air||fall||show||fatigue||pin);
+    legs.mesh.visible=!off&&!fall&&!pin&&(air||camera.rotation.x<-.48);
     if(legs.mesh.visible){
       legs.mesh.position.copy(camera.position);
       legs.mesh.position.y-=air?1.52:1.7+bob;
@@ -123,10 +125,28 @@ export function embodiment(camera,scene,emit=()=>{},visor){
       const width=Math.min(1,camera.aspect/.92);
       const lift=smooth(1.2-action,0,.21)*smooth(action,0,.23);
       for(const {wrist,sleeve,side:s,digits} of arms.wrists){
-        const call=show&&(radio?s<0:s>0)?lift:0;
+        const call=(show&&(radio?s<0:s>0))?lift:pinRadio&&s<0?1:0;
         const cross=smooth(fall,.38,1);
-        let x=.3*width,y=-.51,z=-.43,angle=.21;
-        if(air){
+        let x=.3*width,y=-.51,z=-.43,angle=.21,rx=-.28;
+        if(pin){
+          const pose=pin.armPose||'brace';
+          const shake=factor*Math.sin(clock*32+s)*.012;
+          if(pose==='push'){
+            // Both arms straining straight upward against the descending metallic sole
+            x=.22*width+shake;y=-.08+.025*factor*Math.sin(clock*22);
+            z=-.38;angle=.16;rx=.38;
+          }else if(pose==='break'){
+            // Total breakdown: hands drop inward, trembling palms turned up in desperate plea
+            x=.115*width+shake*.8;y=-.235+shake*.6;
+            z=-.37;angle=-.24;rx=-.46;
+          }else if(pose==='crawl'){
+            const alt=Math.sin(clock*14+s*1.5)*factor;
+            x=.27*width;y=-.29+.06*alt;z=-.44-.06*alt;angle=.32;rx=-.14;
+          }else{
+            // Default pinned brace framing the lower edges while keeping sole visible
+            x=.28*width+shake*.4;y=-.25;z=-.42;angle=.52;rx=-.08;
+          }
+        }else if(air){
           const fight=Math.sin(26*p.push)*p.push*factor;
           x=(.29-.072*p.grip+.04*fight)*width;y=-.34+.062*p.grip+.05*fight;
           z=-.43-.085*p.push;angle=.48-.3*p.push;
@@ -140,18 +160,20 @@ export function embodiment(camera,scene,emit=()=>{},visor){
         y+=(-.135-y)*call;z+=(-.405-z)*call;
         angle+=(radio?-.13:factor*.46*Math.sin(12*clock))*call;
         wrist.position.set(s*x,y,z);
-        wrist.rotation.set(-.28-.5*(p?.grip||0)+(fall?.22*cross:0),s*-.22,s*angle,'ZXY');
+        wrist.rotation.set(rx-.5*(p?.grip||0)+(fall?.22*cross:0),s*-.22,s*angle,'ZXY');
         dir.set(s*.38*width,-.49,-.12).sub(wrist.position).negate().normalize()
           .applyQuaternion(inv.copy(wrist.quaternion).invert());
         sleeve.quaternion.setFromUnitVectors(axis,dir);
-        for(const finger of digits)finger.rotation.x=air?-.72-.75*p.grip+.46*p.push:radio&&s<0?-1.22:-.32;
+        const fCurl=pin?(pin.armPose==='push'?-.08:pin.armPose==='break'?-.58:-.42):
+          air?-.72-.75*p.grip+.46*p.push:radio&&s<0?-1.22:-.32;
+        for(const finger of digits)finger.rotation.x=fCurl;
       }
       arms.radio.scale.setScalar(radio?1:0);
-      const lit=reduced||Math.sin(action*14)>-.26;
+      const lit=reduced||Math.sin((pin?clock:action)*14)>-.26;
       arms.tint(arms.led,lit?.2:3.8,lit?6:1.28,.23);
       arms.refresh();
     }
-    return {bob,radio,brace:fall>.6,air};
+    return {bob,radio,brace:fall>.6||!!pin,air,pin:!!pin};
   }
   return {arms,legs,update};
 }
@@ -401,4 +423,50 @@ export function hazardCamera(unit,scene,visor,emit=()=>{}){
   }
 
   return {car,render};
+}
+
+// Late camera pass for V75.3 "Pinned Underfoot": supine 0.34 m wet-asphalt view
+// looking directly up under the ten-joint sole, gold claws and looming visor.
+export function pinnedCamera(unit,emit=()=>{}){
+  const feet={L:unit.getObjectByName('FootL'),R:unit.getObjectByName('FootR')};
+  const head=unit.getObjectByName('Head');
+  const ankle=new V(),fwd=new V(),aim=new V(),headPos=new V(),up=new V(0,1,0);
+  const mat=new T.Matrix4();
+  let lastCueId=0;
+
+  return (camera,run,canvas,reduced)=>{
+    const pin=run.contact.pinned;
+    if(!pin)return false;
+    if(pin.cueId&&pin.cueId!==lastCueId){
+      lastCueId=pin.cueId;
+      emit(pin.lastCue,1);
+    }
+    const s=Math.max(.25,unit.scale.x||1);
+    const foot=feet[pin.side]||feet.L;
+    foot.getWorldPosition(ankle);
+    head.getWorldPosition(headPos);
+    fwd.set(0,0,1).applyQuaternion(unit.quaternion);
+    fwd.y=0;if(fwd.lengthSq()<1e-6)fwd.set(0,0,1);else fwd.normalize();
+    // Place camera supine just forward-beneath the raised gold claws so the sole
+    // dominates the upper 65 % without ever clipping into the foot geometry.
+    const crawlOut=pin.stage==='escape'&&pin.outcome==='escape'?smooth(pin.time,0,1.2)*3.8:0;
+    const nudge=pin.strugglePulse*.045;
+    const cx=clamp(ankle.x+fwd.x*(3.35*s+crawlOut)+pin.struggleX*nudge,-15.2,15.2);
+    const cz=clamp(ankle.z+fwd.z*(3.35*s+crawlOut)+pin.struggleZ*nudge,-33.5,33.5);
+    const cy=Math.max(.26,Math.min(.42,pin.height*.38+.08));
+    camera.position.set(cx,cy,cz);
+    // Aim straight into the looming sole & claws, blending toward Fenrir's head
+    // when the hydraulic gap widens or during escape.
+    const gapMix=clamp((pin.height-.68)/.65,0,.52);
+    aim.set(ankle.x+fwd.x*1.1*s,Math.max(.65,ankle.y-.55*s),ankle.z+fwd.z*1.1*s);
+    aim.lerp(headPos,gapMix);
+    camera.quaternion.setFromRotationMatrix(mat.lookAt(camera.position,aim,up));
+    const tremor=reduced?0:(pin.armPose==='push'?.032:pin.armPose==='break'?.022:.008)*Math.sin(pin.time*34);
+    const roll=(reduced?.08:.24)*(pin.side==='L'?1:-1)+tremor;
+    camera.rotateZ(roll);
+    if(pin.stage==='crush'){
+      canvas.style.opacity=String(1-smooth(pin.time,1.15,2.02));
+    }
+    return true;
+  };
 }

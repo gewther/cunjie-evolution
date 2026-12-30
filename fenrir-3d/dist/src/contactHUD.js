@@ -1,4 +1,5 @@
 import {respond} from './pickupPlayer.js';
+import {pinnedChoices,respondPinned} from './pinned.js';
 import {FEED_LINES,SPEAKERS} from './dialogueBank.js';
 import {archiveUI} from './archiveUI.js';
 import {phoneControls} from './phone.js';
@@ -120,10 +121,29 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     btn.onclick=()=>{tray.hidden=true;c.talk(btn.dataset.say);};
   }
   el('askPickup').hidden=!c.free;
+  const askPin=el('askPin');if(askPin)askPin.hidden=!c.free;
   const keys=['grip','look','fight'],buttons=['lastStand','lastPlea','lastSend'].map(el);
-  buttons.forEach((b,i)=>b.onclick=()=>c.pickup?respond(run,keys[i]):c.talk(['stand','yield','radio'][i]));
+  const btn4=el('lastBreak');
+  const allButtons=btn4?[...buttons,btn4]:buttons;
+  allButtons.forEach((b,i)=>b.onclick=()=>{
+    if(c.pinned){
+      const choices=pinnedChoices(c.pinned);
+      if(choices?.[i])respondPinned(run,choices[i].id);
+      return;
+    }
+    if(i<3)c.pickup?respond(run,keys[i]):c.talk(['stand','yield','radio'][i]);
+  });
   window.addEventListener('keydown',e=>{
-    if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||run.locked||c.pickup?.stage!=='hold')return;
+    if(e.repeat||e.altKey||e.metaKey||e.ctrlKey||run.locked)return;
+    if(c.pinned&&['round1','round2'].includes(c.pinned.stage)){
+      const match=/^(?:Digit|Numpad)([1234])$/.exec(e.code);
+      const choices=pinnedChoices(c.pinned);
+      if(match&&choices?.[Number(match[1])-1]){
+        e.preventDefault();respondPinned(run,choices[Number(match[1])-1].id);
+      }
+      return;
+    }
+    if(c.pickup?.stage!=='hold')return;
     const match=/^(?:Digit|Numpad)([123])$/.exec(e.code);
     if(match){e.preventDefault();respond(run,keys[Number(match[1])-1]);}
   });
@@ -200,18 +220,36 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
     }
     const {x,z}=run.player;
     c.corner=!nav.clear(x+2,z)||!nav.clear(x-2,z)||!nav.clear(x,z+2)||!nav.clear(x,z-2);
-    const p=c.pickup,hz=c.hazard,hold=p?.stage==='hold';
+    const p=c.pickup,hz=c.hazard,pin=c.pinned,hold=p?.stage==='hold';
+    const pinActive=!!pin&&['round1','round2'].includes(pin.stage);
     hud.classList.toggle('carried',(!!p&&!['stoop','miss','withdraw'].includes(p.stage))||hz?.stage==='impact');
-    if(held!==hold){
-      held=hold;
-      const names=hold?['稳住抓紧','锁视回应','拼命挣扎']:['起身','求饶','发求救信号'];
-      buttons.forEach((b,i)=>{b.textContent=names[i];b.disabled=false;});
+    hud.classList.toggle('pinned',!!pin);
+    if(pinActive){
+      const choices=pinnedChoices(pin);
+      held=false;
+      if(btn4)btn4.hidden=false;
+      allButtons.forEach((b,i)=>{
+        const ch=choices[i];
+        if(!ch)return;
+        if(b.textContent!==ch.label)b.textContent=ch.label;
+        b.disabled=false;
+        b.classList?.toggle('is-danger',!!ch.danger);
+        b.classList?.toggle('is-gap',!!ch.highlight);
+      });
+    }else{
+      if(btn4)btn4.hidden=true;
+      allButtons.forEach(b=>{b.classList?.remove('is-danger');b.classList?.remove('is-gap');});
+      if(held!==hold){
+        held=hold;
+        const names=hold?['稳住抓紧','锁视回应','拼命挣扎']:['起身','求饶','发求救信号'];
+        buttons.forEach((b,i)=>{b.textContent=names[i];b.disabled=false;});
+      }
     }
-    const rescue=hold||c.down&&!h.attack?.hit&&h.attack.remaining>.55;
+    const rescue=pinActive||hold||c.down&&!h.attack?.hit&&h.attack.remaining>.55;
     hud.classList.toggle('blackout',!!h.attack&&!h.attack.retract&&c.down&&!rescue);
     if(choice.hidden===rescue)choice.hidden=!rescue;
     if(rescue&&!tray.hidden)tray.hidden=true;
-    if(!hold){
+    if(!hold&&!pinActive){
       el('lastPlea').disabled=!!h.attack&&h.attack.remaining<=.8;
       el('lastStand').disabled=!!h.attack?.stood||run.energy<.22;
       el('lastSend').disabled=c.signal;
@@ -223,7 +261,8 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
       else if(c.speaker==='fenrir')sound(ear,.22,{cue:'lock'});
       if(c.speaker!=='hint')options.voice?.speak(c.reply,c.speaker,c.mood);
     }
-    const fallbackHint=hold?(p.loose?'松劲！现在挣脱！':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
+    const fallbackHint=pinActive?(pin.gapWindow>0?'泄压亮缝！立刻点「钻出爪缝」！':'动弹不得 · 按 1–4 应对 · 推摇杆挣扎'):
+      hold?(p.loose?'松劲！现在挣脱！':'拖动环顾 · 1 抓紧　2 回应　3 挣扎'):rescue?'按住锁视回应他 · 点闪避脱身':c.touched&&c.truce?'液压泵已停机':'';
     const hasLine=c.line>0&&!!c.reply;
     const hintText=c.hintTime>0?c.hintText:fallbackHint;
     const hide=!tray.hidden||(!hasLine&&!hintText);
@@ -241,7 +280,7 @@ export function contactHUD(T,run,unit,nav,el,sound,ear,options){
   function render(camera,canvas,dt){
     if(!head)return;
     const player=run.player;
-    if(c.pickup||c.hazard)return;
+    if(c.pickup||c.hazard||c.pinned)return;
     if(!c.ending){
       // motion.restore() restores these bones on the following frame.
       const attentive=c.look||c.truce||c.free&&!c.engaged||c.down;

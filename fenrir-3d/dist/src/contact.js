@@ -2,6 +2,7 @@ import {clearance} from './footprint.js';
 import {BANK,createLinePicker} from './dialogueBank.js';
 import {advancePickup,beginPickup,deathArchive} from './pickupPlayer.js';
 import {advanceHazard,beginHazard,HAZARD_KINDS,nearestCar} from './fatalities.js';
+import {advancePinned,beginPinned} from './pinned.js';
 import {styles} from './pursuit.js';
 
 // State is local to one run. No persistent affinity or random death rolls.
@@ -44,7 +45,7 @@ export function contact(run,free=false,random=Math.random){
     look:0,truce:0,stand:0,listenDelay:0,reply:'',line:0,speaker:'fenrir',mood:'',
     hintText:'',hintTime:0,queued:null,gesture:null,refused:false,exhausted:0,
     fall:0,post:0,ending:null,view:'street',signal:false,corner:false,
-    actionId:0,actionTime:0,pickup:null,hazard:null,cool:0,stumble:0,
+    actionId:0,actionTime:0,pickup:null,hazard:null,pinned:null,pinnedOnce:false,requestPin:false,cool:0,stumble:0,
     betrayWindow:0,betrayGaze:0,betrayArmed:false,onArchiveChange:null,
     die(type){
       this.death=type;deathArchive(type);
@@ -53,7 +54,7 @@ export function contact(run,free=false,random=Math.random){
       this.lastWords=type==='stomp'&&h.attack?.gazeTemper?(BANK.gaze_after[h.attack.gazeTemper]?.[0]??null):null;
       this.lastSpeaker=this.lastWords?'fenrir':null;
       this.post=0;this.gesture=null;this.line=0;this.hintTime=0;this.queued=null;
-      this.pickup=null;this.hazard=null;this.betrayWindow=0;
+      this.pickup=null;this.hazard=null;this.pinned=null;this.betrayWindow=0;
       h.caught=false;h.inside=false;h.roof=Infinity;run.sprint=false;
     },
     rehearse(kind,pos,yaw){
@@ -112,11 +113,23 @@ export function contact(run,free=false,random=Math.random){
       }
     },
     talk(action){
-      if(run.locked||this.ending||h.caught||this.pickup||this.hazard)return;
+      if(run.locked||this.ending||h.caught||this.pickup||this.hazard||this.pinned)return;
       const attack=h.attack&&!h.attack.hit?h.attack:null;
       const style=temper(),mood=temperMood(style);
-      if(['radio','wave','call','yield','pickup'].includes(action)){
+      if(['radio','wave','call','yield','pickup','pin'].includes(action)){
         this.action=action;this.actionTime=1.2;this.actionId++;
+      }
+      if(action==='pin'&&this.free){
+        if(attack)return this.hint('先离开脚下的阴影。',1.4);
+        if(this.range>15){
+          this.approach=4;this.summon=4;this.engaged=true;this.truce=0;
+          return this.exchange(
+            {speaker:'gevi',text:picker.pick('gevi_pin_ask'),seconds:1.4},
+            {speaker:'fenrir',text:picker.pick('pickup_far',style),seconds:2.8,mood}
+          );
+        }
+        this.say(picker.pick('gevi_pin_ask'),1.4,'gevi');
+        this.requestPin=true;return;
       }
       if(action==='pickup'&&this.free){
         if(attack)return this.hint('先离开脚下的阴影。',1.4);
@@ -228,6 +241,7 @@ export function contact(run,free=false,random=Math.random){
       if(run.energy<.06)this.exhausted=2;
       if(this.ending){this.post+=dt;return;}
       if(h.caught)return this.die('stomp');
+      if(this.pinned)return advancePinned(run,dt,pos,yaw);
       if(this.hazard)return advanceHazard(run,dt);
       if(this.pickup)return advancePickup(run,dt);
       this.stepDialogue(dt);
@@ -251,6 +265,7 @@ export function contact(run,free=false,random=Math.random){
       }
       if(this.approach&&this.range<=14.5){this.engaged=false;this.approach=this.summon=0;}
       if(!h.attack&&!run.cover){
+        if(this.free&&this.requestPin&&this.range<=15){beginPinned(run,pos,yaw);return;}
         const front=((run.player.x-pos.x)*Math.sin(yaw)+(run.player.z-pos.z)*Math.cos(yaw))/Math.max(.01,this.range);
         if(this.engaged&&!this.truce&&!this.cool){
           if(front<-.35&&this.range<11){beginHazard(run,'tail',pos,yaw);return;}
@@ -274,6 +289,11 @@ export function contact(run,free=false,random=Math.random){
         }
         if(this.down&&run.energy<.16&&a.remaining<1.6&&a.remaining>.4&&(a.temper==='wry'||a.temper==='calm')){
           beginHazard(run,'drag',pos,yaw);return;
+        }
+        // In pursuit mode, first knockdown transitions into multi-round Underfoot Pinning
+        // instead of an instant blackout stomp so the player can beg, push and gamble.
+        if(this.down&&!this.pinnedOnce&&a.remaining<1.15&&a.remaining>.3){
+          beginPinned(run,pos,yaw);return;
         }
       }
       if(a&&a!==this.last){
@@ -339,6 +359,7 @@ export function mobileControls(run){
     reset(){this.side=this.burst=this.snap=0;this.track=false;},
     dodge(sign){
       const p=run.contact?.pickup,hz=run.contact?.hazard;
+      if(run.contact?.pinned)return false;
       if(hz&&hz.stage==='impact')return false;
       if(p&&p.stage!=='stoop'&&p.stage!=='miss'&&p.stage!=='withdraw')return false;
       if(run.locked||run.hunt.caught||run.contact?.ending||this.cool>0||run.energy<.24&&p?.stage!=='stoop'&&hz?.stage!=='windup')return false;
