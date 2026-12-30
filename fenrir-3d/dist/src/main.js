@@ -52,7 +52,7 @@ const shortStory=dark||chapter==='lights'||interactiveAct||cgMode;
 addStoryEntries(document.getElementById('panel'));
 addCinemaEntry(document.getElementById('panel'));
 let story=null,escape=null;
-const escaping=chapter==='escape';
+const escaping=chapter==='escape'||chapter==='contact';
 const MODEL_URL = './assets/fenrir_v3_rigged_web.glb';
 
 // Camera scale presets calibrated to real world coordinates (Fenrir faces +Z, 0..30.02m tall)
@@ -1019,7 +1019,9 @@ gltfLoader.load(
       shell.classList.add('escaping');
       document.getElementById('escapeHUD').hidden=false;
       state.escape=true;radio.peace(true);
-      escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton);
+      escape=escapeGame(THREE,scene,env,unit,nav,sound,mixButton,{
+        free:chapter==='contact',voice,fallen:()=>fallen,reduced:reducedMotion.matches
+      });
     }else if(cgMode){
       crowd.peace=true;radio.peace(true);
       env.setStoryStageClear(true);
@@ -1531,7 +1533,8 @@ function renderTick(forcedDt=null){
     const run=escape.run,h=run.hunt;
     escape.shadow();
     helmet(run,camera,env.wear.heightAt(run.player.x,run.player.z),canvas,reducedMotion.matches);
-    sound(headset,1,{streetMask:run.locked?0:1,roof:h.inside?1:0});
+    escape.ui.render(camera,canvas,dt);
+    sound(headset,1,{streetMask:run.locked||run.contact.ending&&run.contact.post<.8?0:1,roof:h.inside?1:0});
     if(h.inside&&!h.attack.hiss){
       sound(headset,1,{cue:'pressure'});h.attack.hiss=true;
     }

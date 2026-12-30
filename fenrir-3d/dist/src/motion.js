@@ -568,6 +568,16 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       for(const l of legs)plant(l,l.contact,root);
       return;
     }
+    if(act==='inspect'){
+      // Lean down towards a hand on the shin without shifting either ankle.
+      const low=ease(t/.35)*(1-ease((t-.60)/.4));
+      pelvis.position.y-=2.2*low;
+      spine.rotateX(.18*low);head.rotateX(.11*low);
+      for(const limb of legs)limb.arm.rotateZ(-Math.sign(limb.home.x)*.14*low);
+      fitReach();
+      for(const limb of legs)plant(limb,limb.contact,root);
+      return;
+    }
     if(act==='scan'||act==='listen'||act==='breathe'){
       const look=ease(t/.22)*(1-ease((t-.56)/.44));
       const lag=ease((t-.12)/.31)*(1-ease((t-.64)/.36));
@@ -1060,6 +1070,11 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const p=phase;
       // A long frame can cross contact, change direction or start recovery.
       // Resolve each boundary on the ground before consuming leftover time.
+      if(p.mark&&p.press.attack.retract&&!p.retreat){
+        p.retreat={start:p.time,pose:pressurePose(p.time,p.press.land)};
+        p.hit=true;p.press.attack.hit=true;
+        p.duration=p.time+1.36;
+      }
       if(p.press?.held){
         p.press.land=Math.max(p.press.land,p.time+dt+2.1);
         p.duration=p.press.land+1.2;
@@ -1094,8 +1109,9 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       const elapsed=p.grind?p.time-clamp(p.time-p.slideStart,0,p.extra):p.time;
       let t=Math.min(1,elapsed/(p.grind?p.stamp.seconds:p.duration));
       if(p.press)t=pressurePose(p.time,p.press.land);
+      if(p.retreat)t=p.retreat.pose*(1-ease((p.time-p.retreat.start)/1.36));
       // Limit steering speed and stop all correction 0.8 s before contact.
-      if(p.mark&&slice>0&&before<p.press.land-.8){
+      if(p.mark&&!p.retreat&&slice>0&&before<p.press.land-.8){
         const goal=landingMark(p,input.brain.hunt.predict()).sub(p.mark);
         // A single small adjustment after lift, never continuous homing.
         const budget=Math.min(slice,p.press.land-.8-before)*2.7*scale;
@@ -1145,7 +1161,8 @@ export function createMotion(root,impact,shape={},scrape=()=>{},heightAt=null){
       }
       if(p.mark){
         const hunt=input.brain.hunt;
-        if(slice>0)hunt.sample(p.press.attack,p.leg.project(),p.time,p.press.land,input.brain.cover);
+        if(p.retreat){hunt.inside=false;hunt.roof=Infinity;}
+        else if(slice>0)hunt.sample(p.press.attack,p.leg.project(),p.time,p.press.land,input.brain.cover);
         if(hunt.caught)break;
         if(p.time>=p.duration-1e-9)hunt.finish();
       }

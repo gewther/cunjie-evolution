@@ -950,3 +950,73 @@ body[data-detail="0"] #viewportShell *{backdrop-filter:none;-webkit-backdrop-fil
 #holdHint:not([hidden]){position:absolute;top:18%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:12;padding:9px 16px;border-radius:20px;font:600 14px system-ui;color:#a4f8ee;background:#041720df;border:1px solid #6bdccd88;white-space:nowrap}
 #escapeHUD.inShadow #runStatus{color:#ffc479;font-weight:700}
 #escapeHUD.inShadow #runDash{border-color:#ffb96b;color:#ffdfaa;box-shadow:0 0 16px #ff994455}
+
+/* V74.3 · thumb reach, radio and alternate feeds */
+#escapeHUD [hidden]{display:none!important}
+#viewportShell.escaping #stick{width:min(var(--padSize,118px),35vmin);bottom:calc(20px + var(--safe-bottom));left:calc(18px + var(--safe-left))}
+#viewportShell.escaping.southpaw #stick{left:auto;right:calc(18px + var(--safe-right))}
+#viewportShell.escaping #sceneCanvas{touch-action:none}
+#escapeHUD{--edge:calc(18px + var(--safe-right));--low:calc(18px + var(--safe-bottom));--key:clamp(48px,13vmin,65px)}
+#escapeHUD #runPad{right:var(--edge);bottom:var(--low);gap:6px}
+#escapeHUD #runDash,#escapeHUD #runFuel{width:calc(1.26 * var(--key))}
+#escapeHUD #runDash{height:calc(1.26 * var(--key))}
+#runActions{position:absolute;bottom:calc(var(--low) + 15px);right:var(--edge);width:0;height:0}
+#escapeHUD #runActions button{position:absolute;display:grid;justify-items:center;align-content:center;gap:1px;height:var(--key);width:var(--key);padding:0;font-size:11px;line-height:1.2;border-radius:50%;color:#c6f8ff;background:#061925c9;user-select:none;-webkit-touch-callout:none}
+#runActions svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#runSlip{right:calc(1.47 * var(--key));bottom:0}
+#runTalk{right:calc(1.27 * var(--key));bottom:calc(1.18 * var(--key))}
+#watchHead{right:0;bottom:calc(1.47 * var(--key))}
+#escapeHUD #runActions button.pressed,#escapeHUD button:active{background:#22636b;color:white}
+#escapeHUD .spent,#escapeHUD button:disabled{opacity:.5}
+.southpaw #escapeHUD :is(#runActions,#runPad){left:calc(18px + var(--safe-left));right:auto}
+.southpaw #runActions,.southpaw #runActions button{transform:scaleX(-1)}
+#talkTray,#lastChoice,#runReply{position:absolute;left:50%;transform:translateX(-50%);border-radius:17px;background:#061522ed;box-shadow:0 6px 32px #00101966;border:1px solid #8ad1df44}
+#talkTray,#lastChoice{bottom:calc(var(--low) + 7px);display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;width:min(290px,44vw)}
+#lastChoice{width:min(248px,43vw)}
+#escapeHUD :is(#talkTray,#lastChoice) button{font-size:13px;min-height:44px;padding:6px;border-radius:10px}
+#escapeHUD [data-say=challenge]{color:#ffb284;border-color:#d68e67}
+#runReply{top:calc(var(--safe-top) + 85px);padding:9px 16px;font:600 14px/1.5 system-ui;text-align:center;color:#c5f9ff;max-width:65vw;width:max-content}
+#escapeHUD #runNav{max-width:calc(100vw - 92px - var(--safe-left) - var(--safe-right))}
+#escapeSheet{z-index:3;overscroll-behavior:contain}
+#escapeSheet article{box-sizing:border-box;padding:20px;max-height:calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));overflow:auto;scrollbar-width:thin}
+#escapeSheet p{margin:7px 0}
+#escapeSheet #runTips{font-size:12px;color:#93bbc9}
+#escapeSheet .runLinks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#touchPrefs{color:#9be9ed;font-size:13px;margin:10px 0;touch-action:pan-y}
+#touchPrefs summary{padding:6px 0;cursor:pointer}
+#touchPrefs label{display:flex;justify-content:space-between;align-items:center;min-height:38px}
+#touchPrefs input{accent-color:#73f2dc}
+#escapeHUD.offline :is(#runNav,#runPad,#runPause,#runActions,#lastChoice,#talkTray,#runReply),.escaping:has(#escapeHUD.offline) #stick{display:none!important}
+#afterFeed{position:absolute;inset:0;background:linear-gradient(#010b17af,transparent 34%,transparent 48%,#030c19eb);display:flex;flex-direction:column;align-items:center;justify-content:end;padding:calc(14px + var(--safe-top)) 14px calc(15px + var(--safe-bottom));gap:7px;text-shadow:0 1px 4px #000}
+#feedID{align-self:flex-start;margin:0 0 auto var(--safe-left);letter-spacing:.11em;color:#cdf5f8;font:600 12px monospace}
+#feedID:before{content:'●';color:#ff8c6a;margin-right:7px}
+#feedTitle{font-size:23px;font-weight:700;letter-spacing:.13em}
+#feedText{font-size:13px;color:#cee6ef;text-align:center}
+#feedButtons{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#escapeHUD #afterFeed :is(button,a){display:grid;place-items:center;text-decoration:none;font-size:13px;padding:0 12px;min-height:44px;border-radius:12px}
+#escapeHUD #feedButtons #feedRetry{background:#a6f6e7;color:#061522}
+#escapeHUD #afterFeed #fullFinal{background:none;border:none;min-height:34px;color:#9de4e8}
+@media(max-width:620px){
+ #talkTray,#lastChoice{width:min(290px,86vw);bottom:calc(var(--low) + 165px)}
+ #escapeHUD #afterFeed :is(button,a){padding:0 9px}
+}
+@media(max-height:480px) and (min-width:621px){
+ #escapeSheet article{width:min(580px,90vw);padding:14px 20px}
+ #escapeSheet h2{margin:4px 0;font-size:20px}
+ #escapeSheet p{line-height:1.4;font-size:13px}
+ #escapeSheet #runTips br{display:none}
+ #touchPrefs{margin:5px 0}
+ #escapeSheet .runLinks{display:inline-grid;width:49%}
+ #escapeSheet #runGo{width:49%}
+ #runReply{top:calc(12px + var(--safe-top));left:55%;max-width:36vw;font-size:12px}
+}
+#escapeHUD.blackout :is(#runActions,#runReply,#runPad,#runNav),#escapeHUD:has(#escapeSheet:not([hidden])) :is(#runActions,#runReply,#talkTray,#lastChoice){visibility:hidden}
+#viewportShell.escaping:has(#escapeSheet:not([hidden])) #stick{visibility:hidden}
+#escapeHUD #contactVoice{font-size:13px;padding:0 12px}
+
+#lastChoice{grid-template-columns:1fr 1fr 1.55fr}
+#viewportShell.escaping.walking #stick{bottom:calc(var(--safe-bottom) + 20px)}
+@media(max-width:620px) and (max-height:475px){
+ #talkTray{width:245px;bottom:20px;grid-template-columns:1fr 1fr}
+ #lastChoice{bottom:calc(var(--low) + 135px)}
+}
